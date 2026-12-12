@@ -411,10 +411,21 @@ long jump, Crouch in the air the ground pound, Grab in the air the dive ([BEAR Â
 | Use: tiller, dock post, anchor | Q | B | Use button, shown only near a station or post |
 | At the tiller: turn / row / back-row; let go | A, D / W / S; Q or Space | left stick; B or A | the stick; Use or Jump |
 | Pause | Esc | Start | Pause button |
+| Sound on and off | M | | Sound button |
 
 Keyboard directions blend over 0.13 s, as Featherless's do, so turning with keys is smooth rather than snapping
 between eight directions. The touch buttons sit in a thumb arc on the right, and every input kind produces the same
 `InputFrame`, so the sim cannot tell them apart.
+
+**Rebinding.** Settings > Controls rebinds every action: two keys each on the keyboard, one button each on a
+gamepad (pressing a button another action has swaps the two). Esc, Enter, Tab, backquote and the system keys keep
+their jobs, as do Start and the d-pad in menus. M mutes unless it is bound to an action. The bindings are saved,
+and the hints show the player's own keys or buttons, by the device last used.
+
+**Menus** work with every input. Keyboard: arrows (or the bound movement keys), Enter or Space, Esc back. Gamepad:
+d-pad or stick, A, B back, LB and RB for tabs, Start resumes. Touch and mouse press directly. The title comes
+first (Play, the river's number, which is the seed, with a dice to roll another, and Settings); a run ends on a card
+with Go again (a new river unless the number was chosen) and Title.
 
 ## 9. Camera
 

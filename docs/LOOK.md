@@ -284,8 +284,10 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   - wood creaks, splashes, paws on wood;
   - light acoustic music.
 
-  The sounds are CC0 recordings, with procedural WebAudio noise beds where a seamless loop is easier to make than
-  to find.
+  The first pass (M4) makes every sound in code (`src/audio/synth.ts`): the river from looping noise through
+  filters, splashes, knocks and creaks from filtered noise and pitched tones, so there is nothing to license and
+  nothing to download. Each sound sits behind a name in the engine's bank, so a CC0 recording can take any name's
+  place later, with its line in ASSETS.md. Music is not in yet. How it is built: ARCHITECTURE §7.
 
 ## 7. Quality tiers and budgets
 
@@ -340,3 +342,28 @@ steps on high, 14 on medium) rather than a pass at half or quarter resolution.
   after.
 - **This document** keeps the direction, the palettes and the techniques; `shots/` keeps the shot list and the
   approved pictures.
+
+## 9. The interface
+
+The menus and the HUD share the game's softly lit, playful look, with a postal theme, since the game is about a bear
+who delivers the post. `src/ui/style.css` holds it; `dev/hud.html` shows every state over a painted backdrop.
+
+- **Materials.** Cards are warm paper (`#fbf3e2` to `#f1e2c3`, ink `#1d3b40`) lit from above: a light top edge, a
+  soft drop shadow, rounded corners. Buttons are chunky pills that press down (a solid lower edge that closes up on
+  press). The play button is the life-vest amber (`#f4a63a`); the rest are paper.
+- **Over the scene** the HUD keeps to small dark glass pills (teal-black at 60 %, a pale rim), so its text reads on
+  bright water and dark banks alike, and it covers little of the river: the strip at the top (stretches, docks,
+  landings, falls and the harbour, the bear's head riding it), the distance and speed below it, one hint at a time,
+  round sound and pause buttons in the corner.
+- **The postal theme.** The logo is a stamp (perforated edge, the bear in a hard hat over the river); a run ends on a
+  postcard with a postmark: ARRIVED in green, LATE or STUCK in amber, SUNK, WRECKED, TIPPED or LOST in red. Records
+  and stamps are written as a post office would.
+- **Type.** No web fonts: the system's rounded face where there is one (`ui-rounded` on Apple, then Nunito or
+  Segoe), heavy weights for titles and buttons, at least 13 px for any text on a phone.
+- **Phones.** Everything fits portrait (390 px wide) and landscape (390 px tall): the title becomes a column top and
+  bottom so the raft shows between; in landscape, cards pack into two columns. Controls are at least 44 px and stay
+  inside the safe areas.
+- **Focus.** A keyboard or gamepad player sees a thick amber ring on the focused control; a finger or a mouse does
+  not. Menus open with a short rise and fade, and `prefers-reduced-motion` turns it off.
+- **Pictures** are SVG drawn in code (`src/ui/art.ts`): the bear stamp, line icons, the strip's marks. The home
+  screen icons are drawn from the same bear by `node tools/icons.ts`.
