@@ -2,6 +2,7 @@
 import { type Bot, createBot } from './bots/index.ts';
 import type { SimEvent } from './core/events.ts';
 import { ticksFor } from './core/time.ts';
+import type { RunSummary } from './post/stamps.ts';
 import { Recorder, type Replay } from './replay.ts';
 import { RUN } from './rules/run.ts';
 import { type Outcome, Sim } from './sim.ts';
@@ -21,6 +22,8 @@ export interface RunResult {
   cellsLost: number;
   /** Packages loaded at the start, still aboard at the end, and of those still whole (not broken or ruined). */
   cargo: { loaded: number; aboard: number; whole: number };
+  /** The run's loop at the end: deliveries, coins, stamps, stretches passed (sim/post). */
+  summary: RunSummary;
   hash: string;
   /** The hash every 50 ticks. */
   hashes: string[];
@@ -36,13 +39,15 @@ export interface RunOptions {
   scenario?: string;
   /** Stop after this many ticks even if the run goes on. */
   maxTicks?: number;
+  /** The post office's unlocks the run has. */
+  unlocks?: readonly string[];
 }
 
 export async function runHeadless(options: RunOptions, now: () => number = () => 0): Promise<RunResult> {
   const started = now();
-  const sim = await Sim.create({ seed: options.seed, scenario: options.scenario });
+  const sim = await Sim.create({ seed: options.seed, scenario: options.scenario, unlocks: options.unlocks });
   const bot: Bot = createBot(options.bot, options.seed);
-  const recorder = new Recorder(sim.seed, sim.scenario);
+  const recorder = new Recorder(sim.seed, sim.scenario, sim.unlocks);
   const limit = options.maxTicks ?? ticksFor(RUN.maxSeconds) + 1;
   const hashes: string[] = [];
   try {
@@ -70,6 +75,7 @@ export async function runHeadless(options: RunOptions, now: () => number = () =>
         aboard: obs.cargo.filter((c) => c.where === 'aboard').length,
         whole: obs.cargo.filter((c) => c.where === 'aboard' && c.condition > 0).length,
       },
+      summary: sim.summary(),
       hash: sim.hash(),
       hashes,
       events: sim.events.all.slice(),

@@ -3,7 +3,7 @@
 import { decode, encode, type InputFrame, NEUTRAL } from './input.ts';
 
 /** Bump when a change to the simulation makes old replays play out differently on purpose. */
-export const SIM_VERSION = 16;
+export const SIM_VERSION = 18;
 
 export interface Replay {
   format: 'rapid-post-replay';
@@ -11,7 +11,9 @@ export interface Replay {
   seed: number;
   scenario: string;
   ticks: number;
-  /** Runs of identical input: [count, mx, my, buttons, aim], sticks in -127..127. */
+  /** The post office's unlocks the run had (SimOptions.unlocks); absent for none. */
+  unlocks?: string[];
+  /** Runs of identical input: [count, mx, my, buttons, aim] (and the choice, on a tick with one), sticks in -127..127. */
   inputs: number[][];
   /** The state hash every 50 ticks, to find where a replay goes its own way. */
   hashes?: string[];
@@ -28,19 +30,21 @@ export class Recorder {
   readonly hashes: string[] = [];
   readonly seed: number;
   readonly scenario: string;
+  readonly unlocks: readonly string[];
   /** The rules changed during the run (Replay.tuned), or null for a run on the code's rules. */
   private tuned: Record<string, number | boolean> | null = null;
 
-  constructor(seed: number, scenario: string) {
+  constructor(seed: number, scenario: string, unlocks: readonly string[] = []) {
     this.seed = seed;
     this.scenario = scenario;
+    this.unlocks = unlocks.slice();
   }
 
   push(input: Readonly<InputFrame>): void {
-    const [mx, my, b, aim] = encode(input);
+    const code = encode(input);
     const last = this.runs[this.runs.length - 1];
-    if (last && last[1] === mx && last[2] === my && last[3] === b && last[4] === aim) last[0]++;
-    else this.runs.push([1, mx, my, b, aim]);
+    if (last && last.length === code.length + 1 && code.every((v, k) => last[k + 1] === v)) last[0]++;
+    else this.runs.push([1, ...code]);
     this.ticks++;
   }
 
@@ -61,6 +65,7 @@ export class Recorder {
       seed: this.seed,
       scenario: this.scenario,
       ticks: this.ticks,
+      ...(this.unlocks.length ? { unlocks: this.unlocks.slice() } : {}),
       inputs: this.runs.map((r) => r.slice()),
       hashes: this.hashes.slice(),
       ...(this.tuned ? { tuned: { ...this.tuned } } : {}),

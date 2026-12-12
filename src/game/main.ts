@@ -61,6 +61,8 @@ async function boot(loading: Loading): Promise<void> {
   }
   const hud = new Hud(ui, params.debug !== null);
   const game = new Game(view, input, hud);
+  // ?time holds the sky at an hour; otherwise it follows the run's clock.
+  game.skyClock = params.time === null;
   game.offerReplay = params.record;
   const app = new App({ params, game, input, hud, save, loading, ui, tiers: { active: tier, auto, url: params.quality } });
 
@@ -115,7 +117,7 @@ async function boot(loading: Loading): Promise<void> {
     if (!replay) throw new Error(`${params.replay} holds no replay${res.ok ? '' : ` (HTTP ${res.status})`}: is the path right?`);
   }
   await loading.stage('Carving the river…', 0.4);
-  await game.reset({ seed: restartSeed(), scenario: params.scenario, bot: params.bot, replay, ghost: params.ghost });
+  await game.reset({ seed: restartSeed(), scenario: params.scenario, bot: params.bot, replay, ghost: params.ghost, unlocks: app.unlocks() });
   await loading.stage('Waking the bear…', 0.8);
   // Whatever else the first frame needs (src/ui/loading.ts track()), within reason.
   await settled(8000);

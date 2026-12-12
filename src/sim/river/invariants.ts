@@ -2,6 +2,7 @@
 // `npm run balance` over a thousand (the M3a done line). Each check returns what is wrong, so a report can say which
 // seed broke which rule.
 import { hypot } from '../core/dmath.ts';
+import { BIOME_TIERS, BIOMES } from '../rules/biomes.ts';
 import {
   BOULDERS, BRIDGES, DAMS, DOCKS, DRIFTWOOD, FALLS, FOLLOWS, FORKS, RIVER, SEGMENTS, STRAINERS, STRETCHES, WHIRLPOOL_ABOVE, WHIRLPOOLS,
 } from '../rules/river.ts';
@@ -36,6 +37,26 @@ export function riverProblems(g: GeneratedRiver): string[] {
     for (const kind of kinds) if (ramp[kind] === 0) say(`a ${kind} in stretch ${st.index + 1}`);
   }
   if (Math.abs(g.harbour - segments[segments.length - 1].s) > 1e-9) say(`the harbour starts at ${Math.round(g.harbour)} m`);
+
+  // The country: each stretch in a biome of its tier and all of it in that one, and the field's spans running in order
+  // from 0 to the river's end, changing only in the middle of a landing. No beaver dam where beavers do not live.
+  for (const st of g.stretches) {
+    const tier = BIOME_TIERS[Math.min(st.index, BIOME_TIERS.length - 1)];
+    if (BIOMES[st.biome].tier !== tier) say(`stretch ${st.index + 1} in ${st.biome}, not a tier ${tier} biome`);
+    if (segments.some((seg) => seg.stretch === st.index && seg.biome !== st.biome)) say(`stretch ${st.index + 1} mixes biomes`);
+  }
+  const spans = river.biomes;
+  if (spans.length === 0 || spans[0].s0 !== 0 || Math.abs(spans[spans.length - 1].s1 - river.length) > 1e-6) say('the biomes do not span the river');
+  for (let k = 1; k < spans.length; k++) {
+    if (Math.abs(spans[k].s0 - spans[k - 1].s1) > 1e-9) say(`a gap between biomes at ${Math.round(spans[k].s0)} m`);
+    if (spans[k].id === spans[k - 1].id) say(`${spans[k].id} twice in a row`);
+    const mid = (seg: (typeof segments)[number]) => seg.s + seg.length / 2;
+    if (!segments.some((seg) => seg.kind === 'landing' && Math.abs(mid(seg) - spans[k].s0) < 1e-6)) say(`the biome changes at ${Math.round(spans[k].s0)} m, outside a landing`);
+  }
+  for (const m of river.dams) {
+    const seg = segments.find((sg) => sg.fork && m.s > sg.s && m.s < sg.s + sg.length);
+    if (seg && BIOMES[seg.biome].dams === 0) say(`a beaver dam in ${seg.biome} at ${Math.round(m.s)} m`);
+  }
 
   // Each segment carries the run's discharge at a depth within bounds, and the field runs at its speed.
   const probe = emptySample();

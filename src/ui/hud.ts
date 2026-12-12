@@ -57,6 +57,8 @@ export class Hud {
   glyph: (action: Action) => string = () => '';
   /** Asked once, when a run's postcard is built. */
   endNote: (obs: Observation) => EndNote = () => ({ newBest: false });
+  /** Asked once too: more for the postcard, under its numbers (the run's summary: ui/summary.ts). */
+  endExtra: ((obs: Observation) => HTMLElement | null) | null = null;
   device: InputDevice = 'keyboard';
   hints = true;
   readonly pauseScreen: Screen;
@@ -82,6 +84,9 @@ export class Hud {
   private replayLink: string | null = null;
   /** The run's rules were changed with the debug menu: the end card says so. */
   private tuned = false;
+  /** The run time (s) the bear was first free to move, no board open (game.ts holds it still then); -1 till then. */
+  private freeAt = -1;
+  private seenTime = -1;
 
   constructor(parent: HTMLElement, debug: boolean) {
     this.root = el('div', 'hud');
@@ -146,7 +151,12 @@ export class Hud {
     }
     const label = `<b>${Math.max(0, Math.round(obs.raft.s))} m</b> <span class="of">of ${Math.round(course.finish)}</span> · ${obs.raft.speed.toFixed(1)} m/s`;
     if (label !== this.labelText) this.label.innerHTML = this.labelText = label;
-    const hint = this.hints && !obs.outcome ? this.hintFor(obs) : '';
+    // A new run starts its clock again. While a board is open the controls work its screen, not the bear: no hint.
+    if (obs.time < this.seenTime) this.freeAt = -1;
+    this.seenTime = obs.time;
+    const board = obs.post?.board ?? null;
+    if (this.freeAt < 0 && !board) this.freeAt = obs.time;
+    const hint = this.hints && !obs.outcome && !board ? this.hintFor(obs) : '';
     if (hint !== this.hintText) {
       this.hintText = hint;
       this.hint.innerHTML = hint;
@@ -208,12 +218,14 @@ export class Hud {
     if (bear.carry === 'heavy') return `Grab${g('grab')} puts it down · too heavy to throw`;
     if (bear.carrying) return `Grab${g('grab')} puts it down · hold Throw${g('throw')} to aim, let go to throw`;
     if (bear.nearTiller) return `Use${g('use')} takes the tiller`;
+    if (bear.nearUsable === 'mooring') return obs.post.moored >= 0 ? `Use${g('use')} casts off` : `Use${g('use')} ties up to the post`;
     // At the post office: the pile in reach. The lever waits till the opening hint is down, since the bear starts beside
     // it and the first thing to learn is to move and build, not to launch the bare raft.
     const pile = bear.grabbables.some((x) => x.kind === 'pile' && x.inReach);
     const lever = bear.nearUsable === 'lever';
     if (pile) return `Grab${g('grab')} takes a piece off the pile${lever ? ` · Use${g('use')} pulls the lever: the raft goes` : ''}`;
-    if (obs.time <= OPENING_HINT_S) {
+    // The opening hint from when the bear may move: a run at the post office opens on its contract board.
+    if (obs.time - this.freeAt <= OPENING_HINT_S) {
       if (this.device === 'touch') return 'The stick runs · Jump, Grab and Throw · the tiller is at the stern';
       const move = this.device === 'gamepad' ? 'The stick runs' : `${g('up')}${g('left')}${g('down')}${g('right')} run`;
       return `${move} · Jump${g('jump')} · Grab${g('grab')} · Throw${g('throw')} · the tiller is at the stern`;
@@ -235,9 +247,14 @@ export class Hud {
     const note = this.endNote(obs);
     const finish = this.course ? Math.round(this.course.finish) : 0;
     const aboard = obs.cargo.filter((c) => c.where === 'aboard' && c.condition > 0).length;
-    const cargo = obs.cargo.length
-      ? `<div><dt>Parcels</dt><dd>${aboard} of ${obs.cargo.length}</dd></div>`
-      : `<div><dt>Raft</dt><dd>${obs.raft.cells} of ${obs.raft.cells + obs.raft.cellsLost}</dd></div>`;
+    // With contracts (M4), what was delivered of what was taken; else what is still aboard and whole.
+    const taken = obs.post.contracts.length;
+    const delivered = obs.post.contracts.filter((c) => c.state === 'delivered').length;
+    const cargo = taken
+      ? `<div><dt>Delivered</dt><dd>${delivered} of ${taken}</dd></div>`
+      : obs.cargo.length
+        ? `<div><dt>Parcels</dt><dd>${aboard} of ${obs.cargo.length}</dd></div>`
+        : `<div><dt>Raft</dt><dd>${obs.raft.cells} of ${obs.raft.cells + obs.raft.cellsLost}</dd></div>`;
     this.endCard.innerHTML =
       `<div class="postmark ${e.tone}">${POSTMARK}<span>${e.stamp}</span></div>` +
       `<h1>${e.title}</h1><p class="line">${e.line}</p>` +
@@ -252,6 +269,8 @@ export class Hud {
       const left = Math.max(0, finish - Math.round(obs.raft.s));
       this.endCard.querySelector('.line')!.textContent += ` ${left} m short of the harbour.`;
     }
+    const extra = this.endExtra?.(obs);
+    if (extra) this.endCard.append(extra);
     const row = el('div', 'row');
     const again = textButton('btn primary', ICONS.again, 'Go again', () => this.actions.again());
     again.dataset.sound = 'start';

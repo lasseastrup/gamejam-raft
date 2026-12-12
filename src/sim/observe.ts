@@ -1,6 +1,7 @@
 // What a bot (or an agent) sees: plain numbers about the bear, the raft and the river ahead. Bots decide from this
 // alone and answer with an InputFrame, exactly as a person would.
 import type { BearObservation } from './bear/types.ts';
+import type { PostObservation } from './post/post.ts';
 import type { Slot } from './raft/build.ts';
 import type { RiverField } from './river/field.ts';
 
@@ -58,6 +59,8 @@ export interface BuildObservation {
   cells: { i: number; j: number; x: number; z: number; kind: string }[];
   /** The raft's side against the jetty while held (-1 left, 1 right), where it may not grow; else null. */
   jetty: -1 | 1 | null;
+  /** What lies on the slipway's pile, each where it lies in the world (spot: its id among the grabbables); else empty. */
+  pile: { spot: number; piece: string; x: number; z: number }[];
 }
 
 /** A piece afloat besides the raft: driftwood, cells broken off it, or a piece the bear set down. */
@@ -81,8 +84,8 @@ export interface CargoObservation {
   id: number;
   /** letters, parcel, fragile, heavy, perishable or live. */
   kind: string;
-  /** On the raft, in the river beside it, or gone (sunk, or drifted out of reach). */
-  where: 'aboard' | 'overboard' | 'carried' | 'lost';
+  /** On the raft, in the river beside it, in the bear's paws, gone (sunk, or drifted out of reach) or delivered. */
+  where: 'aboard' | 'overboard' | 'carried' | 'lost' | 'delivered';
   /** Held fast under a net. */
   netted: boolean;
   /** Where it is in the world (0, 0 once lost), and on the deck in the raft's frame while aboard. */
@@ -123,5 +126,7 @@ export interface Observation {
   viewYaw: number;
   /** The river, for looking ahead (read-only). */
   river: RiverField;
+  /** The run's loop: phase, clock, coins, contracts, the open board and its offers, every dock (sim/post). */
+  post: PostObservation;
   outcome: string | null;
 }

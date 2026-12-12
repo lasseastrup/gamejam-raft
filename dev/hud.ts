@@ -84,6 +84,8 @@ const obs = {
   tick: 1000, time: state === 'hud' || state === 'hud-touch' ? 6 : outcome === 'timeout' ? 900 : 252.4, seed,
   raft: { s, speed: outcome ? 0 : 2.4, cells: outcome === 'wrecked' ? 5 : 12, cellsLost: outcome === 'wrecked' ? 7 : 0 },
   bear, cargo, outcome, river,
+  // The run's loop (sim/post): two of three contracts delivered, on the end cards.
+  post: { contracts: [{ state: 'delivered' }, { state: 'delivered' }, { state: outcome === 'finished' ? 'delivered' : 'taken' }], moored: -1 },
 } as unknown as Observation;
 const run = { seed, scenario: 'drift', river };
 

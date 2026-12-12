@@ -1,6 +1,7 @@
 // The river field: the one description of the river that the simulation and the renderer both read. Flow, depth,
 // surface height and turbulence at any point come from here, so the water you see moving is the water that moves the
 // raft (docs/LOOK.md §2).
+import type { BiomeId } from '../rules/biomes.ts';
 
 export interface RiverSample {
   /** m/s, the water's velocity in world x and z. */
@@ -252,6 +253,14 @@ export interface Island {
   half: number;
 }
 
+/** A length of the river in one biome (rules/biomes.ts); the field's spans run in order from 0 to its length. */
+export interface BiomeSpan {
+  id: BiomeId;
+  /** m along the river where it starts and ends; one gives way to the next over BIOME_BLEND m round the boundary. */
+  s0: number;
+  s1: number;
+}
+
 export interface RiverField {
   readonly name: string;
   /** m of centreline. */
@@ -272,6 +281,8 @@ export interface RiverField {
   readonly whirlpools: readonly Whirlpool[];
   /** In order along the river. */
   readonly dams: readonly Dam[];
+  /** The country it runs through, in order from 0 to its length (river/biomes.ts blends them at the boundaries). */
+  readonly biomes: readonly BiomeSpan[];
   /** Fills `out` for the point (x, z). `hint` is a segment from an earlier nearby query: it makes the search local. */
   sample(x: number, z: number, out: RiverSample, hint?: number): RiverSample;
   /** The centreline at s (clamped to the river); its y is the mean surface, without the standing waves. */

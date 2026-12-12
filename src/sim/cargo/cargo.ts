@@ -26,10 +26,10 @@ import { GRAVITY, WATER_DENSITY } from '../rules/world.ts';
 import { emptySample, type RiverField } from '../river/field.ts';
 
 /**
- * Where a package is: on the raft, in the river beside it, in the bear's paws (bear/carry.ts), or gone (sunk,
- * drifted out of reach, or taken by the heron).
+ * Where a package is: on the raft, in the river beside it, in the bear's paws (bear/carry.ts), gone (sunk, drifted
+ * out of reach, or taken by the heron), or delivered to its recipient (sim/post).
  */
-export type CargoWhere = 'aboard' | 'overboard' | 'carried' | 'lost';
+export type CargoWhere = 'aboard' | 'overboard' | 'carried' | 'lost' | 'delivered';
 
 /** What the renderer draws of a package. */
 export interface CargoSnapshot {
@@ -107,7 +107,7 @@ export class Package {
 
 const sample = emptySample();
 const force = { x: 0, y: 0, z: 0 };
-const WHERE: readonly CargoWhere[] = ['aboard', 'overboard', 'lost', 'carried'];
+const WHERE: readonly CargoWhere[] = ['aboard', 'overboard', 'lost', 'carried', 'delivered'];
 /**
  * Marks a package's own body (its `userData`), so the bear's character controller can tell it apart from inside its
  * filter, where asking Rapier anything about a collider is not allowed (bear/body.ts).
@@ -116,6 +116,8 @@ export const PACKAGE_BODY = 'package';
 
 export class Cargo {
   readonly packages: Package[] = [];
+  /** Packages a net holds: NET.holds, or more with the Double Lash boon (sim/post). */
+  netHolds: number = NET.holds;
   private readonly world: World;
   private readonly raft: Raft;
   private nextId = 0;
@@ -135,7 +137,7 @@ export class Cargo {
       this.packages.push(p);
       const slot = this.raft.slotAt(l.x, l.z);
       const turn = quatOfYaw(l.yaw ?? 0);
-      const net = l.netted === true && slot >= 0 && this.raft.nets.includes(slot) && this.raft.nettedOn(slot).length < NET.holds;
+      const net = l.netted === true && slot >= 0 && this.raft.nets.includes(slot) && this.raft.nettedOn(slot).length < this.netHolds;
       const above = l.above ?? 0;
       if (above > 0) this.loosen(p, l.x, p.half.y + above, l.z, turn, motion);
       else this.hold(p, l.x, (net ? NET.thickness : 0) + p.half.y, l.z, turn, net);
@@ -178,7 +180,7 @@ export class Cargo {
     // The deck's up, in the world.
     const nx = r[1], ny = r[4], nz = r[7];
     for (const p of this.packages) {
-      if (p.where === 'lost' || p.where === 'carried') continue;
+      if (p.where === 'lost' || p.where === 'carried' || p.where === 'delivered') continue;
       const c = p.collider!;
       const ct = c.translation();
       const x = ct.x, y = ct.y, z = ct.z;
@@ -318,7 +320,7 @@ export class Cargo {
    */
   pickUp(id: number): Package | null {
     const p = this.find(id);
-    if (!p || p.where === 'lost' || p.where === 'carried') return null;
+    if (!p || p.where === 'lost' || p.where === 'carried' || p.where === 'delivered') return null;
     // Where it is, read before its collider goes (a held package's is the raft's; a loose one's, its own body's).
     const at = p.collider ? p.collider.translation() : { x: 0, y: 0, z: 0 };
     if (p.held) {
@@ -364,7 +366,7 @@ export class Cargo {
     p.where = slot >= 0 && ly > -CARGO.overboardDrop ? 'aboard' : 'overboard';
     p.byBear = true;
     if (p.where === 'overboard' && events) events.push({ tick, type: 'cargo', what: 'overboard', id: p.id, kind: p.kind, why: 'dropped' });
-    if (net && p.where === 'aboard' && this.raft.nets.includes(slot) && this.raft.nettedOn(slot).length < NET.holds) {
+    if (net && p.where === 'aboard' && this.raft.nets.includes(slot) && this.raft.nettedOn(slot).length < this.netHolds) {
       this.hold(p, lx, NET.thickness + p.half.y, lz, relative(raft.rotation(), q), true);
       return;
     }
@@ -374,7 +376,34 @@ export class Cargo {
   /** The heron's fee: package `id` is gone, wherever it was. */
   take(id: number, tick: number, events: EventLog): void {
     const p = this.find(id);
-    if (!p || p.where === 'lost') return;
+    if (!p || p.where === 'lost' || p.where === 'delivered') return;
+    this.vanish(p);
+    p.where = 'lost';
+    events.push({ tick, type: 'cargo', what: 'lost', id: p.id, kind: p.kind, why: 'heron' });
+  }
+
+  /** Package `id` reached its recipient (sim/post): it leaves the river. */
+  deliver(id: number): void {
+    const p = this.find(id);
+    if (!p || p.where === 'lost' || p.where === 'delivered' || p.where === 'carried') return;
+    this.vanish(p);
+    p.where = 'delivered';
+  }
+
+  /**
+   * Takes package `id` off the deck and out of the run altogether, as if it had never been loaded (a contract put back
+   * at the post office). Only a package held on the deck can go; returns whether it went.
+   */
+  remove(id: number): boolean {
+    const k = this.packages.findIndex((q) => q.id === id);
+    if (k < 0 || !this.packages[k].held) return false;
+    this.vanish(this.packages[k]);
+    this.packages.splice(k, 1);
+    return true;
+  }
+
+  /** Takes a package's collider (and body) out of the world, wherever it is. */
+  private vanish(p: Package): void {
     if (p.held) {
       this.raft.unstow(p.id);
       p.held = null;
@@ -384,8 +413,6 @@ export class Cargo {
       this.world.removeCollider(p.collider, false);
     }
     p.body = p.collider = null;
-    p.where = 'lost';
-    events.push({ tick, type: 'cargo', what: 'lost', id: p.id, kind: p.kind, why: 'heron' });
   }
 
   /**
@@ -455,7 +482,7 @@ export class Cargo {
   draw(): CargoSnapshot[] {
     const out: CargoSnapshot[] = [];
     for (const p of this.packages) {
-      if (p.where === 'lost') continue;
+      if (p.where === 'lost' || p.where === 'delivered') continue;
       const c = p.collider!;
       const t = c.translation(), q = c.rotation();
       out.push({
@@ -613,7 +640,7 @@ function mul(a: Quat, b: Quat): Quat {
 }
 
 /** How far package `p`, turned `q` in the world, reaches up and down from its middle: its half extents along the world's up. */
-function reachUp(p: Package, q: Quat): number {
+export function reachUp(p: Package, q: Quat): number {
   const ux = 2 * (q.x * q.y + q.w * q.z), uy = 1 - 2 * (q.x * q.x + q.z * q.z), uz = 2 * (q.y * q.z - q.w * q.x);
   return Math.abs(ux) * p.half.x + Math.abs(uy) * p.half.y + Math.abs(uz) * p.half.z;
 }

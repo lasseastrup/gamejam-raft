@@ -1,5 +1,6 @@
 // The river map: any seed's generated river drawn from above, so an agent or the owner can see what a seed builds
 // without playing it (`npm run dev`, then /dev/river.html?seed=7). It reads the same RiverField the sim does.
+import { BIOMES } from '../src/sim/rules/biomes.ts';
 import { SEGMENTS, type SegmentKind } from '../src/sim/rules/river.ts';
 import { emptySample } from '../src/sim/river/field.ts';
 import { generatedRiver, type GeneratedRiver } from '../src/sim/river/generate.ts';
@@ -115,6 +116,21 @@ function draw(g: GeneratedRiver): void {
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.fillText(`${f.drop.toFixed(1)} m`, px(f.x - f.tz * (f.halfWidth + 2)) + 2, py(f.z + f.tx * (f.halfWidth + 2)));
+  }
+
+  // Biomes: a tick across the valley where each begins (at a landing), and its name out on the bank.
+  for (const span of river.biomes) {
+    const c = river.centre(span.s0 + 1), out = river.halfWidth(span.s0 + 1) + 40;
+    ctx.strokeStyle = '#f5f0c0';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 3]);
+    ctx.beginPath();
+    ctx.moveTo(px(c.x + c.tz * out), py(c.z - c.tx * out));
+    ctx.lineTo(px(c.x - c.tz * out), py(c.z + c.tx * out));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#f5f0c0';
+    ctx.fillText(BIOMES[span.id].name, px(c.x - c.tz * out) + 3, py(c.z + c.tx * out) + 12);
   }
 
   // Jetties: docks, trading posts and the harbour's pier as timber footprints, each named by kind and stretch.

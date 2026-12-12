@@ -10,10 +10,13 @@ import { forwardOf, rotate, yawOfQuat } from './core/frames.ts';
 import { Hasher } from './core/hash.ts';
 import { Rng } from './core/rng.ts';
 import { DT, secondsFor, ticksFor } from './core/time.ts';
-import { type InputFrame, quantize } from './input.ts';
+import { choiceOf, type InputFrame, quantize } from './input.ts';
 import type { Observation } from './observe.ts';
 import { buildBanks, buildBoulders, buildBridges, buildDams, buildDocks, buildIslands, buildStrainers } from './physics/banks.ts';
 import { buildBlocks, type PlacedBlock, placeBlocks } from './physics/blocks.ts';
+import { finishLine } from './post/map.ts';
+import { Post, type PostSnapshot } from './post/post.ts';
+import { type RunSummary, unlockSet } from './post/stamps.ts';
 import { initPhysics, RAPIER, type World } from './physics/rapier.ts';
 import { matrix, restDeckY } from './physics/water.ts';
 import { type Carried, check, findSlot, poseOf, type RaftPlan, type Slot, type SlotRef } from './raft/build.ts';
@@ -24,13 +27,14 @@ import { BEAR } from './rules/bear.ts';
 import { GHOST_PROBE } from './rules/build.ts';
 import { PACKAGES } from './rules/cargo.ts';
 import { type BuildPiece, fullHp, isBuildPiece, isFloatPiece, PIECES } from './rules/pieces.ts';
+import { PILE } from './rules/post.ts';
 import { CELL, DAMAGE, LOOSE } from './rules/raft.ts';
 import { DRIFTWOOD } from './rules/river.ts';
 import { RUN } from './rules/run.ts';
 import { VIEW } from './rules/view.ts';
 import { GRAVITY, WATER_DENSITY } from './rules/world.ts';
 import { emptySample, type RiverField } from './river/field.ts';
-import { type Driftwood, generatedRiver } from './river/generate.ts';
+import { type Driftwood, generatedRiver, luckyDriftwood } from './river/generate.ts';
 import { HAND_MADE } from './river/sample.ts';
 import {
   DEFAULT_SCENARIO, scenario as findScenario, type Scenario, type ScenarioDriftwood, type ScriptStep,
@@ -52,6 +56,8 @@ export interface SimOptions {
    * row, facing out (GHOST_PROBE in rules/build.ts). It changes nothing that happens.
    */
   ghost?: string | null;
+  /** The post office's unlocks this run has (rules/post.ts UNLOCKS, bought with stamps between runs). */
+  unlocks?: readonly string[];
 }
 
 export type { Carried } from './raft/build.ts';
@@ -94,6 +100,8 @@ export interface Snapshot {
   /** The tiller's post (raft frame), the blade's swing to the right (rad), how hard it sculls aft, and if it is held. */
   tiller: { x: number; z: number; swing: number; scull: number; held: boolean };
   viewYaw: number;
+  /** The run's loop: its phase, the clock, coins, contracts, the open board and its offers (sim/post). */
+  post: PostSnapshot;
   outcome: Outcome | null;
 }
 
@@ -109,6 +117,8 @@ const DEGREES = 180 / PI;
 export class Sim {
   readonly seed: number;
   readonly scenario: string;
+  /** The unlocks the run has, known ones only, in the order given. */
+  readonly unlocks: readonly string[];
   readonly river: RiverField;
   readonly events = new EventLog();
   tick = 0;
@@ -143,6 +153,12 @@ export class Sim {
   private built = 0;
   /** Dev: the piece whose ghost the snapshot shows (SimOptions.ghost). */
   private readonly ghostPiece: BuildPiece | null;
+  /** The run's loop: phases, the clock, contracts and deliveries, mooring, the boards (sim/post). */
+  private readonly post: Post;
+  /** Lucky Current's driftwood, once the boon is picked, and the next piece of it not yet afloat. */
+  private lucky: readonly Driftwood[] | null = null;
+  private nextLucky = 0;
+  private readonly generated: ReturnType<typeof generatedRiver> | null;
   private readonly bear: Bear;
   /** What Use reaches: the tiller, the slipway's lever, and later the mooring posts. */
   private readonly usables: Usable[];
@@ -171,12 +187,15 @@ export class Sim {
     const named = options.scenario ?? DEFAULT_SCENARIO;
     const def = typeof named === 'string' ? findScenario(named) : named;
     this.scenario = def.name;
+    const unlocks = unlockSet(options.unlocks);
+    this.unlocks = (options.unlocks ?? []).filter((id, k, all) => unlocks.has(id) && all.indexOf(id) === k);
     const start = def.start;
     this.rng = new Rng(this.seed, 'sim');
     const generated = def.river ? null : generatedRiver(this.seed);
+    this.generated = generated;
     this.river = def.river ? HAND_MADE[def.river]() : generated!.river;
     this.driftwood = def.driftwood ? placeDriftwood(this.river, def.driftwood) : generated?.driftwood ?? [];
-    this.finishS = generated ? generated.harbour + RUN.harbourIn : this.river.length - RUN.finishMargin;
+    this.finishS = finishLine(this.river, generated);
     this.world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
     this.world.timestep = DT;
     buildBanks(this.world, this.river);
@@ -189,17 +208,26 @@ export class Sim {
     this.blocks = def.blocks ? placeBlocks(this.river, def.blocks) : [];
     buildBlocks(this.world, this.blocks);
     this.endless = def.endless === true;
-    this.slipway = def.slipway ? new Slipway(this.world, this.river, def.slipway, def.slipway.pile) : null;
+    // Big Pile: more on the slipway's starter pile.
+    const pile = def.slipway ? [...def.slipway.pile, ...(unlocks.has('pile') ? PILE.map((piece) => ({ piece })) : [])] : [];
+    this.slipway = def.slipway ? new Slipway(this.world, this.river, def.slipway, pile) : null;
     this.script = def.script ?? [];
     this.ghostPiece = options.ghost && isBuildPiece(options.ghost) ? options.ghost : null;
-    const c = this.river.centre(start.raft.s);
-    const heading = this.river.heading(start.raft.s);
+    // Beside a dock, if the scenario says: its s and d from the dock's.
+    const nearDock = start.near ? this.river.docks.filter((k) => k.kind === start.near!.kind)[start.near.index] ?? null : null;
+    const s0 = nearDock && start.near ? nearDock.s - start.near.before : start.raft.s;
+    // (kept off the banks there, should the dock's bank be further out than the river at the start).
+    const room = Math.max(0, this.river.halfWidth(s0) - 4);
+    const d0 = nearDock && start.near ? Math.max(-room, Math.min(room, nearDock.side * (nearDock.edge - nearDock.reach - start.near.out))) : start.raft.d;
+    const c = this.river.centre(s0);
+    const heading = this.river.heading(s0);
     const yaw = heading + start.raft.yawOffset;
-    const x = c.x - c.tz * start.raft.d;
-    const z = c.z + c.tx * start.raft.d;
+    const x = c.x - c.tz * d0;
+    const z = c.z + c.tx * d0;
     this.raft = new Raft(this.world, start.layout, { x, y: c.y, z, yaw }, start.ballast);
     this.wear = new Wear(this.raft.pieces.length);
-    const spot = start.bear ?? bearStart(this.raft);
+    const mirror = nearDock !== null && nearDock.side < 0 ? -1 : 1;
+    const spot = start.bear ? { ...start.bear, x: start.bear.x * mirror } : bearStart(this.raft);
     const swimming = start.bear?.swimming === true;
     // A run that starts in the slipway starts with the bear on the jetty, by the pile.
     const ashore = start.ashore ? this.ashoreAt(start.ashore) : this.slipway && !start.bear ? this.slipway.bearStart() : null;
@@ -220,8 +248,32 @@ export class Sim {
     // The cargo moves with the raft from the start.
     this.cargo = new Cargo(this.world, this.raft);
     this.cargo.load(loads, motionOf(this.raft.body, emptyMotion()));
+    this.post = new Post({
+      river: this.river,
+      raft: this.raft,
+      cargo: this.cargo,
+      events: this.events,
+      tick: () => this.tick,
+      build: (piece, hp, slot) => this.place(piece, hp, slot) !== null,
+      bearOnDeck: () => this.bearOnDeck(),
+    }, {
+      seed: this.seed,
+      generated,
+      // A run starts at the post office in its slipway, or afloat in its pool; anywhere else it is under way, and so
+      // is a scenario that hands it its contracts.
+      atOffice: this.slipway !== null || (generated !== null && s0 < generated.stretches[0].s0 && !start.post),
+      slipway: this.slipway !== null,
+      unlocks,
+      start: start.post,
+      near: nearDock?.id,
+      startS: s0,
+      bear: spot,
+    });
+    // The slipway's lever launches through Sim.launch, as the scenario's script does: the post office's board closes
+    // and the clock starts there (sim/post).
     this.usables = [tillerUsable(this.raft)];
     if (this.slipway) this.usables.push(leverUsable(this.slipway, () => this.launch()));
+    this.usables.push(...this.post.usables());
     this.bear = new Bear({
       world: this.world,
       raft: this.raft,
@@ -233,11 +285,12 @@ export class Sim {
       seed: this.seed,
       tick: () => this.tick,
       build: this.builder(),
-      throwTarget: null,
+      throwTarget: (from, v, own) => this.post.aim(from, v, own),
+      mods: this.post.bearMods,
       overhead: (x, y, z, height, radius) => deckOverhead(this.river, x, y, z, height, radius),
     }, spot.x, spot.z, swimming, ashore);
     this.viewYaw = heading;
-    this.raftS = start.raft.s;
+    this.raftS = s0;
     this.tendAfloat();
     this.events.push({ tick: 0, type: 'start', scenario: this.scenario, seed: this.seed });
   }
@@ -255,6 +308,7 @@ export class Sim {
     const released = this.buttons & ~input.buttons;
     this.buttons = input.buttons;
     const body = this.raft.body;
+    this.post.choose(choiceOf(input));
     this.runScript();
     this.raft.water.apply(body, this.river);
     for (const l of this.loose) {
@@ -266,6 +320,7 @@ export class Sim {
     this.raft.tiller.work(body, this.river, this.bear.atTiller, -input.mx, -input.my);
     this.cargo.float(this.river);
     this.slipway?.step(this.raft, DT);
+    this.post.beforeStep();
     motionOf(body, this.before);
     this.world.step();
     this.tick++;
@@ -273,6 +328,7 @@ export class Sim {
     this.bear.tick(input, pressed, released, this.viewYaw);
     this.takeDamage();
     this.cargo.settle(this.river, this.before, this.tick, this.events);
+    this.post.afterStep(this.raftS);
     this.cullLoose();
     this.turnView();
     this.checkOutcome();
@@ -283,7 +339,15 @@ export class Sim {
   private takeDamage(): void {
     this.knocks.length = 0;
     const contacts = this.raft.contacts;
+    // Tar Pot: every cell keeps a share of what this step's knocks and strain would take.
+    const scale = this.post.damage;
+    const was = scale < 1 ? this.raft.hp.slice() : null;
     this.wear.read(this.world, contacts, this.before, this.raft.hp, this.knocks);
+    if (was) {
+      const hp = this.raft.hp;
+      for (let s = 0; s < hp.length; s++) if (hp[s] < was[s]) hp[s] = was[s] - (was[s] - hp[s]) * scale;
+      for (const k of this.knocks) k.damage *= scale;
+    }
     let damage = 0, speed = 0;
     for (const k of this.knocks) {
       damage += k.damage;
@@ -346,6 +410,17 @@ export class Sim {
       const d = this.driftwood[this.nextDrift++];
       // Already behind the raft (a scenario may start it past some): nothing to wait for.
       if (d.s < this.raftS - DRIFTWOOD.release) continue;
+      this.river.sample(d.x, d.z, sample);
+      const near = (d.x - mx) * (d.x - mx) + (d.z - mz) * (d.z - mz) < release;
+      this.loose.push(Loose.driftwood(this.world, this.looseIds++, d, sample, !near));
+    }
+    // Lucky Current: its own driftwood from where the raft was when the boon was picked on.
+    if (!this.lucky && this.post.lucky && this.generated) {
+      this.lucky = luckyDriftwood(this.generated);
+      while (this.nextLucky < this.lucky.length && this.lucky[this.nextLucky].s <= this.raftS + DRIFTWOOD.ahead) this.nextLucky++;
+    }
+    while (this.lucky && this.nextLucky < this.lucky.length && this.lucky[this.nextLucky].s <= this.raftS + DRIFTWOOD.ahead) {
+      const d = this.lucky[this.nextLucky++];
       this.river.sample(d.x, d.z, sample);
       const near = (d.x - mx) * (d.x - mx) + (d.z - mz) * (d.z - mz) < release;
       this.loose.push(Loose.driftwood(this.world, this.looseIds++, d, sample, !near));
@@ -417,11 +492,11 @@ export class Sim {
     const up = 1 - 2 * (q.x * q.x + q.z * q.z);
     this.tippedTicks = up < CAPSIZE_UP ? this.tippedTicks + 1 : 0;
     if (this.tippedTicks >= ticksFor(RUN.capsizeSeconds)) return this.end('capsized');
-    if (sample.s >= this.finishS) return this.end('finished');
+    if (sample.s >= this.finishS || this.post.arrived) return this.end('finished');
     const speed = Math.sqrt(v.x * v.x + v.z * v.z);
-    // Held in the slipway it lies still on purpose; held in a whirlpool it goes round until the river carries it on (or
-    // the bear rows it out), so neither is stuck.
-    const held = (this.slipway !== null && this.slipway.held) ||
+    // Held in the slipway, or tied up at a dock, it lies still on purpose; held in a whirlpool it goes round until the
+    // river carries it on (or the bear rows it out), so none of them is stuck.
+    const held = (this.slipway !== null && this.slipway.held) || this.post.held ||
       this.river.whirlpools.some((wp) => {
         const dx = middle.x - wp.x, dz = middle.z - wp.z;
         return dx * dx + dz * dz < wp.reach * wp.reach;
@@ -479,6 +554,7 @@ export class Sim {
         held: this.bear.atTiller,
       },
       viewYaw: this.viewYaw,
+      post: this.post.snapshot(),
       outcome: this.outcome,
     };
   }
@@ -535,8 +611,23 @@ export class Sim {
       cargo: this.cargo.observe(),
       viewYaw: this.viewYaw,
       river: this.river,
+      post: this.post.observe(),
       outcome: this.outcome,
     };
+  }
+
+  /** What the run came to (so far): deliveries, coins, stamps, and where on the river it ended (sim/post). */
+  summary(): RunSummary {
+    return this.post.summary({
+      seed: this.seed, scenario: this.scenario, outcome: this.outcome, seconds: this.time, distance: this.raftS, finish: this.finishS,
+    });
+  }
+
+  /** The bear's feet in the raft's frame while it rides the raft; null otherwise. */
+  private bearOnDeck(): { x: number; z: number } | null {
+    const b = this.bear?.body;
+    if (!b || b.frame !== this.raft.body) return null;
+    return { x: b.local.x, z: b.local.z };
   }
 
   /** Everything afloat besides the raft, nearest its middle (mx, mz) first. */
@@ -588,6 +679,8 @@ export class Sim {
     }
     this.cargo.hash(h);
     this.bear.hash(h);
+    this.post.hash(h);
+    if (this.lucky) h.num(this.nextLucky);
     return h.nums(this.rng.state()).str(this.outcome ?? '').digest();
   }
 
@@ -607,16 +700,16 @@ export class Sim {
     return plan;
   }
 
-  /**
-   * The slot the bear would build `piece` into from where it stands and the way it faces now (findSlot from its feet,
-   * in the raft's frame wherever it stands, the jetty too): where the ghost shows it.
-   */
   /** A spot ashore (ScenarioStart.ashore) in the world: its point on the top there and the yaw it faces. */
   private ashoreAt(spot: { s: number; d: number; top: number; yaw: number }): { x: number; y: number; z: number; yaw: number } {
     const c = this.river.centre(spot.s);
     return { x: c.x - c.tz * spot.d, y: c.y + spot.top, z: c.z + c.tx * spot.d, yaw: this.river.heading(spot.s) + spot.yaw };
   }
 
+  /**
+   * The slot the bear would build `piece` into from where it stands and the way it faces now (findSlot from its feet,
+   * in the raft's frame wherever it stands, the jetty too): where the ghost shows it.
+   */
   private bearSlot(piece: BuildPiece): Slot | null {
     const q = this.raft.body.rotation(), t = this.raft.body.translation();
     const feet = this.bear.body.feet;
@@ -669,6 +762,7 @@ export class Sim {
       ghost: this.bear.item?.piece ? this.bearSlot(this.bear.item.piece.piece) : null,
       cells: this.raft.hull.cells.map((c) => ({ i: c.i, j: c.j, x: c.x, z: c.z, kind: c.kind })),
       jetty: this.slipway ? this.slipway.jettySide : null,
+      pile: this.slipway ? this.slipway.lying().map((p) => ({ spot: p.spot, piece: p.piece, x: p.x, z: p.z })) : [],
     };
   }
 
@@ -696,6 +790,8 @@ export class Sim {
   launch(): boolean {
     if (!this.slipway || this.outcome || !this.slipway.launch(this.raft)) return false;
     this.events.push({ tick: this.tick, type: 'launch', cells: this.raft.hull.cells.length, mass: Math.round(this.raft.totalMass) });
+    // The post office is behind it: the clock starts.
+    this.post.launch();
     return true;
   }
 

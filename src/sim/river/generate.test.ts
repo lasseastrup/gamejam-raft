@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Hasher } from '../core/hash.ts';
+import { BIOMES } from '../rules/biomes.ts';
 import { DOCKS, SEGMENTS, STRETCHES } from '../rules/river.ts';
 import { emptySample } from './field.ts';
 import { generateRiver } from './generate.ts';
@@ -75,16 +76,18 @@ describe('the river generator', () => {
     }
   });
 
-  it('bends in every stretch, and lays a fallen tree on the outside of nearly every bend', () => {
+  it('bends in every stretch, and lays a fallen tree on the outside of nearly every bend where trees grow', () => {
     let bends = 0, treed = 0;
     for (let seed = 1; seed <= 30; seed++) {
       const g = generateRiver(seed);
       for (let k = 0; k < STRETCHES.count; k++) expect(g.segments.some((seg) => seg.stretch === k && seg.kind === 'bend')).toBe(true);
       for (const seg of g.segments.filter((x) => x.kind === 'bend')) {
-        bends++;
         const trees = g.river.strainers.filter((st) => st.s >= seg.s && st.s < seg.s + seg.length);
-        if (trees.length > 0) treed++;
         for (const st of trees) expect(st.side).toBe(seg.turn > 0 ? 1 : -1);
+        // Where few trees grow (rules/biomes.ts), few fall.
+        if (BIOMES[seg.biome].strainers < 1) continue;
+        bends++;
+        if (trees.length > 0) treed++;
       }
     }
     expect(treed / bends).toBeGreaterThan(0.85);

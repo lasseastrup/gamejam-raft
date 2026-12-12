@@ -142,6 +142,8 @@ export interface BearObservation {
   /** Its feet in the raft's frame (x right, z toward the stern), wherever it is. */
   x: number;
   z: number;
+  /** The way it faces, in the world (a yaw of 0 faces -z): a throw flies this way. */
+  yaw: number;
   /** m/s relative to what it stands on (the water while swimming). */
   speed: number;
   /** Standing on, hanging from or working something on the raft. */

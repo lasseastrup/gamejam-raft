@@ -3,7 +3,7 @@
 import type { View } from '../render/view.ts';
 import { type Bot, createBot } from '../sim/bots/index.ts';
 import { DT } from '../sim/core/time.ts';
-import type { InputFrame } from '../sim/input.ts';
+import { type InputFrame, NEUTRAL } from '../sim/input.ts';
 import { Player, Recorder, type Replay } from '../sim/replay.ts';
 import { Sim, type Snapshot } from '../sim/sim.ts';
 import type { Hud } from '../ui/hud.ts';
@@ -19,6 +19,8 @@ export interface RunSetup {
   replay?: Replay | null;
   /** A piece whose build ghost to show (?ghost=). */
   ghost?: string | null;
+  /** What the player's stamps bought (rules/post.ts UNLOCKS): the run starts with them. A replay brings its own. */
+  unlocks?: readonly string[];
 }
 
 export type Driver = 'player' | 'bot' | 'replay';
@@ -54,6 +56,11 @@ export class Game {
   onTick: ((sim: Sim, snap: Snapshot) => void) | null = null;
   /** Every frame, before the HUD (the app's menus and sound: src/game/app.ts). */
   onFrame: ((dt: number) => void) | null = null;
+  /** The sky follows the run's clock (Snapshot.post.hour) unless ?time or a tool set the hour. */
+  skyClock = true;
+  private skyHour = -1;
+  /** Picks the player made on an open board (CHOICE codes), sent one a tick in the InputFrame. */
+  private readonly choices: number[] = [];
 
   constructor(view: View, input: Input, hud: Hud) {
     this.view = view;
@@ -68,7 +75,8 @@ export class Game {
     const replay = setup.replay ?? null;
     const seed = replay ? replay.seed : setup.seed;
     const scenario = replay ? replay.scenario : setup.scenario;
-    const sim = await Sim.create({ seed, scenario, ghost: setup.ghost ?? null });
+    const unlocks = replay ? (replay.unlocks ?? []) : (setup.unlocks ?? []);
+    const sim = await Sim.create({ seed, scenario, ghost: setup.ghost ?? null, unlocks });
     if (gen !== this.generation) {
       sim.dispose();
       return;
@@ -79,7 +87,9 @@ export class Game {
     this.bot = !replay && setup.bot ? createBot(setup.bot, seed) : null;
     this.driver = replay ? 'replay' : this.bot ? 'bot' : 'player';
     this.held = null;
-    this.recorder = new Recorder(sim.seed, sim.scenario);
+    this.choices.length = 0;
+    this.skyHour = -1;
+    this.recorder = new Recorder(sim.seed, sim.scenario, [...sim.unlocks]);
     this.recorder.tune(this.tuning);
     this.hud.setTuned(this.recorder.isTuned);
     this.prev = this.next = sim.snapshot();
@@ -98,6 +108,11 @@ export class Game {
     this.hud.setTuned(this.recorder?.isTuned ?? false);
   }
 
+  /** A pick on the open board (sim/input.ts CHOICE), sent with the player's next InputFrame. */
+  choose(code: number): void {
+    if (this.driver === 'player') this.choices.push(code);
+  }
+
   /** Holds `input` for the next `ticks` ticks of the running clock (window.__game.hold). */
   hold(input: InputFrame, ticks: number): void {
     this.held = { input, ticks };
@@ -114,7 +129,13 @@ export class Game {
       if (--this.held.ticks === 0) this.held = null;
     } else if (this.player) frame = this.player.next();
     else if (this.bot) frame = this.bot.next(sim.observe());
-    else frame = this.input.sample();
+    else {
+      frame = this.input.sample();
+      // A board open: the controls work its screen (ui/screens.ts), so the bear stands still; the picks ride along.
+      if (this.next?.post.board) frame = { ...NEUTRAL };
+      const choice = this.choices.shift();
+      if (choice !== undefined) frame = { ...frame, choice };
+    }
     this.recorder?.push(frame);
     const t0 = performance.now();
     sim.step(frame);
@@ -145,6 +166,14 @@ export class Game {
     if (this.idle) this.afterEnd += dt;
     else if (sim.outcome && !this.loop.paused) this.afterEnd += dt * this.loop.speed;
     this.view.resize();
+    // The sky by the run's clock, in five-minute steps: each new hour re-bakes the light (src/render/sky.ts).
+    if (this.skyClock) {
+      const hour = Math.round(this.next.post.hour * 12) / 12;
+      if (hour !== this.skyHour) {
+        this.skyHour = hour;
+        this.view.setTime(hour);
+      }
+    }
     this.view.render(this.prev, this.next, alpha, dt, this.time(alpha));
     this.onFrame?.(dt);
     const obs = sim.observe();

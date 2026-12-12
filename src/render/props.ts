@@ -10,7 +10,9 @@ import {
 } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Rng } from '../sim/core/rng.ts';
+import { emptyMix } from '../sim/river/biomes.ts';
 import { emptySample, type Island, type RiverField } from '../sim/river/field.ts';
+import { BIOME_LOOKS, emptyLand, landAt } from './biomes.ts';
 import { buildBridges } from './bridges.ts';
 import { buildDams } from './dams.ts';
 import { buildDocks } from './docks.ts';
@@ -127,6 +129,41 @@ function birchGeometry(rng: Rng): BufferGeometry {
   paint(crown, (p, n, c) => c.copy(dark).lerp(light, Math.max(0, n.y) * 0.6 + (p.y - 0.55) * 0.9));
   return mergeGeometries([trunk.toNonIndexed(), crown]);
 }
+
+/** A dead tree 1 m tall at scale 1: a bare grey trunk, its top broken off, and a few bare branches. */
+function snagGeometry(rng: Rng): BufferGeometry {
+  const grey = new Color(0.36, 0.33, 0.3);
+  const parts: BufferGeometry[] = [new CylinderGeometry(0.012, 0.035, 1, 6, 4, true).translate(0, 0.5, 0)];
+  const count = rng.int(4, 7);
+  for (let k = 0; k < count; k++) {
+    const y = rng.range(0.35, 0.9), length = rng.range(0.12, 0.3) * (1.1 - y * 0.5);
+    const g = new CylinderGeometry(0.003, 0.009, length, 4, 1, true).translate(0, length / 2, 0);
+    // Out from the trunk and up, all round it.
+    g.rotateZ(-(Math.PI / 2 - rng.range(0.4, 1)));
+    g.rotateY(rng.range(0, Math.PI * 2));
+    g.translate(0, y, 0);
+    parts.push(g);
+  }
+  const g = mergeGeometries(parts.map((p) => p.toNonIndexed()));
+  return paint(g, (p, _n, c) => c.copy(grey).multiplyScalar(0.7 + p.y * 0.5));
+}
+
+/**
+ * A number in [0, 1) that stays with a place, for choices that must not draw on the props' stream; each choice its
+ * own `salt`, so one never follows another.
+ */
+function hash01(x: number, z: number, salt: number): number {
+  let h = Math.imul(Math.floor(x * 97.13) | 0, 0x27d4eb2d) ^ Math.imul(Math.floor(z * 89.71) | 0, 0x165667b1);
+  h ^= Math.imul(salt + 1, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+const SNAG = 0, THIN_TREES = 1, GROVE = 2, THIN_BUSHES = 3, FLOWER = 4, FLOWER_COLOUR = 5, THIN_ROCKS = 6;
+
+/** Flowers in a meadow's grass: white, yellow and violet. */
+const FLOWERS = [[1.7, 1.7, 1.6], [1.8, 1.5, 0.35], [1.15, 0.8, 1.6]];
 
 /** A bush about 1 m tall at scale 1. */
 function bushGeometry(rng: Rng): BufferGeometry {
@@ -298,33 +335,76 @@ export class PropsView {
     };
     // Forest clumps and clearings: trees take root where this is high.
     const forest = (x: number, z: number) => smooth(0.38, 0.6, fbm(x / 70, z / 70, 3, seed + 40));
+    // Each biome's plants (biomes.ts): how many trees, which kinds, their colours. Choices the pine gorge does not make
+    // come from hash01 rather than the stream, so a river all in pine gorge looks as it always has.
+    const land = emptyLand(), mix = emptyMix();
+    const landSpans = river.biomes.map((sp) => BIOME_LOOKS[sp.id].land);
+    const most = (k: 'trees' | 'bushes' | 'rocks') => Math.max(1, ...landSpans.map((l) => l[k]));
+    const mean = (k: 'trees' | 'bushes' | 'rocks') =>
+      river.biomes.reduce((sum, sp) => sum + (sp.s1 - sp.s0) * BIOME_LOOKS[sp.id].land[k], 0) / river.length;
+    // A fixed budget thins out along a long river. What its sparser biomes leave goes to the rest, up to the density
+    // the budgets were set for (about a kilometre of them); a river all in the pine gorge keeps its budget as it was.
+    const spread = (k: 'trees' | 'bushes', range: number) => Math.max(1, Math.min(range / 1000, 1 / mean(k)));
+    const treeQuota = Math.ceil(counts.trees * spread('trees', river.length + 480));
+    const bushSpread = spread('bushes', river.length + 260), bushQuota = Math.ceil(counts.trees * 0.4 * bushSpread);
+    // The rocks fill their meshes long before their tries run out, so the meshes hold the river's mean.
+    const meanRocks = mean('rocks'), rockiest = most('rocks');
 
     // Pines and birches.
     const pineGeo = pineGeometry(rng), birchGeo = birchGeometry(rng), bushGeo = bushGeometry(rng);
     const leafy = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
     windy(leafy, this.wind, 0.025);
-    const pines = this.instanced(pineGeo, leafy, counts.trees, true);
-    const birches = this.instanced(birchGeo, leafy, Math.ceil(counts.trees * 0.25), true);
-    const bushes = this.instanced(bushGeo, leafy, Math.ceil(counts.trees * 0.4), true);
+    const pines = this.instanced(pineGeo, leafy, Math.ceil(treeQuota * most('trees')), true);
+    const groves = Math.max(...landSpans.map((l) => l.groves));
+    const birches = this.instanced(birchGeo, leafy, Math.ceil(treeQuota * (0.25 + groves * 0.5)), true);
+    const bushes = this.instanced(bushGeo, leafy, Math.ceil(bushQuota * most('bushes')), true);
+    // Dead snags only where some biome on the river has them.
+    const snagShare = Math.max(...landSpans.map((l) => l.snags));
+    const snags = snagShare > 0
+      ? this.instanced(snagGeometry(new Rng(seed, 'render:snags')), new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), Math.ceil(treeQuota * snagShare), true)
+      : null;
     const tint = new Color();
-    for (let tries = 0; tries < counts.trees * 10 && pines.count < pines.instanceMatrix.count; tries++) {
+    // The quota counts the spots the pine gorge fills with pines, wherever they are: a biome with fewer trees leaves
+    // some of its spots empty and one with more takes extra, so each keeps its own density whatever else the river
+    // runs through. In the pine gorge every spot is a pine, so a river all in it is laid out as it always was.
+    for (let tries = 0, quota = 0; tries < treeQuota * 10 && quota < treeQuota; tries++) {
       const s = rng.range(-100, river.length + 380);
       const side = rng.chance(0.5) ? 1 : -1;
       const out = 5 + -Math.log(1 - rng.next()) * 34;
       if (out > 230) continue;
       const at = bankSpot(s, side, out, 4.5);
-      if (!at || rng.next() > 0.15 + 0.85 * forest(at.x, at.z)) continue;
-      const birch = out < 30 && rng.chance(0.4) && birches.count < birches.instanceMatrix.count;
-      const height = birch ? rng.range(5, 9) : rng.range(6.5, 14) * (out < 12 ? 0.8 : 1);
-      this.place(birch ? birches : pines, at.x, at.y - 0.3, at.z, height, rng, tint.setRGB(rng.range(0.85, 1.12), rng.range(0.88, 1.12), rng.range(0.85, 1.1)));
+      if (!at) continue;
+      const b = landAt(river, s, land, mix);
+      const base = 0.15 + 0.85 * forest(at.x, at.z), roll = rng.next();
+      if (roll > base * Math.max(1, b.trees)) continue;
+      const birch = out < 30 && rng.next() < b.birches && birches.count < birches.instanceMatrix.count;
+      if (!birch && roll <= base) quota++;
+      if (hash01(at.x, at.z, THIN_TREES) > b.trees) continue;
+      // Birch groves away from the water; a drowned or dead tree stands bare.
+      const grove = !birch && hash01(at.x, at.z, GROVE) < b.groves && birches.count < birches.instanceMatrix.count;
+      const snag = !birch && !grove && snags !== null && hash01(at.x, at.z, SNAG) < b.snags && snags.count < snags.instanceMatrix.count;
+      if (!birch && !grove && !snag && pines.count >= pines.instanceMatrix.count) continue;
+      const height = birch || grove ? rng.range(5, 9) : rng.range(6.5, 14) * (out < 12 ? 0.8 : 1) * (snag ? 0.7 : b.pineHeight);
+      tint.setRGB(rng.range(0.85, 1.12), rng.range(0.88, 1.12), rng.range(0.85, 1.1));
+      if (!snag) tint.setRGB(tint.r * b.leaves[0], tint.g * b.leaves[1], tint.b * b.leaves[2]);
+      // Squat pines (a juniper) spread wider than tall ones.
+      const width = birch || grove || snag ? 1 : Math.min(1.8, 1 / Math.sqrt(b.pineHeight));
+      this.place(birch || grove ? birches : snag ? snags! : pines, at.x, at.y - 0.3, at.z, height, rng, tint, width);
     }
     // Bushes along the banks and at the forest's edges.
-    for (let tries = 0; tries < counts.trees * 4 && bushes.count < bushes.instanceMatrix.count; tries++) {
+    // A quota as for the trees, so each biome keeps its own number of bushes.
+    for (let tries = 0, quota = 0; tries < counts.trees * 4 * bushSpread && quota < bushQuota; tries++) {
       const s = rng.range(-60, river.length + 200);
       const out = rng.chance(0.6) ? rng.range(2, 9) : rng.range(9, 60);
       const at = bankSpot(s, rng.chance(0.5) ? 1 : -1, out, 1.8);
-      if (!at || rng.next() > 0.3 + 0.7 * forest(at.x + 20, at.z)) continue;
-      this.place(bushes, at.x, at.y - 0.15, at.z, rng.range(0.7, 1.8), rng, tint.setRGB(rng.range(0.85, 1.15), rng.range(0.9, 1.15), rng.range(0.85, 1.1)));
+      if (!at) continue;
+      const b = landAt(river, s, land, mix);
+      const base = 0.3 + 0.7 * forest(at.x + 20, at.z), roll = rng.next();
+      if (roll > base * Math.max(1, b.bushes)) continue;
+      if (roll <= base) quota++;
+      if (hash01(at.x, at.z, THIN_BUSHES) > b.bushes || bushes.count >= bushes.instanceMatrix.count) continue;
+      tint.setRGB(rng.range(0.85, 1.15), rng.range(0.9, 1.15), rng.range(0.85, 1.1));
+      this.place(bushes, at.x, at.y - 0.15, at.z, rng.range(0.7, 1.8), rng, tint.setRGB(tint.r * b.leaves[0], tint.g * b.leaves[1], tint.b * b.leaves[2]));
     }
     // Islands: a few trees and bushes on each fork's island.
     for (const fork of river.forks) {
@@ -352,7 +432,8 @@ export class PropsView {
     for (let tries = 0; tries < counts.grass * 4 && grass.count < counts.grass; tries++) {
       const s = rng.range(-20, river.length + 60);
       const side = rng.chance(0.5) ? 1 : -1;
-      const reed = rng.chance(0.2);
+      const b = landAt(river, s, land, mix);
+      const reed = rng.next() < b.reeds;
       const out = reed ? rng.range(-0.8, 0.6) : -Math.log(1 - rng.next()) * 4 + 0.3;
       const c = extendedCentre(river, s);
       const hw = river.halfWidth(Math.max(0, Math.min(river.length, s)));
@@ -369,7 +450,13 @@ export class PropsView {
       spot.set(x, y - 0.03, z);
       this.matrix.compose(spot, this.quat.setFromAxisAngle(UP, rng.range(0, Math.PI * 2)), this.scale.set(reed ? h * 0.5 : h * 1.4, h, reed ? h * 0.5 : h * 1.4));
       grass.setMatrixAt(k, this.matrix);
-      grass.setColorAt(k, reed ? tint.setRGB(0.75, 0.8, 0.55) : tint.setRGB(rng.range(0.8, 1.15), rng.range(0.9, 1.15), rng.range(0.7, 1)));
+      if (reed) tint.setRGB(0.75, 0.8, 0.55);
+      else {
+        tint.setRGB(rng.range(0.8, 1.15) * b.tufts[0], rng.range(0.9, 1.15) * b.tufts[1], rng.range(0.7, 1) * b.tufts[2]);
+        // A meadow's tufts are in flower.
+        if (hash01(x, z, FLOWER) < b.flowers) tint.fromArray(FLOWERS[Math.floor(hash01(x, z, FLOWER_COLOUR) * FLOWERS.length)]);
+      }
+      grass.setColorAt(k, tint);
       grass.count++;
     }
 
@@ -377,7 +464,8 @@ export class PropsView {
     const rockMat = rockMaterial(textures);
     const shapes = [rockGeometry(rng), rockGeometry(rng), rockGeometry(rng)];
     const extra = river.falls.length * 8;
-    const rocks = shapes.map((g) => this.instanced(g, rockMat, Math.ceil(counts.rocks / shapes.length) + extra, true, true));
+    // Tries for the rockiest biome on the river, the others taking their share of them; room for the river's mean.
+    const rocks = shapes.map((g) => this.instanced(g, rockMat, Math.ceil((counts.rocks * meanRocks) / shapes.length) + extra, true, true));
     // Each waterfall's ledge: broken rock heaped at both ends of the lip and along the plunge pool's sides.
     for (const f of river.falls) {
       for (let k = 0; k < 20; k++) {
@@ -391,10 +479,10 @@ export class PropsView {
         const x = c.x - c.tz * d, z = c.z + c.tx * d;
         river.sample(x, z, probe, probe.segment);
         const size = rng.range(1, 2.8);
-        this.placeRock(mesh, x, ground.height(x, z) - size * 0.2, z, size, rng, probe.surfaceY, atFoot ? 0.8 : 0.3);
+        this.placeRock(mesh, x, ground.height(x, z) - size * 0.2, z, size, rng, probe.surfaceY, atFoot ? 0.8 : 0.3, landAt(river, s, land, mix).rock);
       }
     }
-    for (let tries = 0; tries < counts.rocks * 8; tries++) {
+    for (let tries = 0; tries < counts.rocks * 8 * rockiest; tries++) {
       const mesh = rocks[tries % rocks.length];
       if (mesh.count >= mesh.instanceMatrix.count) continue;
       const s = rng.range(-60, river.length + 200);
@@ -409,7 +497,9 @@ export class PropsView {
       river.sample(x, z, probe, probe.segment);
       const size = out < 3 ? rng.range(0.4, 1.6) : rng.range(0.7, 3);
       const y = ground.height(x, z) - size * 0.18;
-      this.placeRock(mesh, x, y, z, size, rng, probe.surfaceY, out < 3 ? 0.35 : 0.1);
+      const b = landAt(river, s, land, mix);
+      if (hash01(x, z, THIN_ROCKS) > b.rocks / rockiest) continue;
+      this.placeRock(mesh, x, y, z, size, rng, probe.surfaceY, out < 3 ? 0.35 : 0.1, b.rock);
     }
     this.addBoulders(river, rockMat);
     // The jetties: docks, trading posts and the harbour's pier.
@@ -450,23 +540,26 @@ export class PropsView {
     return mesh;
   }
 
-  private place(mesh: InstancedMesh, x: number, y: number, z: number, height: number, rng: Rng, tint: Color): void {
+  private place(mesh: InstancedMesh, x: number, y: number, z: number, height: number, rng: Rng, tint: Color, width = 1): void {
     const k = mesh.count++;
     this.at.set(x, y, z);
-    this.scale.set(height * rng.range(0.85, 1.15), height, height * rng.range(0.85, 1.15));
+    this.scale.set(height * width * rng.range(0.85, 1.15), height, height * width * rng.range(0.85, 1.15));
     this.matrix.compose(this.at, this.quat.setFromAxisAngle(UP, rng.range(0, Math.PI * 2)), this.scale);
     mesh.setMatrixAt(k, this.matrix);
     mesh.setColorAt(k, tint);
   }
 
-  private placeRock(mesh: InstancedMesh, x: number, y: number, z: number, size: number, rng: Rng, water: number, splash: number): void {
+  private placeRock(
+    mesh: InstancedMesh, x: number, y: number, z: number, size: number, rng: Rng, water: number, splash: number,
+    colour: readonly number[] = WHITE,
+  ): void {
     const k = mesh.count++;
     this.at.set(x, y, z);
     this.scale.set(size * rng.range(0.8, 1.3), size * rng.range(0.7, 1.1), size * rng.range(0.8, 1.3));
     this.matrix.compose(this.at, this.quat.setFromAxisAngle(UP, rng.range(0, Math.PI * 2)), this.scale);
     mesh.setMatrixAt(k, this.matrix);
     const g = rng.range(0.8, 1.15);
-    mesh.setColorAt(k, TINT.setRGB(g, g * rng.range(0.96, 1.02), g * rng.range(0.92, 1)));
+    mesh.setColorAt(k, TINT.setRGB(g * colour[0], g * rng.range(0.96, 1.02) * colour[1], g * rng.range(0.92, 1) * colour[2]));
     const wet = mesh.geometry.getAttribute('aWet') as InstancedBufferAttribute;
     wet.setXY(k, water, splash);
   }
@@ -482,6 +575,7 @@ export class PropsView {
     const shapes = [rockGeometry(rng), rockGeometry(rng)];
     const meshes = shapes.map((g) => this.instanced(g, material, list.length, true, true));
     const probe = emptySample();
+    const land = emptyLand(), mix = emptyMix();
     for (const b of list) {
       if (b.bridge !== undefined) continue;
       river.sample(b.x, b.z, probe);
@@ -496,7 +590,8 @@ export class PropsView {
       this.matrix.compose(this.at, this.quat.setFromAxisAngle(UP, rng.range(0, Math.PI * 2)), this.scale);
       mesh.setMatrixAt(k, this.matrix);
       const g = rng.range(0.75, 1);
-      mesh.setColorAt(k, TINT.setRGB(g, g * rng.range(0.97, 1.02), g * rng.range(0.93, 1)));
+      const c = landAt(river, b.s, land, mix).rock;
+      mesh.setColorAt(k, TINT.setRGB(g * c[0], g * rng.range(0.97, 1.02) * c[1], g * rng.range(0.93, 1) * c[2]));
       const speed = Math.hypot(probe.flowX, probe.flowZ);
       (mesh.geometry.getAttribute('aWet') as InstancedBufferAttribute).setXY(k, probe.surfaceY, 0.15 + speed * 0.08);
     }
@@ -514,3 +609,4 @@ export class PropsView {
 
 const UP = new Vector3(0, 1, 0);
 const TINT = new Color();
+const WHITE = [1, 1, 1];

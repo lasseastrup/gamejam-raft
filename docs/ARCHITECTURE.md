@@ -51,7 +51,8 @@ src/sim/                        pure TypeScript: no DOM, no three.js; runs in No
   bear/                         the controller and its moves (states/), swimming, stations, carrying, throwing
   cargo/                        packages, nets, conditions
   structures/                   what stands by the river and the run uses: the post office's slipway
-  run/                          run phases, contracts, docks, landings, economy, boons, events, meta
+  post/                         the run's loop: phases, the clock, contracts and deliveries, mooring, the boards
+                                (contracts, shop, boons), stamps and unlocks
   rules/                        every gameplay number
   scenarios/                    named starting situations
   bots/                         players that press the same InputFrame a person does
@@ -62,7 +63,8 @@ src/game/                       the browser: the loop, input (keyboard, gamepad,
                                 window.__game test API, URL parameters, the save, the app (title, menus, records,
                                 sound around the run), installing
 src/ui/                         HUD, title, Settings, loading screen, menu navigation and the debug menu (DOM),
-                                style.css, art.ts (the interface's SVG drawings)
+                                the run's boards, ledger and summary (screens.ts and its parts), stamps and unlocks
+                                on the save (stamps.ts), style.css, art.ts (the interface's SVG drawings)
 src/audio/                      the sound engine, the made sounds, the river's layers, the cues from the run
 dev/                            a page per part: water, bear, raft, river, hud
 tools/                          sim, balance, playtest, perf, session and rp, shots, smoke, checks, check
@@ -101,6 +103,35 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   - the raft's frame, which the bear walks in while it is aboard;
   - the river frame (arc length s, offset d with d > 0 to the right of downstream), used for generating the river
     and by the bots.
+- **The run's loop** (`src/sim/post/`, numbers in `rules/post.ts`, docs/GAME-DESIGN.md §2, §6, §7). `Post` is
+  owned by the sim and called each tick: `choose(InputFrame.choice)` after the edges, `beforeStep()` (a moored raft's
+  line pulls it back to where it tied up), `afterStep(raftS)` (the phase, deliveries, failures). It reaches the rest
+  of the sim through a small host (river, raft, cargo, events, `build` = `Sim.place`, the bear's feet on the deck).
+  - *Phase* is where the raft is (`post/map.ts` sections of the generated river) once it has launched: `office`
+    until the launch (the slipway's lever, `Sim.launch` → `Post.launch`, or leaving the office pool where there is no
+    slipway: the game agent's slipway hooks in there), then `stretch`, `landing`, `harbour`.
+  - *Clock*: `CLOCK.start` (07:00) until the launch, then `CLOCK.hour` s per game hour. `Snapshot.post.hour`.
+  - *Boards*: the post office's contract board is open from the start until Done or the launch; a landing's
+    counter (a boon, the shop, new contracts) opens when the raft ties up at its trading post and closes on Done or
+    casting off. A pick is `InputFrame.choice`: `CHOICE.CONTRACT + i`, `SHOP + i`, `BOON + i`, `DONE` (`input.ts`);
+    it is quantized, recorded and replayed like any input, so a replay picks the same. Taking a contract puts its
+    package on the deck (`post/contracts.ts deckSpot`: a net with room first), and at the post office a taken one
+    may be put back before the launch. A piece bought is built at once where it does most good (`post/shop.ts`).
+  - *Deliveries*: a package of a taken contract that comes to rest in its dock's basket pays `DELIVERY.basket` ×
+    pay × condition, on the dock's deck × 1; in the river it is lost (a parcel floats and may be fished out,
+    letters cannot), and a contract whose dock is more than `DELIVERY.missed` m behind the raft fails. A throw's
+    velocity may be bent toward a basket within `AIM` (`post/aim.ts`, through `BearWorld.throwTarget`).
+  - *Mooring*: Use at a dock's post within `MOORING.reach` ties the raft up (a spring holds it, and the stuck rule
+    spares it); Use again casts off. Tying up at the harbour with nothing more owed there ends the run `finished`;
+    so does passing the pier's end by `RUN.pastPier`.
+  - *Summary and stamps*: `Sim.summary()` (`post/stamps.ts RunSummary`): deliveries, failures, pay, coins, the
+    river as a strip with where the run ended, and the stamps by `stampsFor` (pure). *Unlocks* are
+    `SimOptions.unlocks` (recorded in the replay as `Replay.unlocks`); the page keeps stamps and unlocks in the
+    save.
+  - What it shows: `Snapshot.post` (`PostSnapshot`: phase, leg, hour, launched, coins, the open board and its
+    `offers`, the contracts taken, boons, the dock moored at), and `Observation.post` (`PostObservation`: the
+    snapshot plus every dock's post, basket and deck as `DockView`, the run's sections, and `deck`, the raft's cells
+    and nets with their room, for bots finding their way about the deck).
 - **The view's yaw lives in the sim.** The stick is camera-relative ("up the screen" is "away from the camera"), so
   the camera's heading is part of what an input means. The sim turns its `viewYaw` toward the river's heading 14 m
   ahead with a critically damped spring (`rules/view.ts`), and the renderer's camera takes that yaw. A replay
@@ -317,7 +348,12 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   - beaver dams (`ForkSpec.dam`, `RiverField.dams`, `DAMS`): a fork's slow channel closed at a share along its
     island. That channel keeps `seep` of the river and the fast one the rest, and above the parting the water on
     the dam's side leans toward the open channel (`damTurn`). Physics stands the dam as a fixed block (`buildDams`),
-    `lines.ts` treats its channel as shut from the island's head down, and `src/render/dams.ts` draws it.
+    `lines.ts` treats its channel as shut from the island's head down, and `src/render/dams.ts` draws it;
+  - biomes (`RiverSpec.biomes`, `RiverField.biomes`, `BIOMES` in `rules/biomes.ts`): spans of the river, each in
+    one biome, cut at the landings' middles; `river/biomes.ts` blends two across `BIOME_BLEND` m round each cut. The
+    generator picks one biome a tier from its own stream (`river:biomes`), and each stretch's biome weights its
+    segment kinds and its hazards' chances. A river without spans is all pine gorge. The renderer reads them for
+    the land and the look (`render/biomes.ts`).
 
   The boulders are also static cylinders in Rapier (`physics/banks.ts`), from the bed to above any deck.
   `river/lines.ts` finds the clear line a raft of a given width can take down a stretch: a grid search along and
@@ -416,7 +452,11 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   with the water.
 - **Props** (`render/props.ts`): trees, bushes, grass, reeds and rocks as instanced meshes, generated in code, with
   wind sway and a wet band patched into three's materials; the sim's boulders; `render/docks.ts` (M4) adds the
-  jetties as one merged mesh.
+  jetties as one merged mesh. Choices that the pine gorge does not make (snags, groves, flowers, thinning) come from
+  a hash of the place, not the props' stream, so a river all in the pine gorge is laid out as it always was.
+- **Biomes** (`render/biomes.ts`): each biome's land (read by the terrain and the props through `landAt`) and look
+  numbers; `BiomeLooks` writes the look numbers for the biome round the camera into `LOOK` and restores them
+  when the river goes.
 - **Effects** (`render/fx/spray.ts`): spray and mist particles simulated on the CPU with the renderer's own seeded
   random numbers (never the sim's streams), drawn as one instanced mesh on `LAYER_FX`, soft against the water and
   the scene's depth.
@@ -443,6 +483,17 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   reachable; `nav.adjustable(el, fn)` gives left and right to a slider. `src/game/app.ts` decides when screens open:
   the title (skipped when the address drives the page), pause, the end of a run, Settings. Every HUD state has a
   page in `dev/hud.html` (`?state=`).
+- **The run's screens** (`src/ui/screens.ts`, `board.ts`, `shop.ts`, `boons.ts`, `summary.ts`, `stamps.ts`). While
+  `Snapshot.post.board` is open and the player drives, `RunScreens` opens one screen through `MenuNav` with what
+  `offers` holds; a press calls `Game.choose(code)`, which sends the code in the next tick's `InputFrame.choice`
+  (one a tick), and the page holds the bear still while a board is open (the sim keeps running: the clock runs at
+  a landing). Back (Esc, B) is Done. The ledger in the corner shows the clock, the coins and what is owed where. The
+  end card carries `summaryBlock` (`Hud.endExtra`): deliveries, the strip, stamps, and the unlocks to buy;
+  `ui/stamps.ts` banks a run's stamps on the save (`bankRun`) and spends them (`buyUnlock`), and the app passes the
+  unlocks owned to the next run (`RunSetup.unlocks`; none on a page an address or a tool drives, so those runs are
+  the same everywhere). The screens hold no rules: what is offered, taken or refused is the sim's.
+- **The sky's hour** follows the run's clock (`Snapshot.post.hour`, in five-minute steps, since each new hour
+  re-bakes the light), unless `?time=` or `window.__game.setTime` set it.
 - **Audio** (`src/audio/`). One `AudioContext`, made on the first touch, click or key (and resumed after the phone
   takes it away), through a compressor; three buses (water, effects, menus) with the player's volumes (each the square
   of its slider), the water and effects ducked by the scene (quiet on the title, under the pause card). Every sound is

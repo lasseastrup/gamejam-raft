@@ -1,10 +1,17 @@
-// How a run ends, for now: a run is one trip down its river to the harbour at its mouth, and the raft can also sink,
-// capsize or get stuck on the way.
+// How a run ends: a run is one trip down its river to the harbour at its mouth, and the raft can also sink, capsize
+// or get stuck on the way.
 
 export const RUN = {
-  /** s; a run that has not finished by then times out. */
-  maxSeconds: 900,
-  /** m into a generated river's harbour bay that counts as arriving; on a hand-made river, m before its end. */
+  /**
+   * s; a run that has not finished by then times out. A day of daylight is 13 game hours (rules/post.ts CLOCK), about
+   * 910 s, and arriving after dark still counts; this only ends a run that has stopped going anywhere.
+   */
+  maxSeconds: 1500,
+  /**
+   * m past the harbour's pier (its downstream end) that counts as arriving, so the last deliveries can be made there;
+   * m into the harbour's bay if a river has no pier; on a hand-made river, m before its end.
+   */
+  pastPier: 8,
   harbourIn: 20,
   finishMargin: 15,
   /** A raft slower than this (m/s) for `stuckSeconds` is stuck, unless the slipway or a whirlpool holds it. */
