@@ -69,6 +69,20 @@ shadow chunks so it sits in the same light as everything else.
 - the river's mesh is wound so its faces point up; a reversed winding culls the whole river without an error (the
   first M0 bug), so look at a picture after touching the mesh code.
 
+**What the field gives the renderer for the falls and the rapids** (M3a, 2026-12-12):
+
+- `RiverField.falls`: each waterfall's lip (where, which way the river runs, its half width), the surface just above
+  it and the pool's below, and the water's speed over the lip, so the curtain arcs out speed × √(2 × drop / g)
+  before it meets the pool. The field's surface is the pool's everywhere past the lip: the curtain is the
+  renderer's to draw. The tongue over the brink runs glassy (turbulence at most 0.15), the foot boils white.
+- Standing waves: `RiverSample.waveAmp` and `wavePhase` give each place its waves' height and phase; both vary as
+  smoothly as the flow, so they bake per vertex. The shader evaluates `standingWave` (`src/sim/river/waves.ts`):
+  amp × (1 − u²)² × sin(phase + 1.2 u²), with u = d / halfWidth. The phase grows by g / v² rad a metre (at most
+  1.09 rad/m), so a 1 km river stays within a float's precision. The parity test compares the shader's value with
+  the sim's `surfaceY` minus the mean surface (`centre(s).y`).
+- The lab river (`labRiver()`, scenario `lab`) has a glide, a bend, a rock garden, rapids with waves up to
+  0.4 m, a 3 m waterfall and a wide pool in 530 m.
+
 ## 3. Light, sky and air
 
 - **Sky.** A procedural sky (`Sky.js`, with a cloud layer of our own), a sun and a moon. The PMREM environment is
