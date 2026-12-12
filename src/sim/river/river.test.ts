@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { emptySample } from './field.ts';
 import { PolylineRiver, type RiverSpec } from './polyline.ts';
 import { WAVES } from '../rules/river.ts';
-import { SAMPLE_RIVER, sampleRiver } from './sample.ts';
+import { findLine } from './lines.ts';
+import { forkRiver, SAMPLE_RIVER, sampleRiver } from './sample.ts';
 import { standingWave } from './waves.ts';
 
 const river = sampleRiver();
@@ -180,6 +181,69 @@ describe('standing waves', () => {
     for (const [x, z] of [[0, -80], [3, -91.3], [-4.5, -104.7]]) {
       chute.sample(x, z, s);
       expect(s.surfaceY - mean(chute, s.s)).toBeCloseTo(standingWave(s.waveAmp, s.wavePhase, s.d / s.halfWidth), 9);
+    }
+  });
+});
+
+describe('a fork', () => {
+  const river = forkRiver();
+  const s = emptySample();
+  const isle = { d: 0, half: 0 };
+  // The point (s, d) of the fork river, which runs straight down -z from (0, 20).
+  const at = (along: number, d: number) => river.sample(d, 20 - along, s);
+
+  it('stands an island between its channels, as wide as the fork says', () => {
+    expect(river.forks).toHaveLength(1);
+    const f = river.forks[0];
+    expect(f.head).toBe(85);
+    expect(f.tail).toBe(235);
+    river.island(160, isle);
+    expect(isle.half).toBeCloseTo(6, 6);
+    expect(isle.d).toBeCloseTo(-3, 6);
+    expect(river.halfWidth(160)).toBeCloseTo(15 + 6, 1);
+    at(160, -3);
+    expect(s.inChannel).toBe(false);
+    expect(s.groundY).toBeGreaterThan(s.surfaceY + 1);
+    river.island(60, isle);
+    expect(isle.half).toBe(0);
+  });
+
+  it('parts the discharge: each channel carries its share, the narrow one fast', () => {
+    const carried = (from: number, to: number) => {
+      let q = 0;
+      const n = 200, dw = (to - from) / n;
+      for (let k = 0; k < n; k++) {
+        at(160, from + (k + 0.5) * dw);
+        q += Math.hypot(s.flowX, s.flowZ) * s.depth * dw;
+      }
+      return q;
+    };
+    // At 160 m the island spans -9 to 3: the left channel -21 to -9, the right 3 to 21.
+    expect(carried(-21, -9) / (0.45 * 80)).toBeCloseTo(1, 1);
+    expect(carried(3, 21) / (0.55 * 80)).toBeCloseTo(1, 1);
+    at(160, -15);
+    const fast = Math.hypot(s.flowX, s.flowZ), white = s.turbulence;
+    at(160, 12);
+    expect(fast).toBeGreaterThan(1.7 * Math.hypot(s.flowX, s.flowZ));
+    expect(white).toBeGreaterThan(s.turbulence);
+  });
+
+  it('turns its water outward round the island\'s head and back in round its tail', () => {
+    // Right of downstream here is +x.
+    at(100, -15);
+    expect(s.flowX).toBeLessThan(0);
+    at(100, 12);
+    expect(s.flowX).toBeGreaterThan(0);
+    at(220, -15);
+    expect(s.flowX).toBeGreaterThan(0);
+  });
+
+  it('gives a raft\'s line a channel to take, never the island', () => {
+    const line = findLine(river, { from: 40, d: -3, to: 240, clearance: 1.9, maxSlope: 0.3 });
+    expect(line.clear).toBe(true);
+    for (let k = 0; k < line.s.length; k++) {
+      river.island(line.s[k], isle);
+      if (isle.half > 0) expect(Math.abs(line.d[k] - isle.d)).toBeGreaterThan(isle.half + 1.9 - 0.3);
     }
   });
 });

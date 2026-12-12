@@ -82,6 +82,13 @@ shadow chunks so it sits in the same light as everything else.
   the sim's `surfaceY` minus the mean surface (`centre(s).y`).
 - The lab river (`labRiver()`, scenario `lab`) has a glide, a bend, a rock garden, rapids with waves up to
   0.4 m, a 3 m waterfall and a wide pool in 530 m.
+- Forks: `RiverField.forks` says where each fork parts and rejoins, where its island starts and ends, and which
+  channel runs fast; `island(s)` gives the island's spine and half width at any s (a lens, widest midway). On the
+  island the field reports dry land: `inChannel` false and `groundY` rising from its edges like a bank. There
+  `halfWidth(s)` spans both channels and the island, so a bed drawn from bank to bank covers the island too.
+  Today's terrain draws it as a sandy lens, because `groundColor` reads |d| − halfWidth, which is negative on the
+  island; grass, trees and a proper shore round it are the river look's to add. The fork river (`forkRiver()`,
+  scenario `fork`) has a 12 m island 150 m long.
 
 ## 3. Light, sky and air
 

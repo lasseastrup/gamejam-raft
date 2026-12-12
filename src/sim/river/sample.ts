@@ -1,7 +1,8 @@
 // Hand-made rivers. The sample river: about 480 m with a glide, a bend, a wide pool, narrows that run fast, and a calm
 // end; the bend and narrows scenarios start on it. The rock river: a straight chute with one big boulder in it, for
-// watching (and testing) what rock does to a raft. The falls river: a straight run over one 3 m waterfall. The lab
-// river: every kind of water on one short river, for M1's water lab.
+// watching (and testing) what rock does to a raft. The falls river: a straight run over one 3 m waterfall. The fork
+// river: a straight run round a long island, fast and rocky on its left, slow on its right. The lab river: every kind
+// of water on one short river, for M1's water lab.
 import { cos, sin } from '../core/dmath.ts';
 import type { Boulder } from './field.ts';
 import { PolylineRiver, type RiverSpec } from './polyline.ts';
@@ -45,6 +46,28 @@ export const FALLS_RIVER: RiverSpec = {
   surfaceY: 0,
   falls: [{ s: 100, drop: 3 }],
 };
+
+/**
+ * 320 m straight and 30 m of water wide, running 2.5 m/s, parting round a 12 m island from 85 m to 235 m: on its left
+ * a 12 m channel runs 4 m/s through boulders, on its right an 18 m channel runs 2 m/s.
+ */
+export const FORK_RIVER: RiverSpec = {
+  name: 'fork',
+  points: [[0, 20], [0, -300]],
+  width: [[0, 30]],
+  depth: [[0, 1.6]],
+  discharge: 80,
+  slope: 0.004,
+  surfaceY: 0,
+  forks: [{
+    s0: 60, s1: 260, ramp: 25, island: 6, fast: -1,
+    left: { width: 12, depth: 1.125, share: 0.45 },
+    right: { width: 18, depth: 0.55 * 80 / ((2 / 3) * 18 * 2), share: 0.55 },
+  }],
+};
+
+/** The fork river's boulders down its fast channel, whose middle runs at d = -15 + 6 (1 - t²) round the island. */
+const FORK_ROCKS: readonly (readonly [number, number, number])[] = [[120, -9.2, 0.9], [150, -4.6, 1], [185, -9.5, 1.1], [210, -12.2, 0.8]];
 
 /**
  * Control points every 10 m along legs of [length (m), turn (rad, positive to the left, as yaw turns)], from (0, 20)
@@ -101,6 +124,13 @@ function placed(spec: RiverSpec, rocks: readonly (readonly [number, number, numb
   });
 }
 
+let fork: PolylineRiver | null = null;
+
+export function forkRiver(): PolylineRiver {
+  fork ??= new PolylineRiver({ ...FORK_RIVER, boulders: placed(FORK_RIVER, FORK_ROCKS) });
+  return fork;
+}
+
 let falls: PolylineRiver | null = null;
 
 export function fallsRiver(): PolylineRiver {
@@ -131,6 +161,6 @@ export function sampleRiver(): PolylineRiver {
 }
 
 /** The hand-made rivers a scenario can run on, by name. */
-export const HAND_MADE = { sample: sampleRiver, rock: rockRiver, falls: fallsRiver, lab: labRiver } as const;
+export const HAND_MADE = { sample: sampleRiver, rock: rockRiver, falls: fallsRiver, fork: forkRiver, lab: labRiver } as const;
 
 export type HandMadeRiver = keyof typeof HAND_MADE;

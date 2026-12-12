@@ -5,11 +5,11 @@
 // narrow or shallow it runs fast, and where it is wide and deep it runs slow, without a speed set per stretch. Around
 // a boulder the water parts as potential flow round a cylinder, and idles in a wake behind it. At a waterfall the
 // surface draws down into the lip and drops to the plunge pool, which boils white and slack below it. Where it runs
-// fast it stands in waves (waves.ts).
+// fast it stands in waves (waves.ts). At a fork an island parts it into two channels, each carrying its share.
 import { atan2, exp, PI } from '../core/dmath.ts';
 import { GRAVITY } from '../rules/world.ts';
 import { BOULDERS, FALLS, WAVES } from '../rules/river.ts';
-import type { Boulder, CentrePoint, Fall, RiverField, RiverSample } from './field.ts';
+import type { Boulder, CentrePoint, Fall, Fork, Island, RiverField, RiverSample } from './field.ts';
 import { standingWaveSlope } from './waves.ts';
 
 /** A value along the river: piecewise linear between keys at s (m), eased with smoothstep. */
@@ -33,7 +33,60 @@ export interface RiverSpec {
   boulders?: readonly Boulder[];
   /** Waterfalls: where each lip is (m along the river) and how far the river drops there (m), in order. */
   falls?: readonly { s: number; drop: number }[];
+  /** Forks, in order: there `width` is the two channels' water together, and the island adds its own. */
+  forks?: readonly ForkSpec[];
 }
+
+/** One channel of a fork: its full width and deepest depth (m), and its share of the discharge. */
+export interface ForkChannel {
+  width: number;
+  depth: number;
+  share: number;
+}
+
+export interface ForkSpec {
+  /** m along the river where it starts to part and where it has rejoined; it parts and rejoins over `ramp` m. */
+  s0: number;
+  s1: number;
+  ramp: number;
+  /** m, the island's half width at its widest. */
+  island: number;
+  /** The channels left and right of the island, facing downstream, and which of them runs fast. */
+  left: ForkChannel;
+  right: ForkChannel;
+  fast: -1 | 1;
+}
+
+/** 0 where a fork's river runs as one channel, 1 where it runs as two. */
+function parting(f: ForkSpec, s: number): number {
+  if (s <= f.s0 || s >= f.s1) return 0;
+  const t = Math.min(1, (s - f.s0) / f.ramp, (f.s1 - s) / f.ramp);
+  return t * t * (3 - 2 * t);
+}
+
+/** m, a fork's island's half width at s: a lens between the end of the parting and the start of the rejoining. */
+function islandHalf(f: ForkSpec, s: number): number {
+  const head = f.s0 + f.ramp, tail = f.s1 - f.ramp;
+  if (s <= head || s >= tail) return 0;
+  const t = (2 * (s - head)) / (tail - head) - 1;
+  return f.island * (1 - t * t);
+}
+
+/** How fast the island widens along the river at s (m across per m along; negative past its middle). */
+function islandSlope(f: ForkSpec, s: number): number {
+  const head = f.s0 + f.ramp, tail = f.s1 - f.ramp;
+  if (s <= head || s >= tail) return 0;
+  const t = (2 * (s - head)) / (tail - head) - 1;
+  return (f.island * -2 * t * 2) / (tail - head);
+}
+
+/** m across the river of a fork's island's spine: the left channel's width less the right's, halved. */
+function spine(f: ForkSpec): number {
+  return (f.left.width - f.right.width) / 2;
+}
+
+/** A fork's water at a point, from forkWater. */
+const forkWater = { depth: 0, speed: 0, cross: 0 };
 
 /** Scratch for a standing wave's rise and slopes. */
 const wave = { rise: 0, along: 0, across: 0 };
@@ -102,8 +155,10 @@ export class PolylineRiver implements RiverField {
   readonly length: number;
   readonly boulders: readonly Boulder[];
   readonly falls: readonly Fall[];
+  readonly forks: readonly Fork[];
   private readonly spec: RiverSpec;
   private readonly drops: readonly { s: number; drop: number }[];
+  private readonly forkSpecs: readonly ForkSpec[];
   /** The dense centreline: point i is at s = i * STEP. */
   private readonly px: Float64Array;
   private readonly pz: Float64Array;
@@ -122,6 +177,8 @@ export class PolylineRiver implements RiverField {
     this.name = spec.name;
     this.boulders = spec.boulders ?? [];
     this.drops = spec.falls ?? [];
+    this.forkSpecs = spec.forks ?? [];
+    this.forks = this.forkSpecs.map((f) => ({ s0: f.s0, head: f.s0 + f.ramp, tail: f.s1 - f.ramp, s1: f.s1, d: spine(f), half: f.island, fast: f.fast }));
     const { x, z } = buildCentreline(spec.points);
     const n = x.length;
     this.px = Float64Array.from(x);
@@ -140,7 +197,9 @@ export class PolylineRiver implements RiverField {
       const s = i * STEP;
       const w = profileAt(spec.width, s);
       const d = profileAt(spec.depth, s);
-      this.halfW[i] = w / 2;
+      let island = 0;
+      for (const f of this.forkSpecs) island = Math.max(island, islandHalf(f, s));
+      this.halfW[i] = w / 2 + island;
       this.maxDepth[i] = d;
       // A parabolic bed holds 2/3 of width × depth; the discharge through it sets the mean speed.
       this.meanSpeed[i] = spec.discharge / ((2 / 3) * w * d);
@@ -153,7 +212,9 @@ export class PolylineRiver implements RiverField {
       const v = this.meanSpeed[i];
       const t = Math.max(0, Math.min(1, (v - WAVES.from) / (WAVES.full - WAVES.from)));
       const s = i * STEP;
-      const calm = this.drops.some((f) => s > f.s - FALLS.brink - 4 && s < f.s + FALLS.boil);
+      // Too disturbed over a waterfall's tongue and in its boil; a fork's channels run their own speeds.
+      const calm = this.drops.some((f) => s > f.s - FALLS.brink - 4 && s < f.s + FALLS.boil) ||
+        this.forkSpecs.some((f) => s > f.s0 && s < f.s1);
       this.waveAmp[i] = calm ? 0 : WAVES.height * t * t * (3 - 2 * t);
       const slow = Math.max(v, WAVES.slowest);
       this.waveRate[i] = GRAVITY / (slow * slow);
@@ -198,7 +259,53 @@ export class PolylineRiver implements RiverField {
   }
 
   halfWidth(s: number): number {
-    return this.halfW[this.index(s)];
+    // Between points, as sample() does: round an island's head the width changes by a fifth of a metre a metre.
+    const sc = Math.max(0, Math.min(this.length, s));
+    const i = Math.min(this.px.length - 2, Math.floor(sc / STEP));
+    const t = (sc - i * STEP) / STEP;
+    return this.halfW[i] + (this.halfW[i + 1] - this.halfW[i]) * t;
+  }
+
+  island(s: number, out: Island): Island {
+    out.d = 0;
+    out.half = 0;
+    for (const f of this.forkSpecs) {
+      const half = islandHalf(f, s);
+      if (half > 0) {
+        out.d = spine(f);
+        out.half = half;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The water at (s, d) in a fork, into `forkWater`: the one channel it parts from blends into the two channels'
+   * own sections, each carrying its share of the discharge, and round the island each channel shifts outward as the
+   * island widens, its water with it. False on the island itself.
+   */
+  private forkWater(f: ForkSpec, s: number, d: number, u: number, depthMax: number, vMean: number): boolean {
+    const k = parting(f, s), half = islandHalf(f, s), mid = spine(f);
+    if (half > 0 && Math.abs(d - mid) < half) return false;
+    let depth = 0, speed = 0;
+    if (k < 1) {
+      const u2 = u * u;
+      depth = depthMax * (1 - u2) * (1 - k);
+      speed = vMean * (35 / 32) * (1 - u2 * u2) * (1 - k);
+    }
+    const left = d < mid;
+    const ch = left ? f.left : f.right;
+    const chHalf = ch.width / 2;
+    const uc = (d - (left ? mid - half - chHalf : mid + half + chHalf)) / chHalf;
+    if (uc > -1 && uc < 1) {
+      const uc2 = uc * uc;
+      depth += k * ch.depth * (1 - uc2);
+      speed += k * ((ch.share * this.spec.discharge) / ((2 / 3) * ch.width * ch.depth)) * (35 / 32) * (1 - uc2 * uc2);
+    }
+    forkWater.depth = depth;
+    forkWater.speed = speed;
+    forkWater.cross = (left ? -1 : 1) * islandSlope(f, s) * speed;
+    return true;
   }
 
   centre(s: number, out: CentrePoint = { x: 0, y: 0, z: 0, tx: 0, tz: -1 }): CentrePoint {
@@ -276,15 +383,34 @@ export class PolylineRiver implements RiverField {
     const amp = this.waveAmp[i] + (this.waveAmp[i + 1] - this.waveAmp[i]) * bestT;
     out.waveAmp = amp;
     out.wavePhase = this.wavePhase[i] + (this.wavePhase[i + 1] - this.wavePhase[i]) * bestT;
+    let fork: ForkSpec | null = null;
+    for (const f of this.forkSpecs) if (s > f.s0 && s < f.s1) fork = f;
     if (u > -1 && u < 1) {
       const u2 = u * u;
       const vMean = this.meanSpeed[i] + (this.meanSpeed[i + 1] - this.meanSpeed[i]) * bestT;
       // Fast across most of the channel, slowing toward the banks as (1 - u⁴). Over the parabolic bed, speed times
       // depth integrates to 32/35 of the mean speed times the area, so this factor makes the section carry exactly
       // the discharge.
-      const v = vMean * (35 / 32) * (1 - u2 * u2);
+      let v = vMean * (35 / 32) * (1 - u2 * u2);
+      let depth = depthMax * (1 - u2), cross = 0;
+      if (fork) {
+        if (!this.forkWater(fork, s, d, u, depthMax, vMean)) {
+          // On the island: dry land rising from its edges like a bank.
+          const inside = islandHalf(fork, s) - Math.abs(d - spine(fork));
+          out.inChannel = false;
+          out.depth = 0;
+          out.groundY = surfaceY + Math.min(3, inside * 0.55);
+          out.flowX = 0;
+          out.flowZ = 0;
+          out.turbulence = 0;
+          return out;
+        }
+        v = forkWater.speed;
+        depth = forkWater.depth;
+        cross = forkWater.cross;
+      }
       out.inChannel = true;
-      out.depth = depthMax * (1 - u2);
+      out.depth = depth;
       out.groundY = surfaceY - out.depth;
       if (amp > 0) {
         // The waves stand on the mean surface: the bed stays where it is, and their faces tilt the surface.
@@ -295,8 +421,8 @@ export class PolylineRiver implements RiverField {
         out.slopeX += along * ux - across * uz;
         out.slopeZ += along * uz + across * ux;
       }
-      out.flowX = ux * v;
-      out.flowZ = uz * v;
+      out.flowX = ux * v - uz * cross;
+      out.flowZ = uz * v + ux * cross;
       let turb = (v - 2.6) / 2.4;
       if (this.boulders.length > 0) turb = Math.max(turb, this.partAroundBoulders(x, z, s, ux, uz, v, out));
       for (const f of this.drops) {

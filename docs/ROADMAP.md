@@ -8,7 +8,7 @@ milestone starts or ends.
 | M0 | Foundation and harness | done 2026-12-12; CI passes on GitHub, and the Pages deploy waits for Pages to be switched on |
 | M1 | The water lab | not started |
 | M2 | The bear | not started |
-| M3a | River and raft sim | started 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets (see below) |
+| M3a | River and raft sim | started 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks (see below) |
 | M3b | The raft on the river | not started |
 | M4 | The first playable loop | not started |
 | M5 | Roguelike variety | not started |
@@ -195,10 +195,20 @@ rule, and the renderer draws every kind of package and the nets. With the full l
 seeds, the helmsman gets through on 99.6 % and arrives with 5.6 of its 6 packages whole on average, all six on 81 %
 of its runs; the idle bot gets through on 65 %, with 2.5. Carrying, netting and throwing by hand are M3b's, pay M4's.
 
-Still to do in M3a:
-- waterfalls and forks, the last segment types of §5;
-- a raft pinned on rock that keeps bouncing off it (no contact lasting the 0.3 s strain waits for) takes no wear and
-  can stay pinned for good, though the current presses it harder than its lashings take: seed 867 laden, helmsman.
+**Progress (2026-12-12): waterfalls, standing waves and forks, the last segment types of §5.**
+- Waterfalls: some glides and bends lead to a falls segment. Its approach draws down into a lip, and the river drops
+  2–5 m into a pool half as wide again and 3.5–4.5 m deep, which boils white and slack at the foot. Nothing scripts
+  going over: past the lip the water under a cell is metres down, so the raft tips nose first, falls and lands
+  (`falls`, `plunge`). The deck must now stay under for 2 s to sink a raft, so a plunge's moment under does not.
+- Standing waves stand in fast water, 2πv²/g apart and up to 0.45 m high, and the raft pitches over them. The field
+  reports their height and phase, so the renderer draws the same waves.
+- Forks: an island parts the river into a narrow, fast, rocky channel and a wide, slow, open one (`fork`).
+- The lab river puts every kind of water into 530 m for M1's water lab (`lab`). The helmsman gets through it
+  without a hit.
+- A raft bouncing on rock now strains: a gap under 0.3 s no longer ends the contact. Seed 867 laden used to stay
+  pinned for good; now it gets through in 448.6 s.
+
+Still to do in M3a: the full balance on the finished river, then the done check.
 
 ### M3b: The raft on the river
 

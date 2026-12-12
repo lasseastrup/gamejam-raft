@@ -198,13 +198,13 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   guards it.
 - **World to river coordinates** by projecting onto the centreline, with a cached segment search.
 - **Today (M3a)** every run plays the river its seed generates (`river/generate.ts`, numbers in `rules/river.ts`):
-  - it chains segments (glide, bend, rock garden, rapids, narrows, waterfall, and a landing at the end) as
+  - it chains segments (glide, bend, rock garden, rapids, narrows, waterfall, fork, and a landing at the end) as
     `FOLLOWS` allows, for about 1 km;
   - it picks one discharge for the river, a width and a speed for each segment, and the depth follows;
   - it turns the centreline through arcs, never more than `maxHeading` from the start's heading (so it cannot loop
     back over itself) and never tighter than `minRadius`;
-  - it scatters boulders through rock gardens and rapids, keeping clear a corridor (`BOULDERS.corridor`) round a
-    line that weaves across the channel no faster than a raft can ferry there.
+  - it scatters boulders through rock gardens, rapids and each fork's fast channel, keeping clear a corridor
+    (`BOULDERS.corridor`) round a line that weaves across the channel no faster than a raft can ferry there.
 
   The result is a `RiverSpec` for `river/polyline.ts`, which builds the field:
   - a Catmull-Rom centreline resampled every metre;
@@ -222,7 +222,14 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   - standing waves in fast water (`WAVES`, `river/waves.ts`): crests across the channel 2πv²/g apart, up to
     0.45 m high, flattening toward the banks. The field adds them to `surfaceY` and the slopes, so the raft rides
     them, and reports their height and phase per place (`waveAmp`, `wavePhase`) so the renderer draws the same
-    waves from `standingWave`'s formula. `depth` and `centre(s).y` stay measured from the mean surface.
+    waves from `standingWave`'s formula. `depth` and `centre(s).y` stay measured from the mean surface;
+  - forks (`RiverSpec.forks`, `RiverField.forks`, `island(s)`): an island parts the river into two channels that
+    rejoin below it. Each channel has its own width, depth and share of the discharge (`FORKS`), so one runs fast
+    and shallow and the other slow. The field blends the one channel into the two over `FORKS.ramp` m at each end,
+    turns the water outward round the island's head and back in round its tail, and reports the island as dry land
+    (`inChannel` false, `groundY` rising from its edges like a bank). There `halfWidth(s)` spans both channels
+    and the island. Physics stands the island as a row of pillars along its spine (`buildIslands`), and
+    `lines.ts` treats it as a bank, so a line takes one channel or the other.
 
   The boulders are also static cylinders in Rapier (`physics/banks.ts`), from the bed to above any deck.
   `river/lines.ts` finds the clear line a raft of a given width can take down a stretch: a grid search along and
@@ -231,12 +238,11 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   100 seeds, and `npm run balance` over 1,000. `generatedRiver(seed)` keeps the last few rivers, so a restart does
   not rebuild the view. The hand-made rivers (`river/sample.ts`, by name in `HAND_MADE`) remain for scenarios:
   the sample river for `bend` and `narrows`, the rock river's boulder for `ram` and `knock`, the falls river's
-  3 m waterfall for `falls` and `plunge`, and the lab river (every kind of water in 530 m, for M1's water lab)
-  for `lab`.
+  3 m waterfall for `falls` and `plunge`, the fork river's island for `fork`, and the lab river (every kind of
+  water in 530 m, for M1's water lab) for `lab`.
 
   Not yet:
   - baked grids and the GLSL twin (M1);
-  - forks (later in M3a);
   - streaming chunks (M3b).
 
 ## 6. Rendering structure

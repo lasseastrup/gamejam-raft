@@ -4,6 +4,7 @@ import { SEGMENTS } from '../rules/river.ts';
 import { generateRiver } from './generate.ts';
 import { riverProblems } from './invariants.ts';
 import { findLine, lineAt } from './lines.ts';
+import { rockRiver } from './sample.ts';
 
 const fingerprint = (seed: number) => {
   const g = generateRiver(seed);
@@ -55,9 +56,10 @@ describe('the river generator', () => {
   });
 
   it('finds a line that steers round a boulder in its way, crossing no faster than allowed', () => {
-    const g = generateRiver(5);
-    const b = g.river.boulders[Math.floor(g.river.boulders.length / 3)];
-    const line = findLine(g.river, { from: b.s - 30, d: b.d, to: b.s + 20, clearance: 1.9, maxSlope: 0.25 });
+    // The rock river's lone boulder, square in the way of a raft coming down the middle.
+    const river = rockRiver();
+    const b = river.boulders[0];
+    const line = findLine(river, { from: b.s - 30, d: b.d, to: b.s + 20, clearance: 1.9, maxSlope: 0.25 });
     expect(line.clear).toBe(true);
     expect(Math.abs(lineAt(line, b.s) - b.d)).toBeGreaterThanOrEqual(b.r + 1.9 - 0.3);
     for (let k = 1; k < line.d.length; k++) expect(Math.abs(line.d[k] - line.d[k - 1]) / 2).toBeLessThanOrEqual(0.25 + 1e-9);

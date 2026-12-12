@@ -79,6 +79,28 @@ export interface Fall {
   speed: number;
 }
 
+/**
+ * A fork: between s0 and s1 an island parts the river into two channels, one fast and rocky and one slow
+ * (docs/GAME-DESIGN.md §5). The river parts between s0 and the island's head and rejoins between its tail and s1.
+ */
+export interface Fork {
+  s0: number;
+  head: number;
+  tail: number;
+  s1: number;
+  /** m across the river of the island's spine, and its half width at its widest. */
+  d: number;
+  half: number;
+  /** Which channel runs fast, facing downstream: -1 the left, 1 the right. */
+  fast: -1 | 1;
+}
+
+/** The island at some s: its spine's d and its half width there (0 where no island stands). */
+export interface Island {
+  d: number;
+  half: number;
+}
+
 export interface RiverField {
   readonly name: string;
   /** m of centreline. */
@@ -87,11 +109,16 @@ export interface RiverField {
   readonly boulders: readonly Boulder[];
   /** In order along the river. */
   readonly falls: readonly Fall[];
+  /** In order along the river. */
+  readonly forks: readonly Fork[];
   /** Fills `out` for the point (x, z). `hint` is a segment from an earlier nearby query: it makes the search local. */
   sample(x: number, z: number, out: RiverSample, hint?: number): RiverSample;
   /** The centreline at s (clamped to the river); its y is the mean surface, without the standing waves. */
   centre(s: number, out?: CentrePoint): CentrePoint;
+  /** m from the centreline to either bank at s; round an island that is half the channels and the island. */
   halfWidth(s: number): number;
+  /** The island at s, if a fork's island stands there (half 0 if not). */
+  island(s: number, out: Island): Island;
   /** The heading at s as a yaw (0 looks toward -z; see core/frames.ts). */
   heading(s: number): number;
 }

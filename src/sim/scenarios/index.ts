@@ -133,6 +133,12 @@ export const SCENARIOS: Record<string, Scenario> = {
     river: 'falls',
     start: { raft: at(60), layout: STARTER, carried: 1, nets: [[1, 1]], cargo: LOAD },
   },
+  fork: {
+    name: 'fork',
+    description: 'Moving with the water toward the fork river\'s island, square on its head: the water parts round it, fast and rocky on the left, slow on the right.',
+    river: 'fork',
+    start: { raft: at(40, -3), layout: STARTER, carried: 1 },
+  },
   lab: {
     name: 'lab',
     description: 'The water lab\'s river from the top: a glide, a bend, a rock garden, rapids, a 3 m waterfall and a wide pool.',

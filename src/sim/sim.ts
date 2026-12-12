@@ -9,7 +9,7 @@ import { Rng } from './core/rng.ts';
 import { DT, secondsFor, ticksFor } from './core/time.ts';
 import { type InputFrame, quantize } from './input.ts';
 import type { Observation } from './observe.ts';
-import { buildBanks, buildBoulders } from './physics/banks.ts';
+import { buildBanks, buildBoulders, buildIslands } from './physics/banks.ts';
 import { initPhysics, RAPIER, type World } from './physics/rapier.ts';
 import { matrix, restDeckY } from './physics/water.ts';
 import { emptyMotion, type Knock, motionOf, Wear } from './raft/damage.ts';
@@ -131,6 +131,7 @@ export class Sim {
     this.world.timestep = DT;
     buildBanks(this.world, this.river);
     buildBoulders(this.world, this.river);
+    buildIslands(this.world, this.river);
     const c = this.river.centre(start.raft.s);
     const heading = this.river.heading(start.raft.s);
     const yaw = heading + start.raft.yawOffset;

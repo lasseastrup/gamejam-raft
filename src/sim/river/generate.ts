@@ -1,5 +1,5 @@
 // The river generator: a run's river from its seed (docs/GAME-DESIGN.md §5). It chains segments (a glide to start,
-// then bends, rock gardens, rapids, narrows, waterfalls and glides as FOLLOWS allows, and a landing to end) and turns the
+// then bends, rock gardens, rapids, narrows, waterfalls, forks and glides as FOLLOWS allows, and a landing to end) and turns the
 // centreline through them without ever heading back upstream. It picks one discharge for the whole river, so each
 // segment's depth follows from its width and speed, and scatters boulders through rock gardens and rapids, always
 // leaving a line through them, and driftwood through the calm water. The result is a RiverSpec like the hand-made
@@ -9,9 +9,9 @@ import { cos, PI, sin } from '../core/dmath.ts';
 import { Rng } from '../core/rng.ts';
 import type { PieceName } from '../rules/pieces.ts';
 import { CELL } from '../rules/raft.ts';
-import { BOULDERS, DRIFTWOOD, FALLS, FOLLOWS, RIVER, SEGMENTS, type SegmentKind } from '../rules/river.ts';
-import type { Boulder } from './field.ts';
-import { PolylineRiver, type Profile, type RiverSpec } from './polyline.ts';
+import { BOULDERS, DRIFTWOOD, FALLS, FOLLOWS, FORKS, RIVER, SEGMENTS, type SegmentKind } from '../rules/river.ts';
+import type { Boulder, Island } from './field.ts';
+import { type ForkChannel, type ForkSpec, PolylineRiver, type Profile, type RiverSpec } from './polyline.ts';
 
 export interface Segment {
   kind: SegmentKind;
@@ -27,6 +27,8 @@ export interface Segment {
   turn: number;
   /** A waterfall's: where its lip is (a share of the segment's length), how far it drops (m), and its pool. */
   fall?: { lip: number; drop: number; poolWidth: number; poolDepth: number };
+  /** A fork's: which channel runs fast (-1 left, 1 right), both channels, and the island's half width (m). */
+  fork?: { fast: -1 | 1; left: ForkChannel; right: ForkChannel; island: number };
 }
 
 /** A piece adrift where the river is calm, set afloat as the raft draws near (rules/river.ts, DRIFTWOOD). */
@@ -101,6 +103,9 @@ function driftwood(rng: Rng, segments: readonly Segment[], river: PolylineRiver)
       }
       const hp = rng.range(DRIFTWOOD.hp[0], DRIFTWOOD.hp[1]);
       if (room <= 0 || s >= seg.s + seg.length) continue;
+      // Not on an island, nor so near one that a piece would rest against it.
+      river.island(s, isle);
+      if (isle.half > 0 && Math.abs(d - isle.d) < isle.half + DRIFTWOOD.bankClear) continue;
       if (river.boulders.some((b) => near(b.s, b.d, s, d, b.r + DRIFTWOOD.boulderClear + PIECE_REACH))) continue;
       if (out.some((o) => near(o.s, o.d, s, d, DRIFTWOOD.spacing))) continue;
       const c = river.centre(s);
@@ -150,12 +155,36 @@ function chain(rng: Rng, detail: Rng, discharge: number): Segment[] {
         poolDepth: detail.range(FALLS.poolDepth[0], FALLS.poolDepth[1]),
       };
     }
+    if (kind === 'fork') seg.fork = forkOf(detail, discharge, width);
     segments.push(seg);
     s += length;
     heading += turn;
     if (kind === 'landing') return segments;
     kind = s + SEGMENTS.landing.length[0] >= RIVER.length ? 'landing' : pick(rng, FOLLOWS[kind]);
+    // A fork is long: near the end one would carry the river far past its length, so the water glides on instead.
+    if (kind === 'fork' && s + SEGMENTS.fork.length[1] + SEGMENTS.landing.length[1] > RIVER.length + 200) kind = 'glide';
   }
+}
+
+/** A fork's two channels for a river this wide where it parts: one fast and shallow, one slow, sharing the discharge. */
+function forkOf(rng: Rng, discharge: number, width: number): NonNullable<Segment['fork']> {
+  const fast: -1 | 1 = rng.next() < 0.5 ? -1 : 1;
+  const split = rng.range(FORKS.split[0], FORKS.split[1]);
+  const share = rng.range(FORKS.share[0], FORKS.share[1]);
+  const channel = (w: number, q: number, speed: number): ForkChannel => {
+    const depth = Math.max(RIVER.depth[0], Math.min(RIVER.depth[1], q / ((2 / 3) * w * speed)));
+    return { width: w, depth, share: q / discharge };
+  };
+  const quick = channel(width * split, discharge * share, rng.range(FORKS.fastSpeed[0], FORKS.fastSpeed[1]));
+  const slow = channel(width * (1 - split), discharge * (1 - share), rng.range(FORKS.slowSpeed[0], FORKS.slowSpeed[1]));
+  const island = rng.range(FORKS.island[0], FORKS.island[1]) / 2;
+  return fast < 0 ? { fast, left: quick, right: slow, island } : { fast, left: slow, right: quick, island };
+}
+
+/** The fork a segment holds, placed where its section holds: it parts after the blend and has rejoined before the next. */
+function forkSpecOf(seg: Segment): ForkSpec {
+  const f = seg.fork!;
+  return { s0: seg.s + RIVER.blend, s1: seg.s + seg.length - RIVER.blend, ramp: FORKS.ramp, island: f.island, left: f.left, right: f.right, fast: f.fast };
 }
 
 function pick(rng: Rng, options: readonly (readonly [SegmentKind, number])[]): SegmentKind {
@@ -192,7 +221,9 @@ function spec(seed: number, points: [number, number][], segments: readonly Segme
   const width: [number, number][] = [];
   const depth: [number, number][] = [];
   const falls: { s: number; drop: number }[] = [];
+  const forks: ForkSpec[] = [];
   for (const seg of segments) {
+    if (seg.fork) forks.push(forkSpecOf(seg));
     // Hold each segment's section through its middle and blend into the next across the join.
     const blend = Math.min(RIVER.blend, seg.length / 4);
     const end = seg.s + seg.length;
@@ -218,6 +249,7 @@ function spec(seed: number, points: [number, number][], segments: readonly Segme
     surfaceY: 0,
     boulders,
     falls,
+    forks,
   };
 }
 
@@ -228,6 +260,10 @@ function spec(seed: number, points: [number, number][], segments: readonly Segme
 function scatter(rng: Rng, segments: readonly Segment[], river: PolylineRiver): Boulder[] {
   const boulders: Boulder[] = [];
   for (const seg of segments) {
+    if (seg.fork) {
+      fastChannelRocks(rng, seg, river, boulders);
+      continue;
+    }
     const rule = SEGMENTS[seg.kind];
     if (rule.boulders <= 0) continue;
     const line = weave(rng, seg, river);
@@ -245,6 +281,45 @@ function scatter(rng: Rng, segments: readonly Segment[], river: PolylineRiver): 
     }
   }
   return boulders.sort((a, b) => a.s - b.s);
+}
+
+const isle: Island = { d: 0, half: 0 };
+
+/**
+ * Boulders down a fork's fast channel, beside its island, off its bank and the island's edge, clear of a line that
+ * weaves gently down the channel's middle. The slow channel stays open water.
+ */
+function fastChannelRocks(rng: Rng, seg: Segment, river: PolylineRiver, boulders: Boulder[]): void {
+  const fork = forkSpecOf(seg);
+  const side = fork.fast;
+  const width = side < 0 ? fork.left.width : fork.right.width;
+  const head = fork.s0 + fork.ramp, tail = fork.s1 - fork.ramp;
+  // The channel's middle at s, across the river.
+  const middle = (s: number) => {
+    river.island(s, isle);
+    return isle.d + side * (isle.half + width / 2);
+  };
+  const room = Math.max(0, width / 2 - BOULDERS.corridor / 2 - BOULDERS.bankClear);
+  const line = { s: [] as number[], d: [] as number[] };
+  let off = rng.range(-1, 1) * room;
+  for (let at = head - BOULDERS.lineStep; at <= tail + 2 * BOULDERS.lineStep; at += BOULDERS.lineStep) {
+    off = Math.max(-room, Math.min(room, off + rng.range(-1, 1) * (BOULDERS.lineCross / 3.5) * BOULDERS.lineStep));
+    line.s.push(at);
+    line.d.push(middle(Math.max(head, Math.min(tail, at))) + off);
+  }
+  const count = Math.round(((tail - head) / 100) * FORKS.boulders * rng.range(0.7, 1.3));
+  for (let placed = 0, tries = 0; placed < count && tries < count * 25; tries++) {
+    const r = rng.range(BOULDERS.radius[0], BOULDERS.radius[1]);
+    const s = rng.range(head + BOULDERS.endClear, tail - BOULDERS.endClear);
+    // A centimetre spare: the field's widths are drawn straight between its points, the island's edge curves.
+    const across = width / 2 - r - BOULDERS.bankClear - 0.01;
+    if (across <= 0) continue;
+    const d = middle(s) + rng.range(-across, across);
+    if (onLine(line, s, d, r) || crowded(boulders, s, d, r)) continue;
+    const c = river.centre(s);
+    boulders.push({ x: c.x - c.tz * d, z: c.z + c.tx * d, r, s, d });
+    placed++;
+  }
 }
 
 /**

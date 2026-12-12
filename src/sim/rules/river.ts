@@ -4,7 +4,7 @@
 // narrows run fast because they are narrow, and the same water idles across a wide landing.
 import type { PieceName } from './pieces.ts';
 
-export type SegmentKind = 'glide' | 'bend' | 'rocks' | 'rapids' | 'narrows' | 'falls' | 'landing';
+export type SegmentKind = 'glide' | 'bend' | 'rocks' | 'rapids' | 'narrows' | 'falls' | 'fork' | 'landing';
 
 export interface SegmentRule {
   /** m along the river. */
@@ -27,17 +27,20 @@ export const SEGMENTS: Record<SegmentKind, SegmentRule> = {
   narrows: { length: [30, 60], width: [9, 12], speed: [4, 5], turn: [0, 0.2], boulders: 0 },
   // Width and speed are the approach's; the lip and the plunge pool below it follow FALLS.
   falls: { length: [60, 85], width: [14, 22], speed: [2, 3], turn: [0, 0.08], boulders: 0 },
+  // Width and speed are the two channels' together where the river parts; the channels and the island follow FORKS.
+  fork: { length: [160, 240], width: [28, 38], speed: [2, 3], turn: [0, 0.25], boulders: 0 },
   landing: { length: [50, 70], width: [40, 60], speed: [0.5, 1], turn: [0, 0.15], boulders: 0 },
 };
 
 /** What may follow each segment, and how likely: fast water always gives way to calmer water. */
 export const FOLLOWS: Record<SegmentKind, readonly (readonly [SegmentKind, number])[]> = {
-  glide: [['bend', 0.28], ['rocks', 0.23], ['rapids', 0.14], ['narrows', 0.14], ['glide', 0.13], ['falls', 0.08]],
-  bend: [['glide', 0.28], ['rocks', 0.23], ['rapids', 0.14], ['narrows', 0.14], ['bend', 0.13], ['falls', 0.08]],
+  glide: [['bend', 0.26], ['rocks', 0.21], ['rapids', 0.13], ['narrows', 0.13], ['glide', 0.12], ['falls', 0.08], ['fork', 0.07]],
+  bend: [['glide', 0.26], ['rocks', 0.21], ['rapids', 0.13], ['narrows', 0.13], ['bend', 0.12], ['falls', 0.08], ['fork', 0.07]],
   rocks: [['glide', 0.4], ['bend', 0.4], ['narrows', 0.2]],
   rapids: [['glide', 0.5], ['bend', 0.5]],
   narrows: [['glide', 0.4], ['bend', 0.4], ['rocks', 0.2]],
   falls: [['glide', 0.6], ['bend', 0.4]],
+  fork: [['glide', 0.5], ['bend', 0.5]],
   landing: [['glide', 1]],
 };
 
@@ -83,6 +86,23 @@ export const RIVER = {
   pointSpacing: 10,
   /** m: widths and depths blend from one segment into the next over twice this. */
   blend: 12,
+} as const;
+
+/**
+ * Forks: an island parts the river into two channels that rejoin below it, one fast and rocky, the other slow and
+ * safe (docs/GAME-DESIGN.md §5). The fast channel takes `split` of the segment's width, runs `fastSpeed` and carries
+ * `share` of the discharge; the slow one takes the rest at `slowSpeed`; each is as deep as that makes it. The river
+ * parts over `ramp` m and rejoins over as many, and the island between is a lens `island` m across at its widest.
+ * The fast channel holds `boulders` per 100 m, with a line through them as every boulder field has.
+ */
+export const FORKS = {
+  split: [0.35, 0.45],
+  fastSpeed: [3.5, 4.5],
+  slowSpeed: [1.5, 2.3],
+  share: [0.4, 0.5],
+  ramp: 25,
+  island: [8, 16],
+  boulders: 9,
 } as const;
 
 /**
@@ -133,7 +153,7 @@ export const BOULDERS = {
  * `release` m: drifting from the start it would keep ahead of a raft carried by the same water.
  */
 export const DRIFTWOOD = {
-  most: { glide: 2, bend: 1, rocks: 0, rapids: 0, narrows: 0, falls: 0, landing: 2 } as Readonly<Record<SegmentKind, number>>,
+  most: { glide: 2, bend: 1, rocks: 0, rapids: 0, narrows: 0, falls: 0, fork: 1, landing: 2 } as Readonly<Record<SegmentKind, number>>,
   pieces: [['log', 0.7], ['deck', 0.2], ['barrel', 0.1]] as readonly (readonly [PieceName, number])[],
   hp: [0.5, 1],
   startClear: 40,

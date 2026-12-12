@@ -6,7 +6,7 @@ import { generatedRiver, type GeneratedRiver } from '../src/sim/river/generate.t
 import { findLine } from '../src/sim/river/lines.ts';
 
 const COLOURS: Record<SegmentKind, string> = {
-  glide: '#5aa9c9', bend: '#7fc4a0', rocks: '#e0a458', rapids: '#e2655a', narrows: '#b07cd8', falls: '#bff3ff', landing: '#f2d16b',
+  glide: '#5aa9c9', bend: '#7fc4a0', rocks: '#e0a458', rapids: '#e2655a', narrows: '#b07cd8', falls: '#bff3ff', fork: '#ff9ad5', landing: '#f2d16b',
 };
 /** px kept right of the river for the segments' names. */
 const LABEL_ROOM = 64;
@@ -56,6 +56,12 @@ function draw(g: GeneratedRiver): void {
     for (let d = -hw; d < hw; d += dd) {
       const wx = c.x - c.tz * (d + dd / 2), wz = c.z + c.tx * (d + dd / 2);
       river.sample(wx, wz, probe, probe.segment);
+      if (!probe.inChannel) {
+        // An island.
+        ctx.fillStyle = '#2f5a3e';
+        ctx.fillRect(px(wx) - (dd * k) / 2 - 0.5, py(wz) - (ds * k) / 2 - 0.5, dd * k + 1, ds * k + 1);
+        continue;
+      }
       const v = Math.hypot(probe.flowX, probe.flowZ);
       const t = Math.min(1, v / 5);
       ctx.fillStyle = `rgb(${Math.round(30 + 215 * t * t)}, ${Math.round(80 + 165 * t)}, ${Math.round(140 + 105 * t)})`;
@@ -144,7 +150,8 @@ function describe(g: GeneratedRiver): void {
     `${g.river.boulders.length} boulders, ${g.driftwood.length} pieces of driftwood, fastest ${fastest.toFixed(1)} m/s`;
   document.getElementById('legend')!.innerHTML = (Object.keys(COLOURS) as SegmentKind[])
     .map((kind) => `<span><span class="swatch" style="background:${COLOURS[kind]}"></span>${kind}</span>`).join('');
-  const rows = g.segments.map((s) => `<tr><td><span class="swatch" style="background:${COLOURS[s.kind]}"></span>${s.kind}${s.fall ? ` (${s.fall.drop.toFixed(1)} m drop)` : ''}</td>` +
+  const extra = (s: GeneratedRiver['segments'][number]) => s.fall ? ` (${s.fall.drop.toFixed(1)} m drop)` : s.fork ? ` (fast on the ${s.fork.fast < 0 ? 'left' : 'right'})` : '';
+  const rows = g.segments.map((s) => `<tr><td><span class="swatch" style="background:${COLOURS[s.kind]}"></span>${s.kind}${extra(s)}</td>` +
     `<td>${Math.round(s.s)}</td><td>${Math.round(s.length)}</td><td>${s.width.toFixed(1)}</td><td>${s.depth.toFixed(1)}</td>` +
     `<td>${s.speed.toFixed(1)}</td><td>${(s.turn * 180 / Math.PI).toFixed(0)}°</td></tr>`).join('');
   document.getElementById('segments')!.innerHTML =
