@@ -95,7 +95,7 @@ export const FILMS: Film[] = [
   },
   {
     name: 'teeter', about: 'Walking slowly to a 1.2 m drop: the teeter, then pushing on over it', spot: 'ledge',
-    steps: [hold(1.6, 0.3), hold(1.5, 0.3)], focus: ['state:teeter', 'landed'], camera: { yaw: 85 },
+    steps: [hold(1.6, 0.3), hold(1.5, 0.3)], focus: ['state:teeter', 'landed'], camera: { yaw: 155, pitch: 14 },
   },
   { name: 'steps', about: 'Walking up steps: the paws on each', spot: 'steps', steps: [hold(4, 0.3)], focus: [1.6, 3.2], camera: { yaw: 85 } },
   { name: 'ramp', about: 'Walking up a 15° ramp', spot: 'ramp', steps: [hold(3, 0.3)], focus: [2.2], camera: { yaw: 85 } },

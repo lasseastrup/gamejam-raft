@@ -123,8 +123,10 @@ export class BearView {
     const vy = prev.vy + (next.vy - prev.vy) * a;
     const vz = prev.vz + (next.vz - prev.vz) * a;
     const speed = Math.hypot(vx, vz);
-    // The shown speed follows the real one: at once from standing, smoothed by speedSmooth at full speed.
-    const tau = BEAR_LOOK.speedSmooth * Math.min(1, this.shownSpeed / BEAR_LOOK.runSpeed);
+    // The shown speed follows the real one: at once from standing, smoothed by speedSmooth at full speed; slowing, a
+    // few times faster, or a stop runs on in place for a stride after the bear has halted.
+    const slowing = speed < this.shownSpeed ? BEAR_LOOK.stopSmooth : 1;
+    const tau = BEAR_LOOK.speedSmooth * slowing * Math.min(1, this.shownSpeed / BEAR_LOOK.runSpeed);
     this.shownSpeed = tau <= 1e-3 || dt <= 0 ? (dt > 0 ? speed : this.shownSpeed) : this.shownSpeed + (speed - this.shownSpeed) * (1 - Math.exp(-dt / tau));
     const k = speed > 1e-4 ? this.shownSpeed / speed : 0;
     const frame: BearFrame = {

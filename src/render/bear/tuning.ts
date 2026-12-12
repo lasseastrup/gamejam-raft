@@ -26,6 +26,8 @@ export const BEAR_LOOK = {
   swimHeadClear: 0.14,
   /** s: the shown speed follows the real one this fast at full speed, and at once from standing (Featherless). */
   speedSmooth: 0.25,
+  /** Slowing down, the smoothing's share of speedSmooth. */
+  stopSmooth: 0.35,
 
   // ---- Crossfades, s.
   fadeAir: 0.1,

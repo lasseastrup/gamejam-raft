@@ -472,7 +472,8 @@ export class BearAnimator {
         break;
       }
       case 'teeter':
-        this.play(this.clip('Walk_Balance', true), fade, f);
+        // The wobble lasts as long as the push that ends it (0.4 s, BEAR §7): in at once, or it never shows.
+        this.play(this.clip('Walk_Balance', true), 0.06, f);
         break;
       case 'air': {
         const jump = this.clip('Jump', false);

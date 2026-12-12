@@ -476,7 +476,10 @@ export class StandIn {
     // Teetering: slow, toward a drop or water, stops at the edge until pushed on for a while.
     const speed = planar.length();
     if (this.overEdge > 0) this.overEdge -= DT;
-    if (amount > 0.2 && speed < s.teeterSpeed + 0.2 && this.overEdge <= 0 && !heavy) {
+    // Only on dry feet: wading on, the bear walks into deeper water rather than balancing at its edge.
+    const here = this.w.waterAt(this.pos.x, this.pos.z);
+    const dry = !here || this.pos.y >= here.surface;
+    if (amount > 0.2 && speed < s.teeterSpeed + 0.2 && this.overEdge <= 0 && !heavy && dry) {
       const ahead = this.pos.clone().addScaledVector(dir, 0.42);
       const below = this.w.castDown(ahead.x, this.pos.y + 0.4, ahead.z, 0.4 + s.teeterDrop, this.collider, (c) => !!this.w.isPack(c));
       const wet = this.w.waterAt(ahead.x, ahead.z);
