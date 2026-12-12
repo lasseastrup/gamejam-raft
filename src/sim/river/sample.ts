@@ -4,7 +4,7 @@
 // river: a straight run round a long island, fast and rocky on its left, slow on its right. The lab river: every kind
 // of water on one short river, for M1's water lab. The strainer river: a sharp bend to the left with a fallen tree
 // reaching out from its outside bank. The slipway river: a run's head as the generator makes it, the post office's
-// calm pool and then a glide and a bend, for the slipway scenarios.
+// calm pool and then a glide and a bend, for the slipway scenarios. The yard river: a still pond for the bear's yard.
 import { cos, sin } from '../core/dmath.ts';
 import type { Boulder } from './field.ts';
 import { PolylineRiver, type RiverSpec } from './polyline.ts';
@@ -166,6 +166,27 @@ export const SLIPWAY_RIVER: RiverSpec = {
   surfaceY: 0,
 };
 
+/**
+ * 140 m straight, 44 m wide and 2.6 m deep, and still: a millpond for the bear's yard (scenarios/index.ts), where
+ * nothing drifts off while the bear is played and filmed. A trickle of discharge (about 0.015 m/s) and no fall.
+ */
+export const YARD_RIVER: RiverSpec = {
+  name: 'yard',
+  points: [[0, 20], [0, -120]],
+  width: [[0, 44]],
+  depth: [[0, 2.6]],
+  discharge: 1,
+  slope: 0,
+  surfaceY: 0,
+};
+
+let yard: PolylineRiver | null = null;
+
+export function yardRiver(): PolylineRiver {
+  yard ??= new PolylineRiver(YARD_RIVER);
+  return yard;
+}
+
 let slipway: PolylineRiver | null = null;
 
 export function slipwayRiver(): PolylineRiver {
@@ -217,6 +238,9 @@ export function sampleRiver(): PolylineRiver {
 }
 
 /** The hand-made rivers a scenario can run on, by name. */
-export const HAND_MADE = { sample: sampleRiver, rock: rockRiver, falls: fallsRiver, fork: forkRiver, lab: labRiver, strainer: strainerRiver, slipway: slipwayRiver } as const;
+export const HAND_MADE = {
+  sample: sampleRiver, rock: rockRiver, falls: fallsRiver, fork: forkRiver, lab: labRiver, strainer: strainerRiver, slipway: slipwayRiver,
+  yard: yardRiver,
+} as const;
 
 export type HandMadeRiver = keyof typeof HAND_MADE;

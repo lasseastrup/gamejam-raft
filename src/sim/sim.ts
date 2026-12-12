@@ -13,6 +13,7 @@ import { DT, secondsFor, ticksFor } from './core/time.ts';
 import { type InputFrame, quantize } from './input.ts';
 import type { Observation } from './observe.ts';
 import { buildBanks, buildBoulders, buildDocks, buildIslands, buildStrainers } from './physics/banks.ts';
+import { buildBlocks, type PlacedBlock, placeBlocks } from './physics/blocks.ts';
 import { initPhysics, RAPIER, type World } from './physics/rapier.ts';
 import { matrix, restDeckY } from './physics/water.ts';
 import { type Carried, check, findSlot, poseOf, type RaftPlan, type Slot, type SlotRef } from './raft/build.ts';
@@ -31,14 +32,20 @@ import { GRAVITY, WATER_DENSITY } from './rules/world.ts';
 import { emptySample, type RiverField } from './river/field.ts';
 import { type Driftwood, generatedRiver } from './river/generate.ts';
 import { HAND_MADE } from './river/sample.ts';
-import { DEFAULT_SCENARIO, scenario as findScenario, type ScenarioDriftwood, type ScriptStep } from './scenarios/index.ts';
+import {
+  DEFAULT_SCENARIO, scenario as findScenario, type Scenario, type ScenarioDriftwood, type ScriptStep,
+} from './scenarios/index.ts';
 import { Slipway, type SlipwaySnapshot } from './structures/slipway.ts';
 
 export type Outcome = 'finished' | 'timeout' | 'stuck' | 'sunk' | 'capsized' | 'wrecked' | 'outside' | 'broken';
 
 export interface SimOptions {
   seed: number;
-  scenario?: string;
+  /**
+   * A scenario by name, or (dev pages only: the bear playground's films) a Scenario of its own, which a replay cannot
+   * name and so cannot replay.
+   */
+  scenario?: string | Scenario;
   /**
    * Dev only (?ghost=log): show where this piece would snap if the bear held it at the right edge of the raft's bow
    * row, facing out (GHOST_PROBE in rules/build.ts). It changes nothing that happens.
@@ -68,6 +75,8 @@ export interface Snapshot {
   ghost: Slot | null;
   /** The post office's slipway, on a run that starts there. */
   slipway: SlipwaySnapshot | null;
+  /** The scenario's fixed blocks (the bear's yard), as they stand: the same list every tick. */
+  blocks: readonly PlacedBlock[];
   /** Every package not lost, where it is in the world. */
   cargo: CargoSnapshot[];
   /** Loose pieces adrift: each its own body, its cells placed in its own frame (the raft's when it broke off). */
@@ -138,6 +147,10 @@ export class Sim {
   private readonly usables: Usable[];
   private readonly rng: Rng;
   private viewYaw: number;
+  /** The scenario's fixed blocks, placed in the world (physics/blocks.ts). */
+  private readonly blocks: readonly PlacedBlock[];
+  /** The run never ends by itself (Scenario.endless). */
+  private readonly endless: boolean;
   private viewYawVel = 0;
   /** The buttons held last tick, so a press counts once. */
   private buttons = 0;
@@ -154,8 +167,9 @@ export class Sim {
 
   private constructor(options: SimOptions) {
     this.seed = options.seed >>> 0;
-    this.scenario = options.scenario ?? DEFAULT_SCENARIO;
-    const def = findScenario(this.scenario);
+    const named = options.scenario ?? DEFAULT_SCENARIO;
+    const def = typeof named === 'string' ? findScenario(named) : named;
+    this.scenario = def.name;
     const start = def.start;
     this.rng = new Rng(this.seed, 'sim');
     const generated = def.river ? null : generatedRiver(this.seed);
@@ -169,6 +183,9 @@ export class Sim {
     buildIslands(this.world, this.river);
     buildDocks(this.world, this.river);
     buildStrainers(this.world, this.river);
+    this.blocks = def.blocks ? placeBlocks(this.river, def.blocks) : [];
+    buildBlocks(this.world, this.blocks);
+    this.endless = def.endless === true;
     this.slipway = def.slipway ? new Slipway(this.world, this.river, def.slipway, def.slipway.pile) : null;
     this.script = def.script ?? [];
     this.ghostPiece = options.ghost && isBuildPiece(options.ghost) ? options.ghost : null;
@@ -182,7 +199,7 @@ export class Sim {
     const spot = start.bear ?? bearStart(this.raft);
     const swimming = start.bear?.swimming === true;
     // A run that starts in the slipway starts with the bear on the jetty, by the pile.
-    const ashore = this.slipway && !start.bear ? this.slipway.bearStart() : null;
+    const ashore = start.ashore ? this.ashoreAt(start.ashore) : this.slipway && !start.bear ? this.slipway.bearStart() : null;
     if (!swimming && !ashore) this.raft.carry(BEAR.mass, spot.x, spot.z, BEAR.inertiaAlong);
     for (const [i, j] of start.nets ?? []) this.raft.addNet(this.raft.slot(i, j));
     const loads = start.cargo ?? [];
@@ -401,6 +418,8 @@ export class Sim {
     // Held in the slipway it lies still on purpose.
     const held = this.slipway !== null && this.slipway.held;
     this.slowTicks = speed < RUN.stuckSpeed && !held ? this.slowTicks + 1 : 0;
+    // A place to play (the bear's yard) goes on for as long as it is played.
+    if (this.endless) return;
     if (this.slowTicks >= ticksFor(RUN.stuckSeconds)) return this.end('stuck');
     if (this.tick >= ticksFor(RUN.maxSeconds)) return this.end('timeout');
   }
@@ -430,6 +449,7 @@ export class Sim {
       },
       ghost: this.ghost(),
       slipway: this.slipway ? this.slipway.snapshot() : null,
+      blocks: this.blocks,
       cargo: this.cargo.draw(),
       loose: this.loose.map((l) => {
         const lt = l.body.translation(), lq = l.body.rotation();
@@ -582,6 +602,12 @@ export class Sim {
    * The slot the bear would build `piece` into from where it stands and the way it faces now (findSlot from its feet,
    * in the raft's frame wherever it stands, the jetty too): where the ghost shows it.
    */
+  /** A spot ashore (ScenarioStart.ashore) in the world: its point on the top there and the yaw it faces. */
+  private ashoreAt(spot: { s: number; d: number; top: number; yaw: number }): { x: number; y: number; z: number; yaw: number } {
+    const c = this.river.centre(spot.s);
+    return { x: c.x - c.tz * spot.d, y: c.y + spot.top, z: c.z + c.tx * spot.d, yaw: this.river.heading(spot.s) + spot.yaw };
+  }
+
   private bearSlot(piece: BuildPiece): Slot | null {
     const q = this.raft.body.rotation(), t = this.raft.body.translation();
     const feet = this.bear.body.feet;

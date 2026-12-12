@@ -18,7 +18,7 @@ import { forwardOf, rightOf, rotate, stickToWorld, yawOf } from '../core/frames.
 import type { Hasher } from '../core/hash.ts';
 import { Rng } from '../core/rng.ts';
 import { DT, ticksFor } from '../core/time.ts';
-import type { Cargo, Package } from '../cargo/cargo.ts';
+import { type Cargo, PACKAGE_BODY, type Package } from '../cargo/cargo.ts';
 import { BTN, type InputFrame } from '../input.ts';
 import type { RigidBody, World } from '../physics/rapier.ts';
 import type { Carried } from '../raft/build.ts';
@@ -452,6 +452,7 @@ export class Bear {
     const want2 = dx * dx + dz * dz;
     if (want2 > 1e-12 || driftX !== 0 || driftZ !== 0) {
       body.move(dx + driftX, 0, dz + driftZ, true, moved);
+      if (!slide) this.stepUp(dx + driftX, dz + driftZ, fx, fy, fz);
       const len = Math.sqrt(moved.x * moved.x + moved.z * moved.z);
       if (!slide && speed < EDGE.teeterSpeed && len > 1e-9) {
         const ux = moved.x / len, uz = moved.z / len;
@@ -498,6 +499,34 @@ export class Bear {
     }
     body.place(feet.x, g.y, feet.z);
     this.setGround(g);
+  }
+
+  /**
+   * Climbs a riser the move from (fx, fy, fz) by (dx, dz) was stopped at. Rapier's autostep never lifts the capsule
+   * here (its round foot meets the riser's edge as a slope too steep to climb), so when there is ground just past the
+   * capsule's front no more than BEAR.stepHeight up (fixed ground, the raft or a loose piece; never a package, which
+   * the controller walks through), the capsule is lifted onto it and the move tried again from there. Leaves what it
+   * managed in `moved`.
+   */
+  private stepUp(dx: number, dz: number, fx: number, fy: number, fz: number): void {
+    const want = Math.sqrt(dx * dx + dz * dz);
+    const got = Math.sqrt(moved.x * moved.x + moved.z * moved.z);
+    if (want < 1e-6 || got > want - 1e-4) return;
+    const ux = dx / want, uz = dz / want;
+    const k = BEAR.radius + 0.1;
+    const g = this.groundAt(fx + ux * k, fz + uz * k, fy + BEAR.stepHeight, fy + 0.02);
+    if (!g || g.bed || g.y <= fy + 0.02 || (g.body !== null && g.body.userData === PACKAGE_BODY)) return;
+    const body = this.body, feet = body.feet;
+    const bx = feet.x, by = feet.y, bz = feet.z;
+    body.place(fx, g.y, fz);
+    body.move(dx, 0, dz, false, tmp2);
+    if (tmp2.x * tmp2.x + tmp2.z * tmp2.z > got * got + 1e-8) {
+      moved.x = tmp2.x;
+      moved.y = g.y - fy;
+      moved.z = tmp2.z;
+      return;
+    }
+    body.place(bx, by, bz);
   }
 
   /**

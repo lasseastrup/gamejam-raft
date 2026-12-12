@@ -7,6 +7,8 @@
 // slipway scenarios start in the post office's slipway (structures/slipway.ts) with the raft held in its slip and a
 // pile on its jetty; `drift` starts the finished starter raft adrift at the top of the river instead.
 import type { Load } from '../cargo/cargo.ts';
+import { PI } from '../core/dmath.ts';
+import type { Block } from '../physics/blocks.ts';
 import type { Side } from '../raft/build.ts';
 import type { Ballast } from '../raft/raft.ts';
 import type { HandMadeRiver } from '../river/sample.ts';
@@ -26,6 +28,11 @@ export interface ScenarioStart {
    * water there. By default at the tiller's grip, or, with a slipway, on its jetty by the pile.
    */
   bear?: { x: number; z: number; swimming?: boolean };
+  /**
+   * Or the bear starts ashore, on fixed ground: along (s) and across (d) the river, on a top `top` m above the surface
+   * there, facing `yaw` rad from the river's heading (0: downstream). It wins over `bear` and the slipway's jetty.
+   */
+  ashore?: YardSpot;
   /** The raft's speed as a fraction of the water's at the start. */
   carried: number;
   /** rad/s the raft turns at the start (positive turns the bow left). */
@@ -68,7 +75,66 @@ export interface Scenario {
    */
   slipway?: { s: number; side: -1 | 1; pile: readonly { piece: BuildPiece; hp?: number }[] };
   script?: readonly ScriptStep[];
+  /** Fixed blocks stood in the river (physics/blocks.ts): the bear's yard. */
+  blocks?: readonly Block[];
+  /** A place to play rather than a run: it never ends by itself (no stuck, no timeout). */
+  endless?: boolean;
 }
+
+/** Where the bear stands ashore: along (s) and across (d) the river, on a top `top` m above the surface, facing `yaw`. */
+export interface YardSpot {
+  s: number;
+  d: number;
+  top: number;
+  yaw: number;
+}
+
+/** The yard's quay: m above the water. */
+const QUAY = 0.2;
+
+/**
+ * The bear's yard on the still yard river: a quay 0.2 m above the water, 50 m along and 26 m out from the left bank,
+ * with a runway down its left side; a 2.2 m wall to jump at and hang from (the paws reach 1.5 m over the feet, so a
+ * lower one is caught only as the bear lands); a 1.15 m box; four 0.15 m steps; a
+ * 15° ramp up onto a 1.2 m platform; a 2 m box to walk off; and off the quay's right edge, a shelf under 0.6 m of water
+ * to wade on, then open water. The course's blocks stand in a lane 4 m left of mid-river.
+ */
+const YARD_BLOCKS: readonly Block[] = [
+  { s: 45, d: -9, top: QUAY, w: 26, l: 50 },
+  { s: 30, d: -4, top: QUAY + 2.2, w: 6, l: 2 },
+  { s: 40, d: -4, top: QUAY + 1.15, w: 3, l: 2 },
+  // The ramp: 4.64 m of slab rising 1.2 m, its foot flush with the quay and its head 0.1 m into the platform.
+  { s: 46.86, d: -4, top: QUAY + 0.6, w: 2.5, l: 4.64, h: 0.3, pitch: PI / 12 },
+  { s: 52, d: -4, top: QUAY + 1.2, w: 6, l: 6 },
+  { s: 62, d: -4, top: QUAY + 2, w: 4, l: 4 },
+  { s: 32, d: -10, top: QUAY + 0.15, w: 2.5, l: 4 },
+  { s: 32.2, d: -10, top: QUAY + 0.3, w: 2.5, l: 3.6 },
+  { s: 32.4, d: -10, top: QUAY + 0.45, w: 2.5, l: 3.2 },
+  { s: 32.6, d: -10, top: QUAY + 0.6, w: 2.5, l: 2.8 },
+  { s: 30, d: 8, top: -0.6, w: 8, l: 10 },
+];
+
+/**
+ * Where the bear starts in the yard, by name (the bear playground's spots and its films): each a little way short of
+ * what it is for, facing it.
+ */
+export const YARD_SPOTS: Record<string, YardSpot> = {
+  start: { s: 24, d: -8, top: QUAY, yaw: 0 },
+  /** The runway: 45 m of open quay ahead, downstream. */
+  runway: { s: 23, d: -16, top: QUAY, yaw: 0 },
+  hang: { s: 28.3, d: -4, top: QUAY, yaw: 0 },
+  boxes: { s: 37.7, d: -4, top: QUAY, yaw: 0 },
+  steps: { s: 28.8, d: -10, top: QUAY, yaw: 0 },
+  ramp: { s: 43, d: -4, top: QUAY, yaw: 0 },
+  /** On the platform, 1.4 m short of its 1.2 m drop. */
+  ledge: { s: 53.6, d: -4, top: QUAY + 1.2, yaw: 0 },
+  /** On the 2 m box, 1.6 m short of its edge. */
+  box2m: { s: 62.4, d: -4, top: QUAY + 2, yaw: 0 },
+  /** At the quay's right edge, facing the open water. */
+  pool: { s: 45, d: 2.4, top: QUAY, yaw: -PI / 2 },
+  /** On the shelf, in 0.6 m of water. */
+  shallows: { s: 26, d: 6.5, top: -0.6, yaw: 0 },
+};
 
 const at = (s: number, d = 0, yawOffset = 0) => ({ s, d, yawOffset });
 
@@ -283,6 +349,14 @@ export const SCENARIOS: Record<string, Scenario> = {
     name: 'sinking',
     description: 'The barrel raft with more stones than its floats can hold: it goes under within seconds.',
     start: { raft: at(14), layout: ['BDB', 'DDD', 'DDD', 'BDB'], ballast: [{ x: 0, z: -0.5, kg: 1300 }], carried: 0 },
+  },
+  yard: {
+    name: 'yard',
+    description: 'The bear\'s yard on a still pond, for playing and filming the bear: a quay with a runway, a 2.2 m wall to hang from, boxes, steps, a ramp up onto a platform, a 2 m box, a shelf to wade on and open water, where a 4 × 6 log raft lies still. It never ends.',
+    river: 'yard',
+    blocks: YARD_BLOCKS,
+    endless: true,
+    start: { raft: at(60, 12), layout: ['LLLL', 'LLLL', 'LLLL', 'LLLL', 'LLLL', 'LLLL'], carried: 0, ashore: YARD_SPOTS.start },
   },
 };
 
