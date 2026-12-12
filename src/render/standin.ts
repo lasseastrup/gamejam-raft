@@ -64,7 +64,9 @@ export class StandIn {
     if (a.groundBody === raftHandle && b.groundBody === raftHandle) {
       this.feet.set(a.lx + (b.lx - a.lx) * alpha, a.ly + (b.ly - a.ly) * alpha, a.lz + (b.lz - a.lz) * alpha);
       raft.localToWorld(this.feet);
-      const ry = Math.atan2(-raft.matrixWorld.elements[8], -raft.matrixWorld.elements[10]);
+      // The raft's yaw: its forward (-z) in the world is minus its matrix's third column.
+      const e = raft.matrixWorld.elements;
+      const ry = Math.atan2(e[8], e[10]);
       yaw = ry + a.lyaw + turn(b.lyaw - a.lyaw) * alpha;
     } else {
       this.feet.set(a.x + (b.x - a.x) * alpha, a.y + (b.y - a.y) * alpha, a.z + (b.z - a.z) * alpha);

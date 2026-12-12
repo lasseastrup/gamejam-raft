@@ -7,7 +7,8 @@ import { ticksFor } from '../core/time.ts';
 import { BTN, type InputFrame, NEUTRAL } from '../input.ts';
 import { emptySample } from '../river/field.ts';
 import { BEAR, CARRY, DIVE, EDGE, JUMP, LONG_JUMP, POUND, RESCUE, SWIM, THROW } from '../rules/bear.ts';
-import { TILLER } from '../rules/raft.ts';
+import { STARTER, TILLER } from '../rules/raft.ts';
+import { SCENARIOS } from '../scenarios/index.ts';
 import { Sim } from '../sim.ts';
 
 const stick = (mx: number, my: number, buttons = 0): InputFrame => ({ mx, my, buttons, aim: 0 });
@@ -102,6 +103,40 @@ describe('the bear (docs/BEAR.md §4)', () => {
     const held = await jumpPeak(ticksFor(1));
     expect(held.height).toBeCloseTo(JUMP.height, 1);
     expect(Math.abs(held.at - JUMP.apexTime)).toBeLessThan(0.03);
+  });
+
+  it('still jumps just after running off an edge, and jumps on landing when Jump came just before it', async () => {
+    // Coyote time: off the bow at a run, Jump 0.06 s later still jumps.
+    const sim = await Sim.create({ seed: 1, scenario: 'jumps' });
+    steps(sim, NEUTRAL, ticksFor(0.5));
+    let off = -1;
+    for (let i = 0; i < ticksFor(2) && off < 0; i++) {
+      sim.step(stick(0, 1));
+      if (sim.snapshot().bear.events.some((e) => e.type === 'tookOff' && e.kind === 'walkOff')) off = i;
+    }
+    expect(off).toBeGreaterThan(0);
+    steps(sim, stick(0, 1), 2);
+    sim.step(stick(0, 1, BTN.JUMP));
+    expect(sim.snapshot().bear.events.some((e) => e.type === 'tookOff' && e.kind === 'jump')).toBe(true);
+    sim.dispose();
+
+    // The jump buffer: Jump pressed 0.08 s before landing jumps again as it lands.
+    const again = await Sim.create({ seed: 1, scenario: 'jumps' });
+    steps(again, NEUTRAL, ticksFor(0.5));
+    press(again, BTN.JUMP);
+    for (let i = 0; i < ticksFor(1) && again.snapshot().bear.y > again.snapshot().raft.p[1] + 0.25; i++) again.step(NEUTRAL);
+    // Falling at about 7 m/s, 0.25 m above the deck: about 0.04 s from it.
+    let landed = 0, jumped = 0;
+    for (let i = 1; i <= ticksFor(0.5) && !jumped; i++) {
+      again.step(i === 1 ? stick(0, 0, BTN.JUMP) : NEUTRAL);
+      for (const e of again.snapshot().bear.events) {
+        if (e.type === 'landed') landed = i;
+        if (e.type === 'tookOff' && e.kind === 'jump') jumped = i;
+      }
+    }
+    expect(landed).toBeGreaterThan(0);
+    expect(jumped - landed).toBeLessThanOrEqual(1);
+    again.dispose();
   });
 
   it('long-jumps from a run: Crouch, then Jump, carries it about 6.3 m in about 0.9 s', async () => {
@@ -285,6 +320,31 @@ describe('the bear (docs/BEAR.md §4)', () => {
     far.dispose();
   });
 
+  it('climbs out onto a dock from the water as onto the raft', async () => {
+    // The first dock of seed 1's river, with the raft 5.6 m off its tip and the bear swimming 0.6 m from it.
+    const probe = await Sim.create({ seed: 1 });
+    const dock = probe.river.docks.find((k) => k.kind === 'dock')!;
+    probe.dispose();
+    const tip = dock.edge - dock.reach;
+    SCENARIOS['test-dock'] = {
+      name: 'test-dock',
+      description: 'The bear in the water by a dock.',
+      start: { raft: { s: dock.s, d: dock.side * (tip - 5.6), yawOffset: 0 }, layout: STARTER, carried: 0, bear: { x: dock.side * 5, z: 0, swimming: true } },
+    };
+    const sim = await Sim.create({ seed: 1, scenario: 'test-dock' });
+    delete SCENARIOS['test-dock'];
+    steps(sim, NEUTRAL, ticksFor(0.5));
+    expect(sim.observe().bear.canClimb).toBe(true);
+    press(sim, BTN.JUMP);
+    steps(sim, NEUTRAL, ticksFor(1.6));
+    const b = sim.observe().bear;
+    expect(b.state).toBe('ground');
+    expect(b.onRaft).toBe(false);
+    expect(b.inWater).toBe(false);
+    expect(Math.abs(b.wy - dock.deckY)).toBeLessThan(0.05);
+    sim.dispose();
+  });
+
   it('far from the raft too long, the heron carries it back aboard and takes one package for its trouble', async () => {
     const sim = await Sim.create({ seed: 1, scenario: 'swim-back' });
     // Swim off upstream, away from the raft the water carries on.
@@ -383,6 +443,24 @@ describe('the bear (docs/BEAR.md §4)', () => {
     expect(sim.observe().bear.carry).toBe('heavy');
     steps(sim, stick(-1, 0), ticksFor(0.4));
     expect(sim.observe().bear.speed).toBeCloseTo(CARRY.heavySpeed * BEAR.runSpeed, 1);
+    sim.dispose();
+  });
+
+  it('carrying something light, it jumps 80 % as high', async () => {
+    const sim = await Sim.create({ seed: 1, scenario: 'carry' });
+    steps(sim, NEUTRAL, ticksFor(0.5));
+    walkTo(sim, 0, 1.4);
+    face(sim, -1, 0);
+    press(sim, BTN.GRAB);
+    expect(sim.observe().bear.carry).toBe('low');
+    const y0 = sim.snapshot().bear.y - sim.snapshot().raft.p[1];
+    let peak = -Infinity;
+    for (let i = 0; i < ticksFor(1); i++) {
+      sim.step(stick(0, 0, BTN.JUMP));
+      peak = Math.max(peak, sim.snapshot().bear.y - sim.snapshot().raft.p[1]);
+    }
+    expect(peak - y0).toBeGreaterThan(CARRY.lightJump * JUMP.height - 0.1);
+    expect(peak - y0).toBeLessThan(CARRY.lightJump * JUMP.height + 0.1);
     sim.dispose();
   });
 
