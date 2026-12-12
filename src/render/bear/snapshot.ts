@@ -15,11 +15,13 @@ export interface Vec3Like {
 
 export interface BearEvent {
   /** tookOff (kind: jump, longJump, hop, climbOut), landed (impactVy), pounded, dove, caught (item), threw (item),
-   * grabbedEdge, climbed, splashed, stumbled, knocked, gotUp, steppedOnStation, steppedOffStation. */
+   * grabbedEdge, climbed, splashed, stumbled, knocked, gotUp, steppedOnStation, steppedOffStation. Other types and
+   * fields (a controller's own) pass through unread. */
   type: string;
   kind?: string;
   impactVy?: number;
-  item?: number;
+  item?: unknown;
+  [extra: string]: unknown;
 }
 
 export interface BearSnap {
@@ -28,7 +30,7 @@ export interface BearSnap {
   /** s since the state began. */
   stateTime: number;
   /** A state's step: pound tuck|slam, climb low|high, stunned down|up, throw windup|release|follow. */
-  phase?: string;
+  phase?: string | null;
   /** The feet (the capsule's bottom) and facing, in the world. */
   x: number;
   y: number;
@@ -57,8 +59,9 @@ export interface BearSnap {
   aim?: number;
   /** The edge it hangs from, climbs or teeters on: a point on it and the way it faces (outward, toward the bear). */
   edge: (Vec3Like & { yaw: number }) | null;
-  /** At the tiller: the grips' points in the world and the oar's sweep (rad, + to the bear's left). */
-  station: { gripL: Vec3Like; gripR: Vec3Like; sweep: number } | null;
+  /** At the tiller: the oar's sweep (rad, + to the bear's left) and the grips' points in the world. Without grips
+   * (the controller sends where the bear stands), BearView.gripsAt supplies them from the drawn oar. */
+  station: { gripL?: Vec3Like; gripR?: Vec3Like; sweep: number } | null;
   /** With its feet under water: the surface's height (world y) and how deep the feet are under it (m); null when the
    * feet are dry. Wading deeper than 0.45 m plays the wade; swimming floats the head just out at the surface. */
   water: { surface: number; depth: number } | null;

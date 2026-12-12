@@ -215,8 +215,12 @@ bear.carryPlace(next.bear.carry, mesh.position, mesh.quaternion);  // a carried 
 bear.look = target;                                           // or null: where the head turns
 ```
 
-It also has `groundAt` (a callback giving the ground's height under a paw, for the foot IK), `setTint`, `emote(name)`
-through `animator`, `showClip` for viewers, `bonePosition`, `describe` and `dispose`.
+It also has `groundAt` (a callback giving the ground's height under a paw, for the foot IK), `gripsAt` (the
+tiller's two grips in the world, from the drawn oar, when the snapshot's station carries none), `setTint`,
+`emote(name)` through `animator`, `showClip` for viewers, `bonePosition`, `describe` and `dispose`. The controller's
+own snapshot type (`src/sim/bear/types.ts`, branch `bear`) fits `BearSnap` as it is: its `light` carry is the
+one-paw carry, and its station sends where the bear stands and a sweep of -1 to 1 (+ to the bear's left), so the
+scene supplies the grips.
 
 **Poses, not a mixer.** The runtime samples each clip itself and blends poses by weight, then writes every bone each
 frame, so nothing a procedural layer did last frame lingers (three's mixer writes only what its actions touch, the

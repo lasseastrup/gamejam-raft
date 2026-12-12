@@ -32,6 +32,9 @@ export class BearView {
   /** The ground's height under a world point, for the foot IK (null: no ground there). Without it the feet stay
    * where the clips put them. */
   groundAt: ((x: number, z: number) => number | null) | null = null;
+  /** The tiller's two grips in the world, for the paws, when the snapshot does not carry them: the scene that draws
+   * the oar fills `out` and returns true. */
+  gripsAt: ((out: { L: Vector3; R: Vector3 }) => boolean) | null = null;
   /** Where the bear looks (a throw's target, the next hazard, a package flying past), or null. */
   look: Vector3 | null = null;
   private readonly body = new Group();
@@ -148,7 +151,7 @@ export class BearView {
     this.body.rotation.set(-shape.lean, 0, -shape.bank);
     this.body.scale.set(1, 1, 1);
     this.object.updateMatrixWorld(true);
-    this.animator.solve(frame, { groundAt: this.groundAt, feet: this.feet, forward: this.forward, look: this.look });
+    this.animator.solve(frame, { groundAt: this.groundAt, feet: this.feet, forward: this.forward, look: this.look, gripsAt: this.gripsAt });
     // The squash last, about the feet: the IK above works in unscaled space.
     const s = shape.squash;
     this.body.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s));

@@ -303,6 +303,8 @@ export interface SolveContext {
   forward: Vector3;
   /** Where its head should look, if anywhere. */
   look: Vector3 | null;
+  /** The tiller's grips in the world when the snapshot has none: from the drawn oar. */
+  gripsAt: ((out: { L: Vector3; R: Vector3 }) => boolean) | null;
 }
 
 export class BearAnimator {
@@ -338,6 +340,7 @@ export class BearAnimator {
   private braceWeight = 0;
   /** 0..1: how far the heavy carry's lower hold is in. */
   private heavyArms = 0;
+  private readonly grip = { L: new Vector3(), R: new Vector3() };
   private readonly v = new Vector3();
   private hipsDrop = 0;
   private readonly footLift = { L: 0, R: 0 };
@@ -709,15 +712,15 @@ export class BearAnimator {
         const pole = new Vector3(0, -1, 0).addScaledVector(along, sign * 0.6).addScaledVector(out, 0.3);
         reach(b[`Shoulder_${side}`], b[`Elbow_${side}`], b[`Hand_${side}`], target, pole);
       }
-    } else if (s.state === 'station' && s.station) {
+    } else if (s.state === 'station' && s.station && this.grips(s.station, ctx)) {
       const st = s.station;
       // The spine turns with the oar's sweep, so the steering reads from the river camera; then the paws grip.
       const sweep = Math.min(Math.max(st.sweep, -1.2), 1.2);
       for (const [name, share] of [['Spine_02', 0.35], ['Spine_03', 0.35]] as const) {
         turnAboutWorldY(b[name], sweep * share);
       }
-      for (const [side, grip] of [['L', st.gripL], ['R', st.gripR]] as const) {
-        const target = new Vector3(grip.x, grip.y, grip.z);
+      for (const [side, grip] of [['L', this.grip.L], ['R', this.grip.R]] as const) {
+        const target = grip;
         const pole = new Vector3(0, -1, 0).addScaledVector(ctx.forward, -0.5);
         reach(b[`Shoulder_${side}`], b[`Elbow_${side}`], b[`Hand_${side}`], target, pole);
       }
@@ -760,6 +763,16 @@ export class BearAnimator {
       turnAboutWorldY(b.Neck, angle * 0.4);
       turnAboutWorldY(b.Head, angle * 0.6);
     }
+  }
+
+  /** The tiller's grips into this.grip: the snapshot's, else the scene's; false when neither has them. */
+  private grips(st: NonNullable<BearSnap['station']>, ctx: SolveContext): boolean {
+    if (st.gripL && st.gripR) {
+      this.grip.L.set(st.gripL.x, st.gripL.y, st.gripL.z);
+      this.grip.R.set(st.gripR.x, st.gripR.y, st.gripR.z);
+      return true;
+    }
+    return ctx.gripsAt ? ctx.gripsAt(this.grip) : false;
   }
 
   /** The animation viewer: one clip at one time, nothing layered on it. */
