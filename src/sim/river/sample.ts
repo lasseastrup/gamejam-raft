@@ -4,7 +4,8 @@
 // river: a straight run round a long island, fast and rocky on its left, slow on its right. The lab river: every kind
 // of water on one short river, for M1's water lab. The strainer river: a sharp bend to the left with a fallen tree
 // reaching out from its outside bank. The slipway river: a run's head as the generator makes it, the post office's
-// calm pool and then a glide and a bend, for the slipway scenarios.
+// calm pool and then a glide and a bend, for the slipway scenarios. The bridge river: a straight glide under a low
+// bridge on two piers; the low-bridge river has the same bridge too low for a bear to stand under.
 import { cos, sin } from '../core/dmath.ts';
 import type { Boulder } from './field.ts';
 import { PolylineRiver, type RiverSpec } from './polyline.ts';
@@ -180,6 +181,38 @@ export function forkRiver(): PolylineRiver {
   return fork;
 }
 
+/**
+ * The bridge river, 220 m of straight glide 28 m wide at 1.6 m/s, with a low bridge across it 110 m down: its deck
+ * `clearance` m over the water on two piers, 9.3 m apart and from each bank.
+ */
+function bridgeSpec(name: string, clearance: number): RiverSpec {
+  const base: RiverSpec = { name, points: path([[220, 0]]), width: [[0, 28]], depth: [[0, 2]], discharge: 60, slope: 0.003, surfaceY: 0 };
+  const piers: [number, number, number][] = [[110, -28 / 6, 0.35], [110, 28 / 6, 0.35]];
+  return {
+    ...base,
+    boulders: placed(base, piers).map((b) => ({ ...b, bridge: 0 })),
+    bridges: [{ stretch: 0, s: 110, piers: piers.map(([, d]) => d), pierRadius: 0.35, clearance }],
+  };
+}
+
+export const BRIDGE_RIVER = bridgeSpec('bridge', 2.1);
+/** The same bridge 1.5 m over the water: lower than a bear standing on a raft. */
+export const LOW_BRIDGE_RIVER = bridgeSpec('lowbridge', 1.5);
+
+let bridge: PolylineRiver | null = null;
+
+export function bridgeRiver(): PolylineRiver {
+  bridge ??= new PolylineRiver(BRIDGE_RIVER);
+  return bridge;
+}
+
+let lowBridge: PolylineRiver | null = null;
+
+export function lowBridgeRiver(): PolylineRiver {
+  lowBridge ??= new PolylineRiver(LOW_BRIDGE_RIVER);
+  return lowBridge;
+}
+
 let strainer: PolylineRiver | null = null;
 
 export function strainerRiver(): PolylineRiver {
@@ -217,6 +250,9 @@ export function sampleRiver(): PolylineRiver {
 }
 
 /** The hand-made rivers a scenario can run on, by name. */
-export const HAND_MADE = { sample: sampleRiver, rock: rockRiver, falls: fallsRiver, fork: forkRiver, lab: labRiver, strainer: strainerRiver, slipway: slipwayRiver } as const;
+export const HAND_MADE = {
+  sample: sampleRiver, rock: rockRiver, falls: fallsRiver, fork: forkRiver, lab: labRiver, strainer: strainerRiver, slipway: slipwayRiver,
+  bridge: bridgeRiver, lowbridge: lowBridgeRiver,
+} as const;
 
 export type HandMadeRiver = keyof typeof HAND_MADE;

@@ -90,6 +90,26 @@ describe('the river generator', () => {
     expect(treed / bends).toBeGreaterThan(0.85);
   });
 
+  it('throws a low bridge across a glide or narrows in most stretches, more often further down, its piers among the boulders', () => {
+    const byStretch = [0, 0, 0];
+    let piers = 0, bridges = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const g = generateRiver(seed);
+      for (const b of g.river.bridges) {
+        bridges++;
+        byStretch[b.stretch]++;
+        const seg = g.segments.find((x) => b.s >= x.s && b.s < x.s + x.length)!;
+        expect(['glide', 'narrows']).toContain(seg.kind);
+        expect(b.under - g.river.centre(b.s).y).toBeGreaterThan(1.9);
+        piers += b.piers.length;
+        expect(g.river.boulders.filter((r) => r.bridge === b.id)).toHaveLength(b.piers.length);
+      }
+    }
+    expect(bridges).toBeGreaterThan(60);
+    expect(byStretch[0]).toBeLessThan(byStretch[2]);
+    expect(piers).toBeGreaterThan(bridges);
+  });
+
   it('slows the water behind a jetty into an eddy, turns it out round the jetty ahead of it, and leaves the river above alone', () => {
     const g = generateRiver(1);
     const river = g.river;

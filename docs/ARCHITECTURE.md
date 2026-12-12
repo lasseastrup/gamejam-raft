@@ -283,6 +283,12 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
     (`buildStrainers`) whose friction grips whatever touches it (`grip`, the larger of the two), `lines.ts` takes
     the room beside a tree as the way past its crown, and `src/render/strainers.ts` draws them as toppled pines in
     one merged mesh;
+  - low bridges (`RiverSpec.bridges`, `RiverField.bridges`, `BRIDGES`): a deck across the river `clearance` m
+    over the highest water under it, on piers. The piers are boulders too (`Boulder.bridge` names the bridge), so
+    the flow, the line finder and the bots treat them as rock, while physics builds them up into the deck
+    (`buildBridges`, with the deck as a slab from bank to bank) and `src/render/bridges.ts` draws them as timber.
+    `structures/bridges.ts` (`deckOverhead`) tells the bear (`BearWorld.overhead`) when its head is in a deck
+    as what it stands on carries it on: the deck holds it back as a jolt of `JOLT.bonk`;
   - forks (`RiverSpec.forks`, `RiverField.forks`, `island(s)`): an island parts the river into two channels that
     rejoin below it. Each channel has its own width, depth and share of the discharge (`FORKS`), so one runs fast
     and shallow and the other slow. The field blends the one channel into the two over `FORKS.ramp` m at each end,
@@ -299,8 +305,9 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   not rebuild the view. The hand-made rivers (`river/sample.ts`, by name in `HAND_MADE`) remain for scenarios:
   the sample river for `bend` and `narrows`, the rock river's boulder for `ram` and `knock`, the falls river's
   3 m waterfall for `falls` and `plunge`, the fork river's island for `fork`, the strainer river's fallen tree on
-  the outside of a sharp bend for `strainer`, and the lab river (every kind of water in 530 m, for M1's water lab)
-  for `lab`. A `PolylineRiver` keeps its `spec`, so a test can build the same river with a part left out.
+  the outside of a sharp bend for `strainer`, the bridge rivers' low bridge for `bridge` (2.1 m over the water)
+  and `low-bridge` (1.5 m, under a standing bear), and the lab river (every kind of water in 530 m, for M1's water
+  lab) for `lab`. A `PolylineRiver` keeps its `spec`, so a test can build the same river with a part left out.
 
   Not yet:
   - baked grids and the GLSL twin (M1);

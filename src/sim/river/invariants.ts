@@ -2,7 +2,7 @@
 // `npm run balance` over a thousand (the M3a done line). Each check returns what is wrong, so a report can say which
 // seed broke which rule.
 import { hypot } from '../core/dmath.ts';
-import { BOULDERS, DOCKS, DRIFTWOOD, FALLS, FOLLOWS, FORKS, RIVER, SEGMENTS, STRAINERS, STRETCHES } from '../rules/river.ts';
+import { BOULDERS, BRIDGES, DOCKS, DRIFTWOOD, FALLS, FOLLOWS, FORKS, RIVER, SEGMENTS, STRAINERS, STRETCHES } from '../rules/river.ts';
 import { emptySample, type Island } from './field.ts';
 import { type GeneratedRiver, PIECE_REACH } from './generate.ts';
 import { findLine, hasClearLine, passesStrainer, STARTER_CLEARANCE } from './lines.ts';
@@ -154,6 +154,32 @@ export function riverProblems(g: GeneratedRiver): string[] {
     if (river.docks.some((k) => k.s > st.s0 - STRAINERS.spacing && k.s < st.s1 + STRAINERS.spacing)) say(`a jetty crowds the strainer at ${Math.round(st.s)} m`);
     if (!passesStrainer(river, st)) say(`no clear line past the strainer at ${Math.round(st.s)} m`);
   }
+  // Low bridges: in a stretch's glide or narrows, clear of everything else, with no gap between piers (or a pier and
+  // a bank) narrower than BRIDGES.narrowest, each pier among the boulders, the deck clear of the surface everywhere
+  // across, and a line through.
+  for (let i = 0; i < river.bridges.length; i++) {
+    const br = river.bridges[i];
+    const where = `the bridge at ${Math.round(br.s)} m`;
+    if (i > 0 && river.bridges[i - 1].s > br.s) say('bridges out of order');
+    if (br.id !== i) say(`bridge ${i} has id ${br.id}`);
+    const seg = segments.find((x) => br.s >= x.s && br.s < x.s + x.length);
+    if (!seg || !BRIDGES.segments.includes(seg.kind) || seg.stretch !== br.stretch) say(`${where} is in a ${seg?.kind}`);
+    const edges = [-br.halfWidth, ...br.piers, br.halfWidth];
+    for (let k = 1; k < edges.length; k++) {
+      if (edges[k] - edges[k - 1] < BRIDGES.narrowest - 1e-6) say(`${where} leaves a ${(edges[k] - edges[k - 1]).toFixed(1)} m gap`);
+    }
+    for (const d of br.piers) {
+      if (!river.boulders.some((b) => b.bridge === br.id && Math.abs(b.d - d) < 1e-6 && Math.abs(b.s - br.s) < 1e-6)) say(`${where} has a pier that is no boulder`);
+    }
+    if (river.boulders.some((b) => b.bridge === undefined && Math.abs(b.s - br.s) < BRIDGES.clear - 1e-6)) say(`a boulder crowds ${where}`);
+    if (river.docks.some((k) => Math.abs(k.s - br.s) < BRIDGES.clear + k.length / 2 - 1e-6)) say(`a jetty crowds ${where}`);
+    if (river.strainers.some((st) => br.s > st.s0 - BRIDGES.clear + 1e-6 && br.s < st.s1 + BRIDGES.clear - 1e-6)) say(`a strainer crowds ${where}`);
+    const c = river.centre(br.s);
+    let top = -Infinity;
+    for (let d = -br.halfWidth; d <= br.halfWidth; d += 0.5) top = Math.max(top, river.sample(c.x - c.tz * d, c.z + c.tx * d, probe).surfaceY);
+    if (br.under - top < BRIDGES.clearance[0] - 0.15) say(`${where} stands ${(br.under - top).toFixed(2)} m over the water`);
+    if (!hasClearLine(river, br.s - 15, br.s + 15, STARTER_CLEARANCE, 0.3)) say(`no clear line under ${where}`);
+  }
   // Bends: three quarters of the way round, the water runs faster halfway out to the outside bank than halfway in.
   for (const seg of segments) {
     if (seg.kind !== 'bend') continue;
@@ -194,7 +220,8 @@ export function riverProblems(g: GeneratedRiver): string[] {
   for (let k = 0; k < river.boulders.length; k++) {
     const b = river.boulders[k];
     if (k > 0 && b.s < river.boulders[k - 1].s) say('boulders out of order');
-    if (!fields.some((seg) => b.s >= seg.s && b.s <= seg.s + seg.length)) say(`a boulder at ${b.s.toFixed(0)} m outside any boulder field`);
+    // A bridge's piers stand where the bridge does: its own check covers them.
+    if (b.bridge === undefined && !fields.some((seg) => b.s >= seg.s && b.s <= seg.s + seg.length)) say(`a boulder at ${b.s.toFixed(0)} m outside any boulder field`);
     if (Math.abs(b.d) + b.r > river.halfWidth(b.s) - BOULDERS.bankClear + 1e-6) say(`a boulder at ${b.s.toFixed(0)} m touches the bank`);
     for (let m = k + 1; m < river.boulders.length && river.boulders[m].s < b.s + 6; m++) {
       const o = river.boulders[m];

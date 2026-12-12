@@ -339,6 +339,19 @@ dev map; the `strainer` scenario and two gallery shots show one. The input quant
 unit circle, so a replay plays exactly what its live run did (the `build` branch found the case); SIM_VERSION 12.
 Still to come for the river: low bridges, and the numbers again once the bear's controller rides the raft.
 
+**Progress (2026-12-12): low bridges.** With the bear's controller riding the raft, the river's dangers still meet
+their targets, and the last of M4's hazards is in. A plank footbridge on timber trestles crosses a glide or a narrows
+in about half of all stretches (more often further down: 1.5 a river), its deck 2.0–2.4 m over the highest water
+under it. That is over a bear standing on a raft and under anything taller. Its piers stand 7–10 m apart and part
+the water as boulders do (they are boulders, so the line finder and the bots steer round them). A bear jumping under
+the deck meets it as a ceiling. One jumping as the deck comes catches its edge and climbs onto the bridge, and one
+standing taller than the clearance is knocked off backward (`bridge` and `low-bridge` scenarios, five tests, two
+gallery shots). The helmsman no longer back-ferries in slow water: with a bridge's piers ahead in a glide, pulling
+back held the raft still until the stuck rule ended the run. Over 200 rivers the idle bot fails within stretch 2 on
+97 % and the helmsman reaches stretch 3 on 95 % (the harbour on 93 %), and the invariants hold over 1,000 rivers,
+bridges included. SIM_VERSION 14. Not yet: a bridge's deck knocking off stacked cargo (a package on the deck is held
+by its grip).
+
 **Owner gate: a full run is fun.**
 
 ### M5: Roguelike variety

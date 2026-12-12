@@ -1,7 +1,7 @@
 // The banks as static walls along both sides of the channel, built from the river field so they sit exactly where
 // the water ends, the boulders as static pillars from the bed to above the surface, and each fork's island as a row
-// of pillars along its spine as wide as the island is there, each jetty as a block from the bed to its deck, and each
-// fallen tree as capsules along its trunk and boughs.
+// of pillars along its spine as wide as the island is there, each jetty as a block from the bed to its deck, each
+// fallen tree as capsules along its trunk and boughs, and each low bridge as its deck and its piers up to it.
 import { quatOfYaw, yawOf } from '../core/frames.ts';
 import type { Island, RiverField } from '../river/field.ts';
 import { STRAINERS } from '../rules/river.ts';
@@ -36,6 +36,8 @@ const BOULDER_ABOVE = 1.2;
 
 export function buildBoulders(world: World, river: RiverField): void {
   for (const b of river.boulders) {
+    // A bridge's piers stand up to its deck: buildBridges builds them.
+    if (b.bridge !== undefined) continue;
     const c = river.centre(b.s);
     // From 3 m under the surface, below any bed a boulder stands in, to above any deck.
     const bottom = c.y - 3;
@@ -45,6 +47,32 @@ export function buildBoulders(world: World, river: RiverField): void {
       .setFriction(0.5)
       .setRestitution(0.15);
     world.createCollider(desc);
+  }
+}
+
+/**
+ * Each low bridge: its deck as a slab across the river and onto both banks, and its piers as posts from 3 m under the
+ * surface up into the deck, so what stands too tall on a raft meets the deck and the raft meets the piers.
+ */
+export function buildBridges(world: World, river: RiverField): void {
+  for (const br of river.bridges) {
+    const yaw = quatOfYaw(yawOf(br.tx, br.tz));
+    const deck = RAPIER.ColliderDesc.cuboid(br.halfWidth + br.abutment, br.thick / 2, br.wide / 2)
+      .setTranslation(br.x, br.under + br.thick / 2, br.z)
+      .setRotation(yaw)
+      .setFriction(0.6)
+      .setRestitution(0.1);
+    world.createCollider(deck);
+    for (const b of river.boulders) {
+      if (b.bridge !== br.id) continue;
+      const bottom = river.centre(b.s).y - 3;
+      const top = br.under + br.thick / 2;
+      const post = RAPIER.ColliderDesc.cylinder((top - bottom) / 2, b.r)
+        .setTranslation(b.x, (top + bottom) / 2, b.z)
+        .setFriction(0.5)
+        .setRestitution(0.15);
+      world.createCollider(post);
+    }
   }
 }
 

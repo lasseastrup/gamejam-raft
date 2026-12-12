@@ -12,7 +12,7 @@ import { Rng } from './core/rng.ts';
 import { DT, secondsFor, ticksFor } from './core/time.ts';
 import { type InputFrame, quantize } from './input.ts';
 import type { Observation } from './observe.ts';
-import { buildBanks, buildBoulders, buildDocks, buildIslands, buildStrainers } from './physics/banks.ts';
+import { buildBanks, buildBoulders, buildBridges, buildDocks, buildIslands, buildStrainers } from './physics/banks.ts';
 import { initPhysics, RAPIER, type World } from './physics/rapier.ts';
 import { matrix, restDeckY } from './physics/water.ts';
 import { findSlot, poseOf, type Slot, type SlotRef } from './raft/build.ts';
@@ -32,6 +32,7 @@ import { emptySample, type RiverField } from './river/field.ts';
 import { type Driftwood, generatedRiver } from './river/generate.ts';
 import { HAND_MADE } from './river/sample.ts';
 import { DEFAULT_SCENARIO, scenario as findScenario, type ScenarioDriftwood, type ScriptStep } from './scenarios/index.ts';
+import { deckOverhead } from './structures/bridges.ts';
 import { Slipway, type SlipwaySnapshot } from './structures/slipway.ts';
 
 export type Outcome = 'finished' | 'timeout' | 'stuck' | 'sunk' | 'capsized' | 'wrecked' | 'outside' | 'broken';
@@ -174,6 +175,7 @@ export class Sim {
     buildIslands(this.world, this.river);
     buildDocks(this.world, this.river);
     buildStrainers(this.world, this.river);
+    buildBridges(this.world, this.river);
     this.slipway = def.slipway ? new Slipway(this.world, this.river, def.slipway, def.slipway.pile) : null;
     this.script = def.script ?? [];
     this.ghostPiece = options.ghost && isBuildPiece(options.ghost) ? options.ghost : null;
@@ -216,6 +218,7 @@ export class Sim {
       tick: () => this.tick,
       placePiece: null,
       throwTarget: null,
+      overhead: (x, y, z, height, radius) => deckOverhead(this.river, x, y, z, height, radius),
     }, spot.x, spot.z, swimming);
     this.viewYaw = heading;
     this.raftS = start.raft.s;

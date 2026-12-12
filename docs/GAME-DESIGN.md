@@ -270,10 +270,20 @@ packages that are not netted).
   tree always leaves 9 m of open water past its crown, keeps 6 m from boulders and 25 m from jetties, and never
   closes a boulder field's line. About 6 a river. On the `strainer` scenario the idle bot is carried onto the tree
   and wrecked in 74 s; the helmsman holds the inside of the bend and passes it without a knock.
-- **What the dangers do** (200 rivers, the starter raft): the idle bot fails within stretch 2 on 95 % of them (nine
-  in ten on a fallen tree, the rest in rock gardens), and the helmsman reaches stretch 3 on 94 % and the harbour on
-  92 % (§10).
-- **Not yet:** an eddy inside each bend (only jetties make eddies so far), low bridges (M4), and M5's hazards.
+- **Low bridges** (`BRIDGES`). A plank footbridge on timber trestles crosses a glide or a narrows in about a third
+  of first stretches, half of second ones and seven in ten of third ones (1.5 a river), its deck 2.0–2.4 m over the
+  highest water under it: over a bear standing on a raft (its head rides about 1.7 m up), under anything taller. Its
+  piers stand 7–10 m apart, never closer than 7 m, so a narrows has none and the widest raft finds a gap. They part
+  the water as boulders do (they are among the boulders), and a raft hits them as rock. The deck is solid: a bear
+  jumping under it meets it as a ceiling, and a bear jumping as the deck comes catches its upstream edge, hangs and
+  climbs onto the bridge, from where it can drop back onto the raft as it comes out underneath. A bear standing
+  taller than the deck's clearance (on a crate, say) is knocked off backward as the raft carries it under. A bridge
+  keeps 20 m from jetties, fallen trees, boulders, waterfalls and forks. Masts come with M5 and will meet the deck.
+- **What the dangers do** (200 rivers, the starter raft, the bear's controller aboard): the idle bot fails within
+  stretch 2 on 97 % of them (nine in ten on a fallen tree, the rest in rock gardens), and the helmsman reaches
+  stretch 3 on 95 % and the harbour on 93 % (§10).
+- **Not yet:** an eddy inside each bend (only jetties make eddies so far), stacks of cargo knocked off by a bridge's
+  deck (a package on the deck is held by its grip, not by the deck), and M5's hazards.
 
 ## 6. Packages and deliveries
 

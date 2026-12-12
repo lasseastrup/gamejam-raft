@@ -160,8 +160,28 @@ function draw(g: GeneratedRiver): void {
     ctx.fillText(`tree ${st.out.toFixed(0)} m`, px(st.tipX) + 3, py(st.tipZ) - 3);
   }
 
-  // Boulders.
+  // Low bridges: the deck from bank to bank, its piers on it.
+  for (const br of river.bridges) {
+    const half = br.halfWidth + br.abutment;
+    ctx.strokeStyle = '#8a6a44';
+    ctx.lineWidth = Math.max(3, br.wide * k);
+    ctx.beginPath();
+    ctx.moveTo(px(br.x + br.tz * half), py(br.z - br.tx * half));
+    ctx.lineTo(px(br.x - br.tz * half), py(br.z + br.tx * half));
+    ctx.stroke();
+    ctx.fillStyle = '#3a2a1a';
+    for (const d of br.piers) {
+      ctx.beginPath();
+      ctx.arc(px(br.x - br.tz * d), py(br.z + br.tx * d), Math.max(2, br.pierRadius * k), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffe6b0';
+    ctx.fillText(`bridge ${(br.under - river.centre(br.s).y).toFixed(1)} m`, px(br.x + br.tz * (half + 2)) + 3, py(br.z - br.tx * (half + 2)));
+  }
+
+  // Boulders (a bridge's piers are on it).
   for (const b of river.boulders) {
+    if (b.bridge !== undefined) continue;
     ctx.fillStyle = '#4a4540';
     ctx.strokeStyle = '#1b1814';
     ctx.lineWidth = 1;

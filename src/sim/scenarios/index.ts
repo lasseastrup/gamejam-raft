@@ -175,6 +175,18 @@ export const SCENARIOS: Record<string, Scenario> = {
     river: 'strainer',
     start: { raft: at(20, 2), layout: STARTER, carried: 1 },
   },
+  bridge: {
+    name: 'bridge',
+    description: 'Moving with the water down the bridge river\'s glide toward a low footbridge on two piers, square on its middle span: the raft and the bear standing on it pass under; a bear jumping there meets the deck.',
+    river: 'bridge',
+    start: { raft: at(70), layout: STARTER, carried: 1 },
+  },
+  'low-bridge': {
+    name: 'low-bridge',
+    description: 'The same, under a bridge only 1.5 m over the water, lower than the bear standing on the raft: the deck knocks it off backward as the raft passes under.',
+    river: 'lowbridge',
+    start: { raft: at(70), layout: STARTER, carried: 1 },
+  },
   lab: {
     name: 'lab',
     description: 'The water lab\'s river from the top: a glide, a bend, a rock garden, rapids, a 3 m waterfall and a wide pool.',

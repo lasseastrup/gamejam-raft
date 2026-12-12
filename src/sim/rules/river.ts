@@ -147,6 +147,30 @@ export const STRAINERS = {
 } as const;
 
 /**
+ * Low bridges (docs/GAME-DESIGN.md §5): a plank footbridge across a glide or a narrows on timber piers, low enough to
+ * knock off whatever stands tall on a raft (a stack of cargo, a mast, a bear in the air) but clear of a bear standing
+ * on its deck. A stretch has one with chance `chance` (by stretch), in one of its `segments`, at least `clear` m
+ * along the river from that segment's ends and from any jetty, fallen tree or boulder. Piers stand across it about
+ * `span` m apart (the banks count as the outermost) and never leave a gap narrower than `narrowest`, so a narrows
+ * gets none and a wide raft always finds a way. Each pier is a post `pier` m in radius from the bed to the deck that
+ * parts the water as a boulder does. The deck's underside is `clearance` m above the highest water under it (the
+ * crests of any standing waves), `thick` m deep and `wide` m along the river, and it runs `abutment` m past each
+ * water's edge onto the banks.
+ */
+export const BRIDGES = {
+  segments: ['glide', 'narrows'] as readonly SegmentKind[],
+  chance: [0.35, 0.6, 0.85],
+  span: [7, 10],
+  narrowest: 7,
+  pier: [0.3, 0.4],
+  clearance: [2, 2.4],
+  thick: 0.3,
+  wide: 2.2,
+  abutment: 3,
+  clear: 20,
+} as const;
+
+/**
  * Waterfalls. A falls segment is an approach, a lip `lip` of the way along it where the river drops `drop` m over a
  * ledge, and the plunge pool below. Over the last `brink` m above the lip the surface draws down by `drawdown` m
  * as the water speeds up into the fall, and over the lip it runs `lipDepth` as deep as in the approach (critical

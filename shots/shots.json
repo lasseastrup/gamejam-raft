@@ -99,6 +99,24 @@
       "note": "a fallen pine on the outside of a bend: root plate, trunk and boughs, the water churning through them"
     },
     {
+      "name": "bridge-noon",
+      "tier": "high",
+      "scenario": "bridge",
+      "hours": 11.5,
+      "place": { "pos": [9.5, 3.2, -105], "target": [-1.5, 0.7, -85], "fov": 50 },
+      "ticks": 1050,
+      "note": "a low footbridge across a glide on two trestle piers, the raft drifting down to its middle span"
+    },
+    {
+      "name": "bridge-under",
+      "tier": "high",
+      "scenario": "bridge",
+      "hours": 17.5,
+      "place": { "pos": [-21, 5.5, -74], "target": [2, 0.4, -92], "fov": 50 },
+      "ticks": 1180,
+      "note": "the bridge from its bank at dusk: log cribs where it comes ashore, the raft passing under its middle span"
+    },
+    {
       "name": "strainer-pinned",
       "tier": "high",
       "scenario": "strainer",

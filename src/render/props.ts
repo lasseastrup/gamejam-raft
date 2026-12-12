@@ -11,6 +11,7 @@ import {
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Rng } from '../sim/core/rng.ts';
 import { emptySample, type Island, type RiverField } from '../sim/river/field.ts';
+import { buildBridges } from './bridges.ts';
 import { buildDocks } from './docks.ts';
 import { buildFallenTrees } from './strainers.ts';
 import { fbm, valueNoise } from './noise.ts';
@@ -289,6 +290,8 @@ export class PropsView {
       const d = side * (hw + out);
       spot.set(c.x - c.tz * d, 0, c.z + c.tx * d);
       if (ground.beyond(spot.x, spot.z) < minLand) return null;
+      // Nothing grows where a low bridge comes ashore.
+      if (river.bridges.some((b) => Math.abs(b.s - s) < b.wide / 2 + 2.5 && out < b.abutment + 4)) return null;
       spot.y = ground.height(spot.x, spot.z);
       return spot;
     };
@@ -416,6 +419,10 @@ export class PropsView {
     const trees = buildFallenTrees(river);
     this.group.add(trees.group);
     this.disposables.push(trees);
+    // The low bridges, their piers among the boulders but drawn as timber.
+    const bridges = buildBridges(river, ground);
+    this.group.add(bridges.group);
+    this.disposables.push(bridges);
     for (const child of this.group.children) {
       if (child instanceof InstancedMesh) child.computeBoundingSphere();
     }
@@ -471,6 +478,7 @@ export class PropsView {
     const meshes = shapes.map((g) => this.instanced(g, material, list.length, true, true));
     const probe = emptySample();
     for (const b of list) {
+      if (b.bridge !== undefined) continue;
       river.sample(b.x, b.z, probe);
       // The shape is 1 m across and about 0.66 m tall at scale 1, its middle at the origin.
       const above = b.r * rng.range(0.45, 0.75);

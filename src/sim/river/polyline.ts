@@ -8,11 +8,12 @@
 // fast it stands in waves (waves.ts). At a fork an island parts it into two channels, each carrying its share. Ahead
 // of a jetty it turns out round the tip, and in its lee it slows into an eddy. Round a bend it runs faster and deeper
 // on the outside and sets toward the outside bank, and its surface banks up toward the outside, which is what turns
-// the water (and what floats on it) round the bend. Through a fallen tree's boughs (a strainer) it churns white.
+// the water (and what floats on it) round the bend. Through a fallen tree's boughs (a strainer) it churns white. A low
+// bridge's piers part it as boulders do (they are among the boulders).
 import { atan2, cos, exp, PI, sin } from '../core/dmath.ts';
 import { GRAVITY } from '../rules/world.ts';
-import { BENDS, BOULDERS, DOCKS, FALLS, STRAINERS, WAVES } from '../rules/river.ts';
-import type { Boulder, CentrePoint, Dock, Fall, Fork, Island, RiverField, RiverSample, Strainer, StrainerBough } from './field.ts';
+import { BENDS, BOULDERS, BRIDGES, DOCKS, FALLS, STRAINERS, WAVES } from '../rules/river.ts';
+import type { Boulder, Bridge, CentrePoint, Dock, Fall, Fork, Island, RiverField, RiverSample, Strainer, StrainerBough } from './field.ts';
 import { standingWaveSlope } from './waves.ts';
 
 /** A value along the river: piecewise linear between keys at s (m), eased with smoothstep. */
@@ -42,6 +43,19 @@ export interface RiverSpec {
   docks?: readonly DockSpec[];
   /** Fallen trees, in order along the river; the field places them. */
   strainers?: readonly StrainerSpec[];
+  /** Low bridges, in order along the river; the field places them. Their piers must be among `boulders`. */
+  bridges?: readonly BridgeSpec[];
+}
+
+export interface BridgeSpec {
+  stretch: number;
+  /** m along the river of its middle. */
+  s: number;
+  /** m across the river (right of downstream positive) of each pier, in order, and their radius. */
+  piers: readonly number[];
+  pierRadius: number;
+  /** m from the surface up to the deck's underside. */
+  clearance: number;
 }
 
 export interface DockSpec {
@@ -228,6 +242,7 @@ export class PolylineRiver implements RiverField {
   readonly forks: readonly Fork[];
   readonly docks: readonly Dock[];
   readonly strainers: readonly Strainer[];
+  readonly bridges: readonly Bridge[];
   // What eddy() last found: the share of its speed the water keeps, and the outward flow it adds, as a share of that
   // speed. Fields rather than a returned pair, as sample() runs thousands of times a tick.
   private eddySlow = 1;
@@ -332,6 +347,13 @@ export class PolylineRiver implements RiverField {
     });
     this.docks = (spec.docks ?? []).map((d, id) => this.placeDock(d, id));
     this.strainers = (spec.strainers ?? []).map((st, id) => placeStrainer(st, this.centre(st.s), this.halfWidth(st.s), id));
+    this.bridges = (spec.bridges ?? []).map((b, id) => {
+      const c = this.centre(b.s);
+      return {
+        id, s: b.s, stretch: b.stretch, x: c.x, z: c.z, tx: c.tx, tz: c.tz, halfWidth: this.halfWidth(b.s), abutment: BRIDGES.abutment,
+        under: c.y + b.clearance, thick: BRIDGES.thick, wide: BRIDGES.wide, piers: b.piers, pierRadius: b.pierRadius,
+      };
+    });
   }
 
   /** A jetty where its spec says, on the bank as the field has it there. */

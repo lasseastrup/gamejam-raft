@@ -114,7 +114,10 @@ supplies the targets for how running should feel, not the code.
   place to be when the rocks come. The jolt is the change in its ground's velocity under its feet over 0.1 s,
   sideways and upward (falling away is not a jolt). Measured on 12 generated runs: at the tiller the helmsman met at
   most 30 m/s² and was never knocked off; standing by the tiller doing nothing, the bear stumbled on most runs and
-  fell in on about half. A rock strike at 4 m/s (scenario `knock`) throws it (46 m/s²).
+  fell in on about half. A rock strike at 4 m/s (scenario `knock`) throws it (46 m/s²). A low bridge's deck that
+  its head runs into as the raft carries it on holds it back like a jolt of 45 m/s² against the way it is going: it
+  is knocked off the tiller and thrown back the way it came (scenario `low-bridge`). In the air a deck is a
+  ceiling, and its upstream edge is an edge to catch.
 - **Its weight presses the raft.** The bear pushes on the deck under its paws with 120 kg at real gravity (its own
   jump gravity is a feel number and does not count). Take-offs and landings push with their impulse. So the raft
   dips where the bear stands and bobs when it jumps, and a ground pound dunks that corner. Packages it runs into

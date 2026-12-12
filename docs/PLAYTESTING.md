@@ -161,7 +161,7 @@ yet built.
   `gallery.png`, every shot on one sheet with its caption. Each shot names a page (the water lab by default), a
   scenario, a tier, a time of day, a camera place from the lab (or an exact position), how many ticks the sim runs
   first (the last 240 are drawn, so wakes and spray have formed) and a note. The water's clock is frozen at the
-  same moment for every shot, so pictures repeat. 14 shots, three times of day, `phone` and `medium` included, take
+  same moment for every shot, so pictures repeat. 16 shots, three times of day, `phone` and `medium` included, take
   about 20 s. `--only a,b` renders some; `--headed` shows the window.
 - **`--compare`** compares each picture with its namesake in `shots/approved/`: the mean difference and the share of
   pixels that changed, against the tolerance in `shots.json` (GPUs are not bit-exact), and a side-by-side sheet in
@@ -245,6 +245,8 @@ yet built.
   | `falls` | The starter raft moving with the water toward the falls river's 3 m waterfall: it tips over the lip nose first (about 50°), falls at up to 4.8 m/s, lands in the pool and floats on, whole |
   | `plunge` | The laden raft over the same waterfall: the chickens and the fish go overboard, the letters and the stove slide toward the bow, and the netted packages hold and get wet |
   | `fork` | The starter raft moving with the water square at the fork river's island: it hangs on the island's head for about 4 s, then slides off into the fast left channel and takes five knocks from its boulders (no cell lost); the helmsman takes the slow right channel without a knock |
+  | `bridge` | The starter raft moving with the water down the bridge river's straight glide toward a low footbridge 2.1 m over the water on two piers, square on its middle span: it passes under with the bear standing at the tiller; a bear jumping there meets the deck, and one jumping as the deck comes catches its edge and climbs onto the bridge |
+  | `low-bridge` | The same bridge 1.5 m over the water, lower than the bear standing on the raft: the deck knocks it off backward as the raft passes under |
   | `strainer` | The starter raft moving with the water toward the strainer river's fallen pine on the outside of a sharp left bend: the bend sets the idle raft out onto the tree, the current pins it on the trunk and it breaks up there (wrecked in about 74 s); the helmsman holds the inside of the bend and passes without a knock |
   | `lab` | The top of the lab river, M1's water lab: a glide, a bend, a rock garden, rapids with standing waves, a 3 m waterfall and a wide pool in 530 m. The helmsman gets through without a hit; the idle bot gets stuck in the rock garden |
   | `sinking` | The barrel raft with 1.3 t of ballast: sinks within two seconds (outcome `sunk`) |

@@ -55,6 +55,8 @@ export interface Boulder {
   /** Where it is along (s) and across (d) the river. */
   s: number;
   d: number;
+  /** A low bridge's pier: the bridge's id. Drawn as timber, and built up to the bridge's deck. */
+  bridge?: number;
 }
 
 /**
@@ -162,6 +164,34 @@ export interface StrainerBough {
   radius: number;
 }
 
+/**
+ * A low bridge across the river (docs/GAME-DESIGN.md §5): a plank deck on timber piers, low enough to knock off what
+ * stands tall on a raft. Its piers are boulders too (Boulder.bridge), so the water parts round them and a raft hits
+ * them as rock.
+ */
+export interface Bridge {
+  /** Its place in the river's bridges, which are in order along the river. */
+  id: number;
+  /** m along the river of its middle, and the stretch it is in. */
+  s: number;
+  stretch: number;
+  /** Its middle over the centreline, and the river's heading there: the deck runs across, square to (tx, tz). */
+  x: number;
+  z: number;
+  tx: number;
+  tz: number;
+  /** m: the water's half width there; the deck runs `abutment` m past each edge onto the banks. */
+  halfWidth: number;
+  abutment: number;
+  /** The deck's underside (world y), how deep it is and how wide along the river (m). */
+  under: number;
+  thick: number;
+  wide: number;
+  /** m across the river (right of downstream positive) of each pier, in order, and their radius. */
+  piers: readonly number[];
+  pierRadius: number;
+}
+
 /** The island at some s: its spine's d and its half width there (0 where no island stands). */
 export interface Island {
   d: number;
@@ -182,6 +212,8 @@ export interface RiverField {
   readonly docks: readonly Dock[];
   /** In order along the river. */
   readonly strainers: readonly Strainer[];
+  /** In order along the river. */
+  readonly bridges: readonly Bridge[];
   /** Fills `out` for the point (x, z). `hint` is a segment from an earlier nearby query: it makes the search local. */
   sample(x: number, z: number, out: RiverSample, hint?: number): RiverSample;
   /** The centreline at s (clamped to the river); its y is the mean surface, without the standing waves. */

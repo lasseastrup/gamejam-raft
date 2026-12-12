@@ -248,6 +248,11 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   the boughs where the sim's capsules lie, poking out between the tiers. All of a river's trees are one merged mesh
   in vertex colours; the water churns white round each trunk from the sim's own turbulence. Gallery:
   `strainer-noon` and `strainer-pinned`.
+- **Low bridges** (M4, `src/render/bridges.ts`): weathered plank footbridges from bank to bank, a rail of posts and
+  two log rails along each side, trestle piers where the sim's posts stand (dark and wet up to just over the water,
+  a cap under the stringers and two braces out to the deck's edges), and log cribs under each end where it leaves
+  the water and where it comes to rest on the bank. Trees and rocks keep off the banks where a bridge comes ashore.
+  One merged mesh in vertex colours for all of a river's bridges. Gallery: `bridge-noon` and `bridge-under`.
 - **Not built:** LODs and impostors (the budgets hold without them), Blender kits (the jetties are M4's code), life.
 
 ## 5. The bear and props on screen
