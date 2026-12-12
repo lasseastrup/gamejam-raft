@@ -1,11 +1,12 @@
 // The raft as one rigid body: a collider per cell, each carrying exactly its pieces' mass and inertia (raft/hull.ts),
-// plus any ballast lashed to the deck and whoever stands on it. Building and breaking arrive in M3a
-// (docs/GAME-DESIGN.md §4).
+// the tiller's post on the stern edge, any ballast lashed to the deck, and whoever stands on it. Building and breaking
+// arrive in M3a (docs/GAME-DESIGN.md §4).
 import { quatOfYaw } from '../core/frames.ts';
 import { HullWater } from '../physics/water.ts';
 import { type Collider, RAPIER, type RigidBody, type World } from '../physics/rapier.ts';
-import { BALLAST, BODY } from '../rules/raft.ts';
+import { BALLAST, BODY, TILLER } from '../rules/raft.ts';
 import { cellBox, cellMass, buildHull, type Hull } from './hull.ts';
+import { Tiller } from './tiller.ts';
 
 export interface RaftPose {
   x: number;
@@ -28,9 +29,10 @@ export class Raft {
   readonly body: RigidBody;
   readonly hull: Hull;
   readonly water: HullWater;
+  readonly tiller: Tiller;
   readonly colliders: readonly Collider[];
   readonly ballast: readonly Ballast[];
-  /** kg: pieces and ballast, without riders. */
+  /** kg: pieces, the tiller and ballast, without riders. */
   readonly mass: number;
   /** kg standing on the deck, and where. */
   private carried = { kg: 0, x: 0, z: 0 };
@@ -38,6 +40,7 @@ export class Raft {
   constructor(world: World, layout: readonly string[], pose: RaftPose, ballast: readonly Ballast[] = []) {
     this.hull = buildHull(layout);
     this.water = new HullWater(this.hull);
+    this.tiller = new Tiller(this.hull);
     this.ballast = ballast;
     const desc = RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(pose.x, pose.y, pose.z)
@@ -55,6 +58,11 @@ export class Raft {
         .setTranslation(box.x, box.y, box.z)
         .setMassProperties(mass.mass, com, mass.inertia, IDENTITY), this.body));
     });
+    // The tiller's post and oar weigh on the stern edge; the post is the part that can knock into things.
+    const post = this.tiller.post;
+    colliders.push(world.createCollider(this.solid(RAPIER.ColliderDesc.cuboid(0.06, 0.35, 0.06))
+      .setTranslation(post.x, 0.35, post.z - 0.06)
+      .setMass(TILLER.mass), this.body));
     for (const b of ballast) {
       const h = BALLAST.size / 2;
       colliders.push(world.createCollider(this.solid(RAPIER.ColliderDesc.cuboid(h, h, h))
@@ -62,7 +70,7 @@ export class Raft {
         .setMass(b.kg), this.body));
     }
     this.colliders = colliders;
-    this.mass = this.hull.mass + ballast.reduce((s, b) => s + b.kg, 0);
+    this.mass = this.hull.mass + TILLER.mass + ballast.reduce((s, b) => s + b.kg, 0);
     this.body.recomputeMassPropertiesFromColliders();
   }
 

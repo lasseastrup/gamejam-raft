@@ -2,7 +2,7 @@
 // the bots and the tools only read it (snapshot, observe, events) and feed it input.
 import { asin, cos, PI, wrapAngle } from './core/dmath.ts';
 import { EventLog } from './core/events.ts';
-import { forwardOf, rotate, stickToWorld, yawOfQuat } from './core/frames.ts';
+import { forwardOf, rotate, yawOfQuat } from './core/frames.ts';
 import { Hasher } from './core/hash.ts';
 import { Rng } from './core/rng.ts';
 import { DT, secondsFor, ticksFor } from './core/time.ts';
@@ -14,7 +14,7 @@ import { matrix, restDeckY } from './physics/water.ts';
 import { Raft } from './raft/raft.ts';
 import { Rider, riderStart } from './rider.ts';
 import { BEAR } from './rules/bear.ts';
-import { BODY, DIRECT_STEER_FORCE } from './rules/raft.ts';
+import { BODY, TILLER } from './rules/raft.ts';
 import { RUN } from './rules/run.ts';
 import { VIEW } from './rules/view.ts';
 import { GRAVITY, WATER_DENSITY } from './rules/world.ts';
@@ -40,6 +40,8 @@ export interface Snapshot {
   };
   /** The bear's stand-in, in the raft's frame. */
   rider: { x: number; z: number; yaw: number; speed: number; steering: boolean };
+  /** The tiller's post (raft frame), the blade's swing to the right (rad), how hard it sculls aft, and if it is held. */
+  tiller: { x: number; z: number; swing: number; scull: number; held: boolean };
   viewYaw: number;
   outcome: Outcome | null;
 }
@@ -122,11 +124,9 @@ export class Sim {
     const body = this.raft.body;
     this.rider.step(input, pressed, this.viewYaw, this.raft);
     this.raft.water.apply(body, this.river);
-    // Until the bear works the tiller (M2), holding the helm makes the stick push the raft.
-    if (this.rider.steering && (input.mx !== 0 || input.my !== 0)) {
-      const dir = stickToWorld(input.mx, input.my, this.viewYaw);
-      body.addForce({ x: dir.x * DIRECT_STEER_FORCE, y: 0, z: dir.z * DIRECT_STEER_FORCE }, true);
-    }
+    // At the oar the stick works it in the raft's own frame: right turns the raft right (the stern pushed left), up
+    // rows ahead, down back-rows.
+    this.raft.tiller.work(body, this.river, this.rider.atTiller(this.raft), -input.mx, -input.my);
     this.world.step(this.queue);
     this.tick++;
     this.readHits();
@@ -193,6 +193,13 @@ export class Sim {
         ballast: this.raft.ballast.map((b) => ({ x: b.x, z: b.z, kg: b.kg })),
       },
       rider: { x: this.rider.x, z: this.rider.z, yaw: this.rider.yaw, speed: this.rider.speed, steering: this.rider.steering },
+      tiller: {
+        x: this.raft.tiller.post.x,
+        z: this.raft.tiller.post.z,
+        swing: this.raft.tiller.swing,
+        scull: this.raft.tiller.scull,
+        held: this.rider.atTiller(this.raft),
+      },
       viewYaw: this.viewYaw,
       outcome: this.outcome,
     };
@@ -220,6 +227,7 @@ export class Sim {
         y: t.y,
         z: t.z,
         yaw: yawOfQuat(body.rotation()),
+        yawRate: body.angvel().y,
         vx: v.x,
         vz: v.z,
         speed: Math.sqrt(v.x * v.x + v.z * v.z),
@@ -235,7 +243,15 @@ export class Sim {
         displacement: raft.hull.displacement,
         load: (raft.water.submerged * WATER_DENSITY) / raft.hull.displacement,
       },
-      rider: { x: this.rider.x, z: this.rider.z, speed: this.rider.speed, steering: this.rider.steering },
+      rider: {
+        x: this.rider.x,
+        z: this.rider.z,
+        speed: this.rider.speed,
+        steering: this.rider.steering,
+        atTiller: this.rider.atTiller(raft),
+        nearTiller: this.rider.toGrip(raft.tiller.grip) <= TILLER.reachToUse,
+      },
+      tiller: { x: raft.tiller.grip.x, z: raft.tiller.grip.z, fx: raft.tiller.fx, fz: raft.tiller.fz },
       viewYaw: this.viewYaw,
       river: this.river,
       outcome: this.outcome,

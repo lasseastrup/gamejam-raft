@@ -3,7 +3,7 @@
 import { decode, encode, type InputFrame, NEUTRAL } from './input.ts';
 
 /** Bump when a change to the simulation makes old replays play out differently on purpose. */
-export const SIM_VERSION = 2;
+export const SIM_VERSION = 3;
 
 export interface Replay {
   format: 'rapid-post-replay';

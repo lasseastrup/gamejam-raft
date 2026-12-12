@@ -72,6 +72,26 @@ rudder, so a rudder could not steer it, but a sculled oar can. At the tiller:
 
 Turning authority falls as the raft grows, and a bigger blade (an upgrade) wins it back.
 
+**How the oar works** (`src/sim/raft/tiller.ts`, numbers in `TILLER`, `src/sim/rules/raft.ts`). The oar pivots on a
+post on the stern edge, and its blade sits 2.2 m behind the stern, 0.55 m under the deck. The only thing that moves
+the raft is the water pushing back on the blade, and it pushes there, behind the stern. So a sideways push swings
+the stern and turns the raft about its centre of mass, and a bigger, heavier raft turns more slowly for the same
+stroke. The bear sweeps the blade at up to 3 m/s and pushes with at most 2,400 N. The push is the blade's drag at
+the speed the blade then moves through the water, so once the stern slides that fast there is nothing left to push.
+Held still in line, the blade holds the stern from sliding, like a keel. Its share above the water pushes nothing.
+The stick works in the raft's own frame: right turns it clockwise seen from above, and up rows toward the bow. A
+real bear is several times as strong as a rower; this one is tuned for play. Measured on the sample river:
+
+| Raft | Turned in 2 s at full stick | Fastest turn |
+|---|---|---|
+| Starter, 12 logs (1.6 t) | 54° | 35°/s |
+| Corner barrels (0.5 t) | 55° | 30°/s |
+| 5 × 6 logs (3.8 t, scenario `big`) | 24° | 20°/s |
+
+Rowing ahead takes the starter raft about 1.1 m/s faster than the water, and back-rowing about 1 m/s slower. Either
+way, a raft crosses the current only by rowing at an angle, and slowly, so steering means reading the river ahead.
+Use takes the tiller within 1.2 m of its grip (0.6 m forward of the post), and the bear steps to the grip.
+
 **Off the tiller the raft drifts.** It goes where the current takes it, slowly spinning in the shear. Every trip
 away from the tiller is a bet: that parcel, or the rock coming up?
 

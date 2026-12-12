@@ -1,15 +1,26 @@
 // The raft drawn from the same parts the sim floats (src/sim/rules/pieces.ts), so what holds it up is what you see:
-// lashed logs, plank decks on light frames, sealed barrels under the planks, and ballast crates on top.
+// lashed logs, plank decks on light frames, sealed barrels under the planks, ballast crates on top, and the tiller:
+// a post on the stern edge with the sweep oar pivoting on it, its blade in the water where the sim pushes it.
 import {
   BoxGeometry, type BufferGeometry, Color, CylinderGeometry, Group, InstancedMesh, LatheGeometry, type Material,
-  Matrix4, MeshStandardMaterial, Quaternion, TorusGeometry, Vector2, Vector3,
+  Matrix4, Mesh, MeshStandardMaterial, Quaternion, TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { Rng } from '../sim/core/rng.ts';
 import { PIECES, type PieceName } from '../sim/rules/pieces.ts';
-import { BALLAST } from '../sim/rules/raft.ts';
+import { BALLAST, TILLER } from '../sim/rules/raft.ts';
 import type { Snapshot } from '../sim/sim.ts';
 
 type RaftSnapshot = Snapshot['raft'];
+type TillerSnapshot = Snapshot['tiller'];
+
+/** m: the tiller's post, the oar's pivot on it, the shaft inboard of the pivot, and the blade's length. */
+const POST_HEIGHT = 0.78;
+const PIVOT_HEIGHT = 0.72;
+const INBOARD = 0.95;
+const BLADE_LENGTH = 0.9;
+/** Sculling, the oar wags this far (rad) at full stick, this often (Hz). */
+const SCULL_SWING = 0.22;
+const SCULL_RATE = 1.3;
 
 const PLANKS = 5;
 /** Where a barrel's three hoops sit along it, as a share of its half length. */
@@ -59,6 +70,9 @@ export class RaftView {
     barrel: barrelGeometry(BARREL.radius, BARREL.halfLength),
     hoop: new TorusGeometry(1, 0.016, 6, 24).rotateY(Math.PI / 2),
     crate: new BoxGeometry(BALLAST.size, BALLAST.size, BALLAST.size),
+    post: new CylinderGeometry(0.045, 0.06, POST_HEIGHT, 8),
+    shaft: new CylinderGeometry(0.042, 0.05, 1, 8).rotateX(Math.PI / 2),
+    blade: new BoxGeometry(0.035, TILLER.bladeArea / BLADE_LENGTH, BLADE_LENGTH),
   };
   private readonly materials = {
     log: new MeshStandardMaterial({ color: new Color(0.3, 0.19, 0.1), roughness: 0.82 }),
@@ -68,7 +82,44 @@ export class RaftView {
     barrel: new MeshStandardMaterial({ color: new Color(0.36, 0.2, 0.1), roughness: 0.6 }),
     hoop: new MeshStandardMaterial({ color: new Color(0.07, 0.07, 0.07), roughness: 0.45, metalness: 0.7 }),
     crate: new MeshStandardMaterial({ color: new Color(0.33, 0.31, 0.29), roughness: 0.92 }),
+    oar: new MeshStandardMaterial({ color: new Color(0.4, 0.25, 0.12), roughness: 0.72 }),
   };
+  /** The tiller: the post on the stern edge, and the oar on its pivot (the oar's +z runs down to the blade). */
+  private readonly tiller = new Group();
+  private readonly oar = new Group();
+  private readonly oarLength: number;
+  private readonly oarPitch: number;
+
+  constructor() {
+    const drop = PIVOT_HEIGHT + TILLER.depth;
+    this.oarLength = Math.sqrt(drop * drop + TILLER.reach * TILLER.reach);
+    this.oarPitch = Math.atan2(drop, TILLER.reach);
+    const post = new Mesh(this.geometries.post, this.materials.beam);
+    post.position.set(0, POST_HEIGHT / 2, -0.06);
+    const shaft = new Mesh(this.geometries.shaft, this.materials.oar);
+    const shaftLength = INBOARD + this.oarLength - BLADE_LENGTH / 2;
+    shaft.scale.set(1, 1, shaftLength);
+    shaft.position.z = -INBOARD + shaftLength / 2;
+    const blade = new Mesh(this.geometries.blade, this.materials.oar);
+    blade.position.z = this.oarLength;
+    this.oar.position.y = PIVOT_HEIGHT;
+    this.oar.rotation.order = 'YXZ';
+    this.oar.add(shaft, blade);
+    this.tiller.add(post, this.oar);
+    for (const m of [post, shaft, blade]) {
+      m.castShadow = true;
+      m.receiveShadow = true;
+    }
+    this.group.add(this.tiller);
+  }
+
+  /** Places the tiller between two ticks: its post, the oar's swing, and a wag while the bear sculls. */
+  setTiller(a: TillerSnapshot, b: TillerSnapshot, alpha: number, time: number): void {
+    this.tiller.position.set(b.x, 0, b.z);
+    const scull = Math.abs(a.scull + (b.scull - a.scull) * alpha);
+    const swing = a.swing + (b.swing - a.swing) * alpha + scull * SCULL_SWING * Math.sin(2 * Math.PI * SCULL_RATE * time);
+    this.oar.rotation.set(this.oarPitch, swing, 0);
+  }
 
   /** Rebuilds the meshes when the raft's pieces change. */
   setRaft(raft: RaftSnapshot): void {
@@ -79,7 +130,7 @@ export class RaftView {
     this.clear();
     const rng = new Rng(raft.cells.length, 'render:raft');
     const batches = new Map<string, Batch>();
-    type Name = keyof RaftView['geometries'];
+    type Name = 'log' | 'beam' | 'plank' | 'joist' | 'barrel' | 'hoop' | 'crate';
     const add = (name: Name, at: Vector3, q: Quaternion, scale: Vector3, shade: number) => {
       let b = batches.get(name);
       if (!b) batches.set(name, (b = { geometry: this.geometries[name], material: this.materials[name], matrices: [], tints: [] }));

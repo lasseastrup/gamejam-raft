@@ -7,6 +7,8 @@ export interface RaftObservation {
   y: number;
   z: number;
   yaw: number;
+  /** rad/s about the vertical: positive turns left (counter-clockwise seen from above), as yaw does. */
+  yawRate: number;
   vx: number;
   vz: number;
   speed: number;
@@ -37,8 +39,20 @@ export interface RiderObservation {
   z: number;
   /** m/s over the deck. */
   speed: number;
-  /** Holding the helm: the stick steers instead of walking. Use toggles it. */
+  /** At the tiller or stepping to its grip: the stick works the oar instead of walking. Use takes and leaves it. */
   steering: boolean;
+  /** At the grip with hold of the oar. */
+  atTiller: boolean;
+  /** Near enough to the grip for Use to take the tiller. */
+  nearTiller: boolean;
+}
+
+/** The tiller: where its grip is (raft frame), and the water's push on its blade last tick (N, raft frame). */
+export interface TillerObservation {
+  x: number;
+  z: number;
+  fx: number;
+  fz: number;
 }
 
 export interface Observation {
@@ -47,6 +61,7 @@ export interface Observation {
   seed: number;
   raft: RaftObservation;
   rider: RiderObservation;
+  tiller: TillerObservation;
   /** The view's yaw: the stick's "up" points this way. */
   viewYaw: number;
   /** The river, for looking ahead (read-only). */

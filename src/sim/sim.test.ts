@@ -43,23 +43,79 @@ describe('Sim', () => {
     sim.dispose();
   });
 
-  it('at the helm, turns the stick into a push "up the screen", relative to the view', async () => {
-    const pushed = await Sim.create({ seed: 1 });
-    const drifting = await Sim.create({ seed: 1 });
-    pushed.step({ ...NEUTRAL, buttons: BTN.USE });
-    drifting.step(NEUTRAL);
-    expect(pushed.observe().rider.steering).toBe(true);
-    for (let i = 0; i < ticksFor(5); i++) {
-      pushed.step({ mx: 1, my: 0, buttons: 0, aim: 0 });
-      drifting.step(NEUTRAL);
-    }
-    // Stick right: the raft moves to the right of the river (d grows).
-    expect(pushed.observe().raft.d - drifting.observe().raft.d).toBeGreaterThan(1);
-    pushed.dispose();
-    drifting.dispose();
+  it('at the tiller, right on the stick turns the raft right and left turns it left', async () => {
+    const yawAfter = async (mx: number) => {
+      const sim = await Sim.create({ seed: 1 });
+      sim.step({ ...NEUTRAL, buttons: BTN.USE });
+      for (let i = 0; i < ticksFor(3); i++) sim.step({ mx, my: 0, buttons: 0, aim: 0 });
+      const yaw = sim.observe().raft.yaw;
+      sim.dispose();
+      return yaw;
+    };
+    const still = await yawAfter(0);
+    // A positive yaw turns left (core/frames.ts).
+    expect(await yawAfter(1) - still).toBeLessThan(-0.3);
+    expect(await yawAfter(-1) - still).toBeGreaterThan(0.3);
   });
 
-  it('Use takes the helm and lets it go, once per press however long it is held', async () => {
+  it('the same oar turns a big raft far more slowly than the starter', async () => {
+    const turned = async (scenario: string) => {
+      const sim = await Sim.create({ seed: 1, scenario });
+      sim.step({ ...NEUTRAL, buttons: BTN.USE });
+      const start = sim.observe().raft.yaw;
+      for (let i = 0; i < ticksFor(2); i++) sim.step({ mx: 1, my: 0, buttons: 0, aim: 0 });
+      const angle = Math.abs(sim.observe().raft.yaw - start);
+      sim.dispose();
+      return angle;
+    };
+    expect(await turned('big')).toBeLessThan(0.5 * (await turned('drift')));
+  });
+
+  it('rowing ahead makes the raft outrun the water, and back-rowing holds it back', async () => {
+    const travelled = async (my: number) => {
+      const sim = await Sim.create({ seed: 1 });
+      sim.step({ ...NEUTRAL, buttons: BTN.USE });
+      for (let i = 0; i < ticksFor(15); i++) sim.step({ mx: 0, my, buttons: 0, aim: 0 });
+      const s = sim.observe().raft.s;
+      sim.dispose();
+      return s;
+    };
+    const drifted = await travelled(0);
+    expect(await travelled(1)).toBeGreaterThan(drifted + 4);
+    expect(await travelled(-1)).toBeLessThan(drifted - 4);
+  });
+
+  it('held still, the oar keeps the stern from sliding: a spun raft slows faster while the bear holds it', async () => {
+    const spinAfter = async (letGo: boolean) => {
+      const sim = await Sim.create({ seed: 1 });
+      sim.step({ ...NEUTRAL, buttons: BTN.USE });
+      for (let i = 0; i < ticksFor(1.5); i++) sim.step({ mx: 1, my: 0, buttons: 0, aim: 0 });
+      if (letGo) sim.step({ ...NEUTRAL, buttons: BTN.USE });
+      for (let i = 0; i < ticksFor(1.5); i++) sim.step(NEUTRAL);
+      const rate = Math.abs(sim.observe().raft.yawRate);
+      sim.dispose();
+      return rate;
+    };
+    expect(await spinAfter(false)).toBeLessThan(0.6 * (await spinAfter(true)));
+  });
+
+  it('Use takes the tiller only within reach of its grip, and the bear steps to the grip', async () => {
+    // The lopsided raft starts the bear mid-deck, 1.4 m from the grip.
+    const sim = await Sim.create({ seed: 1, scenario: 'lopsided' });
+    sim.step({ ...NEUTRAL, buttons: BTN.USE });
+    expect(sim.observe().rider.steering).toBe(false);
+    // Down the screen is upstream, toward the stern of a raft that points downstream.
+    for (let i = 0; i < ticksFor(0.3); i++) sim.step({ mx: 0, my: -1, buttons: 0, aim: 0 });
+    sim.step(NEUTRAL);
+    expect(sim.observe().rider.nearTiller).toBe(true);
+    sim.step({ ...NEUTRAL, buttons: BTN.USE });
+    expect(sim.observe().rider.steering).toBe(true);
+    for (let i = 0; i < ticksFor(0.6); i++) sim.step(NEUTRAL);
+    expect(sim.observe().rider.atTiller).toBe(true);
+    sim.dispose();
+  });
+
+  it('Use takes the tiller and lets it go, once per press however long it is held', async () => {
     const sim = await Sim.create({ seed: 1 });
     for (let i = 0; i < 10; i++) sim.step({ ...NEUTRAL, buttons: BTN.USE });
     expect(sim.observe().rider.steering).toBe(true);
@@ -69,7 +125,7 @@ describe('Sim', () => {
     sim.dispose();
   });
 
-  it('away from the helm, the stick walks the bear over the deck and leaves the raft to the river', async () => {
+  it('away from the tiller, the stick walks the bear over the deck and leaves the raft to the river', async () => {
     const sim = await Sim.create({ seed: 1 });
     const start = sim.observe().rider;
     for (let i = 0; i < ticksFor(0.5); i++) sim.step({ mx: 1, my: 0, buttons: 0, aim: 0 });

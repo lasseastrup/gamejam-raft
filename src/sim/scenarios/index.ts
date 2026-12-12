@@ -11,7 +11,7 @@ export interface ScenarioStart {
   layout: readonly string[];
   /** Dead weight on the deck. */
   ballast?: readonly Ballast[];
-  /** Where the bear stands, in the raft's frame (x right, z toward the stern); the stern's middle by default. */
+  /** Where the bear stands, in the raft's frame (x right, z toward the stern); the tiller's grip by default. */
   rider?: { x: number; z: number };
   /** The raft's speed as a fraction of the water's at the start. */
   carried: number;
@@ -55,6 +55,11 @@ export const SCENARIOS: Record<string, Scenario> = {
     name: 'planks',
     description: 'Planks and no floats: the wood alone barely holds the bear, so the deck rides awash.',
     start: { raft: at(14), layout: ['DDD', 'DDD', 'DDD', 'DDD'], carried: 0 },
+  },
+  big: {
+    name: 'big',
+    description: 'A 5 × 6 log raft, 30 cells and nearly four tonnes: the same oar turns it far more slowly.',
+    start: { raft: at(14), layout: ['LLLLL', 'LLLLL', 'LLLLL', 'LLLLL', 'LLLLL', 'LLLLL'], carried: 0 },
   },
   sinking: {
     name: 'sinking',

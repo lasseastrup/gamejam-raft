@@ -64,7 +64,12 @@ export class Hud {
     this.label.textContent = `${Math.round(obs.raft.s)} / ${Math.round(length)} m · ${obs.raft.speed.toFixed(1)} m/s`;
     // Until the bear has its own controls (M2), say what the stick does now and how to switch.
     const key = '<span class="key"> (Q)</span>';
-    const hint = obs.rider.steering ? `At the helm: the stick steers · Use${key} lets go` : `The stick walks the bear · Use${key} takes the helm`;
+    const rider = obs.rider;
+    const hint = rider.steering
+      ? `At the tiller: left and right turn, up rows, down back-rows · Use${key} lets go`
+      : rider.nearTiller
+        ? `Use${key} takes the tiller`
+        : 'The stick walks the bear · the tiller is at the stern';
     if (hint !== this.hintText) this.hint.innerHTML = this.hintText = hint;
     const outcome = obs.outcome as Outcome | null;
     if (outcome !== this.shownOutcome) {

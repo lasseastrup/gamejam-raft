@@ -86,8 +86,8 @@ export class TouchControls {
       if (b.name === 'use') use = el;
     }
     this.useButton = use!;
-    // Use takes and leaves the helm for now. From M2 it appears only near a station or post.
-    this.useButton.hidden = false;
+    // Use appears only where it does something: near the tiller, or at it (the game calls showUse every frame).
+    this.useButton.hidden = true;
     const pause = document.createElement('button');
     pause.className = 'touch-pause';
     pause.textContent = 'II';

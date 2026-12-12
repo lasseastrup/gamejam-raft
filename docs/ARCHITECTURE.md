@@ -131,9 +131,12 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
 - **What rides on the raft** weighs on it physically: the bear (or its stand-in, `rider.ts`) is extra mass at its
   feet, and its steps are impulses at its feet ([BEAR §4](BEAR.md#4-the-controller)). Ballast in a scenario is a
   collider of its own mass on the deck.
-- **Tiller.** Thrust and yaw torque at the stern, from the bear's input. Until the bear exists (M2), Use makes the
-  stand-in hold the helm, and then the stick pushes the raft directly (`DIRECT_STEER_FORCE` in `rules/raft.ts`,
-  camera-relative) instead of walking it.
+- **Tiller** (`raft/tiller.ts`). A sweep oar on a post on the stern edge (a collider with the oar's mass). While
+  the bear is at its grip, the stick, in the raft's own frame, sets the blade's stroke. The water's drag on the
+  blade, at the blade's speed through the water, is added with `addForceAtPoint` at the blade behind the stern. So
+  it turns the raft about its real centre of mass and rows it, and it fades as the stern already slides that way.
+  It also samples the river at the blade, for the flow and the surface. The bear holds the oar only at the grip
+  (`Rider.atTiller`): Use within `TILLER.reachToUse` takes it, and the stand-in steps there.
 - **Sinking and capsizing.** A raft whose deck's middle is `RUN.sinkDepth` under the surface has sunk; one tipped past
   `RUN.capsizeDegrees` for `capsizeSeconds` has capsized. Both end the run (`rules/run.ts`).
 - **Rocks and banks.** Static colliders built from the field: balls or convex hulls for boulders, capsules along

@@ -38,7 +38,7 @@ the most important document after the architecture. Commands marked with a miles
 ## 3. Headless runs and bots
 
 - **`npm run sim`** prints a line such as
-  `seed 1 helmsman drift: finished at 147.9 s, 510/525 m, 0 hits, hash 37c6d2a56480b185 (350 ms)` and writes the
+  `seed 1 helmsman drift: finished at 169.6 s, 510/525 m, 0 hits, hash 6960b188cbda9ed8 (650 ms)` and writes the
   run, with its events, its hashes every 50 ticks and its replay, as JSON. From M3a the line grows the run's story:
   `seed 7 courier: harbour 19:12, 9/11 delivered, 3 pieces lost, 412 coins, hash 9f3c…`.
 - **A run is about 0.05 ms per tick in Node**, so a whole run takes half a second and a batch of 200 a couple of
@@ -47,14 +47,16 @@ the most important document after the architecture. Commands marked with a miles
   They see the world through the typed `Observation` API: bear, raft and cells, the hazards in the next 80 m,
   packages, docks, clock and events. Today `raft` also says how it floats: `heel` and `trim` (degrees, right side
   and bow down positive), `freeboard` (m, the lowest deck above the water; below zero it is awash), `mass`,
-  `displacement` and `load` (kg aboard, kg the hull could hold up fully under, and the share in use); and `rider`
-  says where the bear's stand-in stands on the deck and whether it holds the helm.
+  `displacement` and `load` (kg aboard, kg the hull could hold up fully under, and the share in use), and
+  `yawRate` (rad/s, positive turning left, as yaw does). `rider` says where the bear's stand-in stands on the deck,
+  whether it is `steering` (at the tiller or stepping to it), `atTiller` (holding the oar) and `nearTiller` (Use
+  would take it). `tiller` gives the grip's place on the deck and the water's push on the blade last tick.
 - **The bots:**
 
   | Bot | What it does |
   |---|---|
   | idle | Does nothing: the baseline. Once the river has hazards (M3a) it should fail on its own, which proves they bite. Today the river is harmless and it drifts to the end. |
-  | helmsman | Stays at the tiller and steers a safe line through the hazards ahead. Until the bear exists (M2), it presses Use to take the helm, then pushes the raft directly toward the centreline ahead. |
+  | helmsman | Walks to the tiller and takes it (Use), then works the oar as a player would. It points the bow down the river, angled back toward the centreline by how far off it the raft will be in 6 s, and rows harder the further off it is. Everything goes through the oar's blade. |
   | courier | From M3a. The helmsman, plus it leaves the tiller in safe moments to throw at docks, net cargo, catch driftwood and patch holes. It builds from a template at landings. |
   | chaos | Random inputs from its own seeded stream, to find crashes and stuck states. |
 
@@ -148,6 +150,7 @@ yet built.
   | `barrels` | Corner barrels under a plank deck: rides high, lists about 5.6° with the bear at a side |
   | `lopsided` | Logs left, planks right: lists toward the planks on its own |
   | `planks` | Planks and no floats: the deck rides 2 cm up and goes awash where the bear stands |
+  | `big` | A 5 × 6 log raft, 3.8 t: the same oar turns it less than half as fast, and it bumps through the narrows |
   | `sinking` | The barrel raft with 1.3 t of ballast: sinks within two seconds (outcome `sunk`) |
 
   To come with their features: `dock-throw`, `rapids-entry`, `waterfall`, `rock-hit`, `build-at-landing`,
@@ -195,7 +198,7 @@ yet built.
 
 | Kind | What it checks |
 |---|---|
-| Unit (Node) | Today: the deterministic maths against `Math` (within 2 ulps), the RNG, input quantising and replays, the river field (spacing, flow along the channel, constant discharge, fast narrows), the sim (floating, drifting, steering, Use and walking, sinking, scenarios, restarts, the helmsman finishing), the hull and the water (`physics/water.test.ts`: masses and volumes, the textbook draft, lift equal to weight, barrels above logs above planks, listing toward planks, the bear's list and its push keeping the shared centre of mass). To come: river generator invariants (width, curvature, every dock reachable); raft load, connectivity and breaking; cargo; economy; boons |
+| Unit (Node) | Today: the deterministic maths against `Math` (within 2 ulps), the RNG, input quantising and replays, the river field (spacing, flow along the channel, constant discharge, fast narrows), the sim (floating, drifting, the tiller: turning each way, a big raft turning slower, rowing and back-rowing, the held oar damping a spin, Use only within reach; walking, sinking, scenarios, restarts, the helmsman finishing), the hull and the water (`physics/water.test.ts`: masses and volumes, the textbook draft, lift equal to weight, barrels above logs above planks, listing toward planks, the bear's list and its push keeping the shared centre of mass). To come: river generator invariants (width, curvature, every dock reachable); raft load, connectivity and breaking; cargo; economy; boons |
 | Determinism | The same seed and inputs give the same hashes twice in Node (`npm test`, `npm run sim -- --twice`), and the same in Node as in Chrome (smoke, playtest, `npm run replay -- --browser`) |
 | Controller | The numbers in [BEAR §4](BEAR.md#4-the-controller), within tolerance: reaching run speed, stopping, turning, jump heights and airtimes, the long jump's distance, the coyote and buffer windows. A bear standing on a drifting, turning, rocking raft moves less than 1 cm across it in 10 s. A bear jumping straight up from a raft in a steady current lands within 0.1 m of where it took off. Scripted inputs make the long jump from raft to dock and the dive catch. |
 | Animation | The `bear.glb` contract, foot sliding per locomotion clip at its speed, soles on the ground at rest |

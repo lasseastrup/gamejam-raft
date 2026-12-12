@@ -5,10 +5,10 @@ milestone starts or ends.
 
 | Milestone | What | Status |
 |---|---|---|
-| M0 | Foundation and harness | done 2026-12-12 (CI and Pages run once the repository is pushed) |
+| M0 | Foundation and harness | done 2026-12-12; CI passes on GitHub, and the Pages deploy waits for Pages to be switched on |
 | M1 | The water lab | not started |
 | M2 | The bear | not started |
-| M3a | River and raft sim | started 2026-12-12: physical buoyancy, the piece parts, the bear's weight and push (see below) |
+| M3a | River and raft sim | started 2026-12-12: physical buoyancy, the bear's weight and push, the tiller (see below) |
 | M3b | The raft on the river | not started |
 | M4 | The first playable loop | not started |
 | M5 | Roguelike variety | not started |
@@ -123,8 +123,18 @@ that walks the deck and takes the helm with Use (`src/sim/rider.ts`), with its w
 plank decks, barrels, ballast crates and the stand-in; the `deck` camera. Measured: the starter log raft floats its
 deck 16 cm up and lists about 1° with the bear at a side; corner barrels float 28 cm up and list 5.6°; planks alone
 float 2 cm up and go awash under the bear; the helmsman finishes in 147.9 s (it was 201.9 s on the old drag, which
-held the raft back), the idle bot in 219 s. Still to do in M3a: the generator, the tiller, damage and breaking,
-cargo, driftwood, `npm run balance`.
+held the raft back), the idle bot in 219 s.
+
+**Progress (2026-12-12): the tiller.** A sweep oar on a post at the stern (`src/sim/raft/tiller.ts`). The water's
+push on its blade, behind the stern, is the only force the bear adds. It turns the raft about its centre of mass,
+rows it ahead or back, fades as the stern already slides that way, and holds the stern like a keel when held still
+([GAME-DESIGN §3](GAME-DESIGN.md#3-on-the-raft-a-playful-bear)). Use takes it within reach of the grip and the
+stand-in steps there; the stick works it in the raft's frame. The touch Use button shows only near the tiller. It
+replaces the placeholder that pushed the raft directly. Drawn: the post and the oar, swinging and sculling. The
+helmsman now walks to the tiller and works it. It finishes the sample river in 169.6 s with 0 hits, as do the
+`bend`, `narrows`, `barrels`, `lopsided` and `planks` scenarios. The new `big` raft (5 × 6) finishes too, with
+10 bumps in the narrows. The bear's strength is tuned for play: the starter raft turns 54° in 2 s, the big one 24°.
+Still to do in M3a: the generator, damage and breaking, cargo, driftwood, `npm run balance`.
 
 ### M3b: The raft on the river
 

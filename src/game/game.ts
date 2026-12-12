@@ -125,8 +125,10 @@ export class Game {
     if (sim.outcome && !this.loop.paused) this.afterEnd += dt * this.loop.speed;
     this.view.resize();
     this.view.render(this.prev, this.next, alpha, dt, this.time(alpha));
-    this.hud.update(sim.observe(), sim.river.length);
+    const obs = sim.observe();
+    this.hud.update(obs, sim.river.length);
     this.hud.setPaused(this.loop.paused && this.pauseMenu, sim.outcome !== null);
+    this.input.touch?.showUse(obs.rider.steering || obs.rider.nearTiller);
   }
 
   /** Draws the current state right away (after synchronous stepping, so a screenshot shows it). */
