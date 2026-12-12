@@ -59,7 +59,10 @@ export interface BearSnap {
   edge: (Vec3Like & { yaw: number }) | null;
   /** At the tiller: the grips' points in the world and the oar's sweep (rad, + to the bear's left). */
   station: { gripL: Vec3Like; gripR: Vec3Like; sweep: number } | null;
+  /** With its feet under water: the surface's height (world y) and how deep the feet are under it (m); null when the
+   * feet are dry. Wading deeper than 0.45 m plays the wade; swimming floats the head just out at the surface. */
   water: { surface: number; depth: number } | null;
+  /** The ground's lurch this tick, pushing the bear (world, horizontal) and its size, m/s²; null when calm. */
   jolt: { x: number; z: number; magnitude: number } | null;
   events: BearEvent[];
 }

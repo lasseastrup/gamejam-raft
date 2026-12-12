@@ -200,7 +200,8 @@ export class StandIn {
 
   private skipCarried = (c: Collider): boolean => !(this.carried && this.carried.collider.handle === c.handle);
 
-  /** Moves the capsule through the character controller; returns whether it ended on the ground. */
+  /** Moves the capsule through the character controller. On the ground the move is level: its snap keeps the feet
+   * down, and a push down into the ground can stall Rapier's controller short of an edge. */
   private move(delta: Vector3): void {
     this.syncCollider();
     this.controller.computeColliderMovement(this.collider, delta, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, this.skipCarried);
@@ -449,6 +450,10 @@ export class StandIn {
       }
     }
     if (pressed & BTN.THROW && this.carried && this.throwAt < 0 && !heavy) this.throwAt = this.stateClock;
+    if (!this.carried) {
+      const flying = this.packNear(false);
+      if (flying) this.take(flying);
+    }
     // Use: the tiller, when near its grip on the platform.
     if (pressed & BTN.USE && this.onPlatform() && !this.carried) {
       const st = this.w.platform.station();
@@ -537,7 +542,7 @@ export class StandIn {
       this.buffered = 99;
       return;
     }
-    this.move(new Vector3(this.vel.x * DT, -0.05, this.vel.z * DT));
+    this.move(new Vector3(this.vel.x * DT, 0, this.vel.z * DT));
     if (!this.findGround(0.25)) {
       // Walked off an edge: coyote time starts.
       this.leaveGround();
@@ -689,7 +694,7 @@ export class StandIn {
       this.emit({ type: 'tookOff', kind: 'hop' });
       return;
     }
-    this.move(new Vector3(this.vel.x * DT, -0.05, this.vel.z * DT));
+    this.move(new Vector3(this.vel.x * DT, 0, this.vel.z * DT));
     if (!this.findGround(0.25)) {
       this.leaveGround();
       this.enter('air');
@@ -861,7 +866,7 @@ export class StandIn {
     const s = STANDIN;
     const planar = new Vector3(this.vel.x, 0, this.vel.z).multiplyScalar(Math.max(0, 1 - 6 * DT));
     this.vel.set(planar.x, 0, planar.z);
-    this.move(new Vector3(this.vel.x * DT, -0.05, this.vel.z * DT));
+    this.move(new Vector3(this.vel.x * DT, 0, this.vel.z * DT));
     this.findGround(0.25);
     if (this.phase === 'down' && this.stateTime >= s.knockDown) {
       this.phase = 'up';

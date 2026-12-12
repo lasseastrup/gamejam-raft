@@ -9,7 +9,7 @@
 //
 // The object tree: object (the feet, turned to the facing) > body (lean, bank, the float, the squash, all about the
 // feet) > model (the glTF scene, turned by pi: the model faces +z, the sim's yaw 0 faces -z).
-import { type Bone, type Color, Group, type Matrix4, SkinnedMesh, Vector3 } from 'three';
+import { type Bone, type Color, Euler, Group, type Matrix4, type Quaternion, SkinnedMesh, Vector3 } from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { DT } from '../../sim/core/time.ts';
 import { BearAnimator, type BearFrame } from './animator.ts';
@@ -45,6 +45,7 @@ export class BearView {
   private readonly feet = new Vector3();
   private readonly forward = new Vector3();
   private readonly v = new Vector3();
+  private readonly euler = new Euler();
 
   /** Loads the bear once per url (later views share it) and makes a view of it. */
   static async load(url: string, tint?: Color): Promise<BearView> {
@@ -168,10 +169,24 @@ export class BearView {
     return this.bones[name].getWorldPosition(out);
   }
 
-  /** Between the paws: where a carried package is drawn. */
+  /** Between the paws. */
   carryPoint(out = new Vector3()): Vector3 {
     this.bones.Hand_L.getWorldPosition(out);
     return out.add(this.bones.Hand_R.getWorldPosition(this.v)).multiplyScalar(0.5);
+  }
+
+  /** Where to draw a carried package (call after update): on the paws, a little up so it rests on them, square to the
+   * bear; or, in the low carry, in the right paw against the hip, stood on its edge (lying flat, it reads as a belt). */
+  carryPlace(carry: BearSnap['carry'], pos: Vector3, quat: Quaternion): void {
+    const yaw = this.object.rotation.y;
+    if (carry === 'low' || carry === 'light') {
+      this.bones.Hand_R.getWorldPosition(pos);
+      pos.addScaledVector(this.v.set(Math.cos(yaw), 0, -Math.sin(yaw)), 0.07).y -= 0.04;
+      quat.setFromEuler(this.euler.set(0, yaw, Math.PI / 2, 'YXZ'));
+    } else {
+      this.carryPoint(pos).y += carry === 'high' ? 0.12 : 0.04;
+      quat.setFromEuler(this.euler.set(0, yaw, 0, 'YXZ'));
+    }
   }
 
   /** What is playing, for a readout. */

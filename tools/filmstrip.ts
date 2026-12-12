@@ -6,7 +6,7 @@
 //   --headed                               # watch it
 //
 // Writes tmp/filmstrips/filmstrip-<film>-<n>.png and index.html, which shows them all with what each film is.
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { args, ROOT } from './lib/args.ts';
 import { DESKTOP, launchBrowser, openPage } from './lib/browser.ts';
@@ -19,6 +19,10 @@ const only = a.optional('only')?.split(',').map((s) => s.trim());
 const started = Date.now();
 if (!only) rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
+// Refilming some: their old strips go, so a moment that no longer happens leaves no stale picture.
+for (const file of only ? readdirSync(out) : []) {
+  if (only!.some((name) => file.startsWith(`filmstrip-${name}-`))) rmSync(join(out, file));
+}
 const server = await serve();
 const launched = await launchBrowser({ headed: a.flag('headed') });
 const made: { film: string; about: string; label: string; file: string }[] = [];
@@ -29,12 +33,13 @@ try {
   const films = await page.evaluate(() => window.__bear!.films());
   for (const f of films) {
     if (only && !only.includes(f.name)) continue;
-    const strips = await page.evaluate((name) => window.__bear!.film(name), f.name);
+    const { strips, missed } = await page.evaluate((name) => window.__bear!.film(name), f.name);
     if (!strips.length) {
       console.log(`  --   ${f.name}: none of its moments happened`);
       failed = true;
       continue;
     }
+    if (missed.length) console.log(`  --   ${f.name}: never happened: ${missed.join(', ')}`);
     strips.forEach((s, i) => {
       const file = `filmstrip-${f.name}-${i + 1}.png`;
       writeFileSync(join(out, file), Buffer.from(s.png.slice(s.png.indexOf(',') + 1), 'base64'));

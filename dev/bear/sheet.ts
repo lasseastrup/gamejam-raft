@@ -19,7 +19,7 @@ const TITLE = 34;
 const HANGS = new Set(['Ledge_Wall_Idle', 'Ledge_Wall_Move', 'Idle_Ledge_Transition']);
 const LOOPS = new Set(['Idle', 'Idle_02', 'Walk', 'Run_Moderate_02', 'Run_Fast_03', 'Sneak_01', 'Sneak_Idle', 'Falling',
   'Ledge_Wall_Idle', 'Ledge_Wall_Move', 'Walk_Balance', 'Walk_Wade_Max', 'Walk_Wade_Max_Idle', 'Crawl', 'Dance_01',
-  'Carry_Low', 'Belly_Slide', 'Hands_Hold_Up']);
+  'Carry_Low', 'Belly_Slide', 'Carry_High']);
 
 interface Climb {
   duration: number;

@@ -22,6 +22,13 @@ import { STANDIN, StandIn } from './mover.ts';
 import { type PackSpec, PlayWorld } from './world.ts';
 
 const MODEL = '../models/bear.glb';
+export interface FilmResult {
+  strips: { label: string; png: string }[];
+  missed: string[];
+}
+
+/** Ticks of standing before a film's own steps. */
+const LEAD = 20;
 
 /** window.__bear: the playground on game time, for tools/filmstrip.ts and agents. */
 export interface BearApi {
@@ -44,7 +51,8 @@ export interface BearApi {
   tunables(): { path: string; file: string; value: number | boolean; initial: number | boolean }[];
   films(): { name: string; about: string }[];
   /** One film's strips, as PNG data URLs. */
-  film(name: string): Promise<{ label: string; png: string }[]>;
+  /** A film's strips (PNG data URLs), and the moments it was to film that never happened. */
+  film(name: string): Promise<FilmResult>;
   internals: Playground;
 }
 
@@ -63,13 +71,16 @@ export interface Spot {
 
 export const SPOTS: Record<string, Spot> = {
   start: { at: new Vector3(0, 0, 0), yaw: 0 },
+  /** Open ground to run on, with nothing between the bear and a camera. */
+  runway: { at: new Vector3(22, 0, 12), yaw: Math.PI / 2 },
   steps: { at: new Vector3(4.2, 0, 0.6), yaw: 0 },
   ledge: { at: new Vector3(4.2, 1.2, -5.6), yaw: 0 },
   boxes: { at: new Vector3(13.2, 0, 5.3), yaw: 0 },
   box2m: { at: new Vector3(18.4, 2, 2.8), yaw: Math.PI },
   hang: { at: new Vector3(15.8, 0, 5.4), yaw: 0 },
   ramp: { at: new Vector3(10, 0, -4.5), yaw: 0 },
-  pool: { at: new Vector3(-0.6, 0, -4), yaw: Math.PI / 2 },
+  /** At the pool's near end, facing a lane clear of the platform's loop and the docks' posts. */
+  pool: { at: new Vector3(-3, 0, 5.4), yaw: 0 },
   shallows: { at: new Vector3(-14.5, -1.1, 2.5), yaw: 0 },
   platform: { at: new Vector3(0, 0, 0.2), yaw: 0, onPlatform: true },
   tiller: { at: new Vector3(0.3, 0, 0.7), yaw: 0, onPlatform: true },
@@ -196,15 +207,10 @@ export class Playground {
       ? this.world.platform.matrixAt(alpha, this.ground)
       : null;
     this.bear.update(this.prev, n, alpha, dt, ground);
-    // A carried package rides in the paws: between them, or in the right one for the low carry.
+    // A carried package rides in the paws.
     if (n.carried >= 0) {
       const p = this.world.packs[n.carried];
-      if (n.carry === 'low') this.bear.bonePosition('Hand_R', p.mesh.position).y -= 0.06;
-      else {
-        this.bear.carryPoint(p.mesh.position);
-        if (n.carry === 'high') p.mesh.position.y += 0.12;
-      }
-      p.mesh.rotation.set(0, this.bear.object.rotation.y, 0);
+      this.bear.carryPlace(n.carry, p.mesh.position, p.mesh.quaternion);
     }
     this.rig.update(this.bear.object.position, dt, snapCamera);
     this.sun.position.copy(this.rig.target).add(new Vector3(6, 12, 4));
@@ -248,18 +254,19 @@ export class Playground {
   }
 
   /** A filmstrip: the film run twice (once to find its events, once to draw), 8 frames 100 ms apart round each. */
-  async film(film: Film): Promise<{ label: string; png: string }[]> {
+  async film(film: Film): Promise<FilmResult> {
     const run = async (draw: ((tick: number) => void) | null): Promise<{ tick: number; e: BearEvent }[]> => {
       await this.reset(film.spot);
       // The film's stick is the bear's own: up is the way it starts facing.
       this.viewYaw = this.mover.yaw;
-      this.rig.yaw = this.mover.yaw + ((film.camera?.yaw ?? 70) * Math.PI) / 180;
-      this.rig.pitch = ((film.camera?.pitch ?? 12) * Math.PI) / 180;
-      this.rig.distance = film.camera?.distance ?? 4.6;
+      this.rig.yaw = this.mover.yaw + ((film.camera?.yaw ?? 125) * Math.PI) / 180;
+      this.rig.pitch = ((film.camera?.pitch ?? 10) * Math.PI) / 180;
+      this.rig.distance = film.camera?.distance ?? 3.6;
       const events: { tick: number; e: BearEvent }[] = [];
       let tick = 0;
       this.bear.update(this.prev, this.next, 1, 0, null);
-      for (const step of film.steps) {
+      // A moment of standing first, so a move at the very start still has frames before it.
+      for (const step of [{ ticks: LEAD }, ...film.steps]) {
         step.do?.(this);
         for (let i = 0; i < (step.ticks ?? 0); i++) {
           const was = this.next.state;
@@ -277,15 +284,17 @@ export class Playground {
     // First pass: when the focus events happen.
     const events = await run(null);
     const marks: { label: string; tick: number }[] = [];
+    const missed: string[] = [];
     for (const f of film.focus) {
-      if (typeof f === 'number') marks.push({ label: `${f.toFixed(1)} s`, tick: Math.round(f / DT) });
+      if (typeof f === 'number') marks.push({ label: `${f.toFixed(1)} s`, tick: LEAD + Math.round(f / DT) });
       else {
         const [type, nth] = f.split('#');
         const hit = events.filter((x) => x.e.type === type || `${x.e.type}:${x.e.kind ?? ''}` === type)[Number(nth ?? 1) - 1];
         if (hit) marks.push({ label: f, tick: hit.tick });
+        else missed.push(f);
       }
     }
-    if (!marks.length) return [];
+    if (!marks.length) return { strips: [], missed };
     // Second pass: draw the frames.
     const W = 240;
     const H = 300;
@@ -315,9 +324,7 @@ export class Playground {
         this.world.sync(1);
         if (n.carried >= 0) {
           const p = this.world.packs[n.carried];
-          if (n.carry === 'low') this.bear.bonePosition('Hand_R', p.mesh.position);
-          else this.bear.carryPoint(p.mesh.position);
-          p.mesh.rotation.set(0, this.bear.object.rotation.y, 0);
+          this.bear.carryPlace(n.carry, p.mesh.position, p.mesh.quaternion);
         }
         this.rig.update(this.bear.object.position, DT, true);
         this.sun.position.copy(this.rig.target).add(new Vector3(6, 12, 4));
@@ -326,13 +333,13 @@ export class Playground {
         s.ctx.drawImage(this.renderer.domElement, k * W, 26, W, H);
         s.ctx.fillStyle = 'rgba(16, 38, 42, 0.8)';
         s.ctx.font = '12px system-ui, sans-serif';
-        const t = ((tick - s.mark.tick) * DT).toFixed(1);
+        const t = ((tick - s.mark.tick) * DT).toFixed(1).replace('-0.0', '0.0');
         s.ctx.fillText(`${Number(t) > 0 ? '+' : ''}${t} s · ${n.state}${n.phase ? ` ${n.phase}` : ''}`, k * W + 6, 42);
       }
     });
     this.renderer.setSize(old.x, old.y, false);
     this.viewYaw = null;
-    return strips.map((s) => ({ label: s.mark.label, png: s.canvas.toDataURL('image/png') }));
+    return { strips: strips.map((s) => ({ label: s.mark.label, png: s.canvas.toDataURL('image/png') })), missed };
   }
 }
 
@@ -402,7 +409,7 @@ export async function startPlayground(params: URLSearchParams): Promise<void> {
   close.addEventListener('click', () => toggleViewer(false));
 
   // The bar: places to go and things to do.
-  const spotButtons = ['start', 'steps', 'ledge', 'boxes', 'ramp', 'pool', 'shallows', 'platform', 'tiller'];
+  const spotButtons = ['start', 'runway', 'steps', 'ledge', 'boxes', 'ramp', 'pool', 'shallows', 'platform', 'tiller'];
   for (const name of spotButtons) {
     const b = document.createElement('button');
     b.textContent = name;

@@ -11,7 +11,6 @@
     { "name": "Run_Fast_03", "from": 0, "to": 20, "loop": true, "plant": true },
     { "name": "Sneak_01", "from": 0, "to": 20, "loop": true, "facing": 17 },
     { "name": "Sneak_Idle", "from": 0, "to": 85, "loop": true },
-    { "name": "Hands_Hold_Up", "from": 0, "to": 1, "loop": true },
     { "name": "Jump", "take": "Jump_Idle", "from": 3, "to": 16, "loop": false, "contact": "air" },
     { "name": "Falling", "take": "Jump_Run", "from": 16, "to": 17, "loop": true, "contact": "air" },
     { "name": "Jump_Landing_Idle", "take": "Jump_Idle", "from": 16, "to": 29, "loop": false },
@@ -37,6 +36,7 @@
   ],
   "scripted": [
     { "name": "Carry_Low", "script": "carry_low.py", "duration": 1.0 },
+    { "name": "Carry_High", "script": "carry_high.py", "duration": 1.0 },
     { "name": "Long_Jump", "script": "long_jump.py", "duration": 0.9, "contact": "air" },
     { "name": "Pound_Tuck", "script": "pound.py", "duration": 0.26667, "contact": "air" },
     { "name": "Pound_Slam", "script": "pound.py", "duration": 0.4, "contact": "air" },

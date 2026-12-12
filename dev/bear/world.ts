@@ -176,9 +176,11 @@ export class Platform {
     return -(r - Math.sqrt(r * r - d * d)) * 0.6;
   }
 
-  /** Where the bear stands to work the tiller, in the deck's frame, facing the bow; and the oar's two grips. */
+  /** Where the bear stands to work the tiller, in the deck's frame, facing the bow; and the oar's two grips. It stands
+   * beside the shaft and behind the handle, so the handle is in front of its chest: closer, the shaft runs into its
+   * round side. */
   station(): { spot: Vector3; yaw: number } {
-    return { spot: new Vector3(0.32, 0, TILLER.z - 0.72), yaw: 0 };
+    return { spot: new Vector3(0.45, 0, TILLER.z - 0.47), yaw: 0 };
   }
 
   grips(sweep = this.sweep): { L: Vector3; R: Vector3 } {
@@ -284,8 +286,8 @@ export class PlayWorld {
 
   private addPacks(): void {
     const kinds: [PackSpec['kind'], number, number, number][] = [
-      ['letters', 1.2, 0, -2.2], ['parcel', -1.0, 0, -2.6], ['crate', 0.2, 0, -4.2], ['parcel', 2.0, 0, 1.6],
-      ['letters', -2.2, 0, 1.2], ['parcel', 8, 0.5, 3], ['parcel', 13.2, 1.15, 3],
+      ['letters', 2.2, 0, -0.6], ['parcel', 2.3, 0, 0.8], ['crate', 2.6, 0, 2.4], ['parcel', 1.2, 0, 3.4],
+      ['letters', -0.8, 0, 3.6], ['parcel', 8, 0.5, 3], ['parcel', 13.2, 1.15, 3],
     ];
     for (const [kind, x, y, z] of kinds) this.addPack(PACKS[kind], new Vector3(x, y + PACKS[kind].size[1] / 2 + 0.01, z));
   }

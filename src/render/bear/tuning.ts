@@ -19,6 +19,11 @@ export const BEAR_LOOK = {
   /** Wading (Walk_Wade_Max) and swimming (Crawl), per m/s. */
   wadeRate: 0.77,
   swimRate: 0.6,
+  /** Swimming, degrees the body pitches forward about the hips: treading water, and paddling at full speed (head up). */
+  swimTiltIdle: 7,
+  swimTiltMoving: -24,
+  /** m: the head's base above the surface while swimming (the float puts it there). */
+  swimHeadClear: 0.14,
   /** s: the shown speed follows the real one this fast at full speed, and at once from standing (Featherless). */
   speedSmooth: 0.25,
 
@@ -49,6 +54,13 @@ export const BEAR_LOOK = {
   hipsFollow: 12,
   /** The head turns toward what the bear looks at by at most this, degrees. */
   headTurn: 50,
+  /** At the tiller, Sneak_Idle's share of the legs (braced) under an upright body. */
+  stationBrace: 0.6,
+  /** Degrees the arms come down and forward from the jump clips' level fling while in the air. */
+  airArmsDown: 35,
+  airArmsForward: 10,
+  /** Degrees the paws come down from Carry_High under a heavy load, so a crate sits below the face. */
+  heavyArmsDown: 30,
 };
 
 export type BearLookKey = keyof typeof BEAR_LOOK;

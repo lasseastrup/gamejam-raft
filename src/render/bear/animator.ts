@@ -24,6 +24,13 @@ const LEGS = mask({ legs: 1 });
 const ARM_L = mask({ armL: 1 });
 const ARM_R = mask({ armR: 1 });
 const SPINE = mask({ spine: 1 });
+/** Neck and head: the spray reactions key nothing else (their arms stay in the bind pose, straight out). */
+const HEAD = (() => {
+  const m = new Float32Array(SPINE.length);
+  m[boneIndex('Neck')] = 1;
+  m[boneIndex('Head')] = 1;
+  return m;
+})();
 /** The pound's hang (BEAR §4): the tuck clip is stretched over it. */
 const POUND_HANG = 0.25;
 
@@ -33,9 +40,14 @@ const parentQ = new Quaternion();
 
 /** Turns a bone about the world's up axis (its children follow). */
 function turnAboutWorldY(bone: Bone, angle: number): void {
+  turnAboutWorld(bone, Y, angle);
+}
+
+/** Turns a bone about a world axis through its own joint. */
+function turnAboutWorld(bone: Bone, axis: Vector3, angle: number): void {
   if (Math.abs(angle) < 1e-5) return;
   bone.parent!.getWorldQuaternion(parentQ);
-  turnQ.setFromAxisAngle(Y, angle);
+  turnQ.setFromAxisAngle(axis, angle);
   // In the parent's frame: parent^-1 * turn * parent.
   bone.quaternion.premultiply(parentQ.clone().invert().multiply(turnQ).multiply(parentQ));
   bone.updateMatrixWorld(true);
@@ -65,7 +77,8 @@ interface Source {
   fade: number;
   /** Called when it becomes the body's current source (again). */
   start(f: BearFrame): void;
-  sample(out: Pose, f: BearFrame): void;
+  /** `current`: whether it is the body's current source; one fading out keeps its own clock. */
+  sample(out: Pose, f: BearFrame, current: boolean): void;
 }
 
 class ClipSource implements Source {
@@ -90,9 +103,11 @@ class ClipSource implements Source {
     this.time = this.startAt;
   }
 
-  sample(out: Pose, f: BearFrame): void {
-    if (this.sync) this.time = this.sync(f);
-    else this.time += f.dt * this.rate(f);
+  sample(out: Pose, f: BearFrame, current: boolean): void {
+    // A clip held in step with the state (a climb, a dive) follows the state's time only while it is current: fading
+    // out, the next state's time would wind it back to its start.
+    if (this.sync && current) this.time = this.sync(f);
+    else this.time += f.dt * (this.sync ? 1 : this.rate(f));
     this.clip.sample(this.time, out, this.loop);
   }
 
@@ -314,8 +329,16 @@ export class BearAnimator {
   private sneakTime = 0;
   private sneakWeight = 0;
   private armWeight = { L: 0, R: 0 };
-  private armClip = { L: 'Hands_Hold_Up', R: 'Hands_Hold_Up' };
-  private level = 0;
+  private armClip = { L: 'Carry_High', R: 'Carry_High' };
+  /** Degrees: the swimming pitch about the hips, eased. */
+  private tilt = 0;
+  /** 0..1: how far the air's arm fix is in. */
+  private airArms = 0;
+  /** 0..1: Sneak_Idle's share of the legs at the tiller. */
+  private braceWeight = 0;
+  /** 0..1: how far the heavy carry's lower hold is in. */
+  private heavyArms = 0;
+  private readonly v = new Vector3();
   private hipsDrop = 0;
   private readonly footLift = { L: 0, R: 0 };
   /** m: each paw's distance from the middle of the edge while hanging (Ledge_Wall_Idle's grip). */
@@ -416,10 +439,12 @@ export class BearAnimator {
           if (f.snap.phase !== 'release' && f.snap.phase !== 'follow') this.oneShot('Throw', UPPER, { at: 0.2, fadeIn: 0.05 });
           break;
         case 'splashed':
-          this.oneShot(this.sprays++ % 2 ? 'Spray_Reaction_02' : 'Spray_Reaction_01', UPPER, { fadeIn: 0.05 });
+          this.oneShot(this.sprays++ % 2 ? 'Spray_Reaction_02' : 'Spray_Reaction_01', HEAD, { fadeIn: 0.05 });
           break;
         case 'stumbled':
-          this.oneShot('Spray_Reaction_02', UPPER, { fadeIn: 0.05, rate: 1.3 });
+          // Thrown off balance: the skid's lean back and arms out, over whatever the legs are doing.
+          this.oneShot('Skid', UPPER, { at: 0.05, fadeIn: 0.06, fadeOut: 0.15 });
+          this.oneShot('Spray_Reaction_02', HEAD, { fadeIn: 0.05, rate: 1.3 });
           break;
         default:
           break;
@@ -501,7 +526,8 @@ export class BearAnimator {
         this.play(this.swim, 0.25, f);
         break;
       case 'station':
-        this.play(this.clip('Sneak_Idle', true), fade, f);
+        // Upright to reach the oar; the legs brace in Sneak_Idle (a part, below).
+        this.play(this.clip('Idle', true), fade, f);
         break;
       case 'stunned': {
         const c = this.clip(s.phase === 'up' ? 'Get_Up' : 'Knocked_Down', false);
@@ -525,6 +551,8 @@ export class BearAnimator {
     if (s.state !== this.state) {
       this.phase = '';
       this.phaseStart = 0;
+      // Out of the belly slide: pushing up off all fours (the end of Get_Up).
+      if (this.state === 'slide' && s.state === 'ground') this.oneShot('Get_Up', FULL, { at: 0.45, rate: 1.4, fadeIn: 0.08 });
     }
     if ((s.phase ?? '') !== this.phase) {
       this.phase = s.phase ?? '';
@@ -544,7 +572,7 @@ export class BearAnimator {
     for (let i = this.sources.length - 1; i >= 0; i--) if (this.sources[i] !== cur && this.sources[i].weight <= 0) this.sources.splice(i, 1);
     this.sum.clear();
     for (const src of this.sources) {
-      src.sample(this.scratch, f);
+      src.sample(this.scratch, f, src === cur);
       this.sum.add(this.scratch, src.weight);
     }
     this.sum.finish(this.pose);
@@ -559,11 +587,17 @@ export class BearAnimator {
       this.bank.get('Sneak_01').sample(this.sneakTime, this.scratch, true);
       blendPose(this.pose, this.scratch, this.sneakWeight, LEGS);
     }
+    const braceTarget = s.state === 'station' ? BEAR_LOOK.stationBrace : 0;
+    this.braceWeight += (braceTarget - this.braceWeight) * Math.min(1, f.dt / 0.2);
+    if (this.braceWeight > 0.01) {
+      this.bank.get('Sneak_Idle').sample(this.time, this.scratch, true);
+      blendPose(this.pose, this.scratch, this.braceWeight, LEGS);
+    }
     const busy = s.state === 'hang' || s.state === 'climb' || s.state === 'swim' || s.state === 'stunned' || s.state === 'station';
     const low = s.carry === 'low' || s.carry === 'light';
     const target = { L: !busy && s.carry !== 'none' && !low ? 1 : 0, R: !busy && s.carry !== 'none' ? 1 : 0 };
     if (low) this.armClip.R = 'Carry_Low';
-    else if (s.carry !== 'none') this.armClip.R = 'Hands_Hold_Up';
+    else if (s.carry !== 'none') this.armClip.R = 'Carry_High';
     for (const side of ['L', 'R'] as const) {
       const w = this.armWeight[side] + Math.sign(target[side] - this.armWeight[side]) * (f.dt / BEAR_LOOK.armsFade);
       this.armWeight[side] = Math.min(1, Math.max(0, w));
@@ -585,12 +619,14 @@ export class BearAnimator {
       blendPose(this.pose, this.scratch, o.weight, o.mask);
     }
 
-    // 3. In the water the body lies forward from the hips: the paddle levelled out.
-    const levelTarget = s.state === 'swim' ? Math.min(1, 0.35 + f.speed / 2) : 0;
-    this.level += (levelTarget - this.level) * Math.min(1, f.dt / 0.3);
-    if (this.level > 0.001) {
+    // 3. In the water the whole body pitches about the hips: leaning into the water treading it, head up paddling
+    // (the paddle is Crawl, a walk on all fours, whose head is no higher than its hips).
+    const paddle = Math.min(1, f.speed / 1.5);
+    const tiltTarget = s.state === 'swim' ? BEAR_LOOK.swimTiltIdle + (BEAR_LOOK.swimTiltMoving - BEAR_LOOK.swimTiltIdle) * paddle : 0;
+    this.tilt += (tiltTarget - this.tilt) * Math.min(1, f.dt / 0.3);
+    if (Math.abs(this.tilt) > 0.01) {
       const hips = this.pose[boneIndex('Spine_01')].q;
-      const turn = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), this.level * 20 * DEG);
+      const turn = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), this.tilt * DEG);
       // The turn is about the model's own left axis: carried into the Root bone's frame.
       const local = this.rootRest.clone().invert().multiply(turn).multiply(this.rootRest);
       hips.premultiply(local);
@@ -616,9 +652,13 @@ export class BearAnimator {
     const k = 1 - Math.exp(-look.leanRate * f.dt);
     this.shape.lean += (leanTo - this.shape.lean) * k;
     this.shape.bank += (bankTo - this.shape.bank) * k;
-    // Swimming, the body floats with its back at the surface and bobs.
+    // Swimming, the body floats with its head just out of the water, whatever the blend of poses, and bobs.
     let rise = 0;
-    if (s.state === 'swim' && s.water) rise = s.water.surface - s.y - 0.62 + Math.sin(this.time * 2.6) * 0.035;
+    if (s.state === 'swim' && s.water) {
+      this.model.updateMatrixWorld(true);
+      const head = this.model.worldToLocal(this.bones.Head.getWorldPosition(this.v)).y;
+      rise = s.water.surface + look.swimHeadClear - s.y - head + Math.sin(this.time * 2.6) * 0.035;
+    }
     this.shape.rise += (rise - this.shape.rise) * Math.min(1, f.dt / 0.15);
   }
 
@@ -681,6 +721,26 @@ export class BearAnimator {
         reach(b[`Shoulder_${side}`], b[`Elbow_${side}`], b[`Hand_${side}`], target, pole);
       }
     }
+    // In the air the Sasquatch flings its arms out level, which reads as stiff sticks on a bear's short arms: lower them
+    // and bring them forward a little.
+    const armsTo = s.state === 'air' && s.carry === 'none' ? 1 : 0;
+    this.airArms += (armsTo - this.airArms) * Math.min(1, f.dt / 0.12);
+    if (this.airArms > 0.01) {
+      const down = look.airArmsDown * DEG * this.airArms;
+      const ahead = look.airArmsForward * DEG * this.airArms;
+      turnAboutWorld(b.Shoulder_L, ctx.forward, -down);
+      turnAboutWorld(b.Shoulder_L, Y, -ahead);
+      turnAboutWorld(b.Shoulder_R, ctx.forward, down);
+      turnAboutWorld(b.Shoulder_R, Y, ahead);
+    }
+    // A crate held where a parcel is would hide the face: the paws hold it lower.
+    const lowerTo = s.carry === 'heavy' && !['hang', 'climb', 'swim', 'stunned', 'station'].includes(s.state) ? 1 : 0;
+    this.heavyArms += (lowerTo - this.heavyArms) * Math.min(1, f.dt / 0.2);
+    if (this.heavyArms > 0.01) {
+      const left = this.v.set(ctx.forward.z, 0, -ctx.forward.x);
+      turnAboutWorld(b.Shoulder_L, left, look.heavyArmsDown * DEG * this.heavyArms);
+      turnAboutWorld(b.Shoulder_R, left, look.heavyArmsDown * DEG * this.heavyArms);
+    }
     // Head: toward the look target, within reach of a neck.
     let want = new Quaternion();
     if (ctx.look) {
@@ -709,6 +769,7 @@ export class BearAnimator {
     this.shape.lean = 0;
     this.shape.bank = 0;
     this.shape.rise = 0;
+    this.tilt = 0;
   }
 
   clipNames(): string[] {
