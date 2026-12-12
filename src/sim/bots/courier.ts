@@ -27,7 +27,10 @@ import type { Bot } from './index.ts';
  * off no sooner than `settle` ticks after its last throw, which may still land), and
  * stands still for `follow` ticks while the throw goes. It fetches a package from where it is in reach by `grabMargin`
  * m and the others out of reach by as much, or further off by as much or `coneMargin` degrees out of the cone Grab
- * looks in; after taking the wrong one `wrongGrabs` times at a mooring it gives up on what is owed there. It puts
+ * looks in; after taking the wrong one `wrongGrabs` times at a mooring it gives up on what is owed there, as it does
+ * `mooredTicks` ticks after the board closed. To reach a post it stands where it may squeeze in (`squeeze` m from
+ * any package's middle) nearest it, then edges toward it with `edgeStick` of the stick (slow enough that the bear
+ * stops at the deck's edge), and lets a post go that it has not reached in `postTicks` ticks. It puts
  * one down facing the spot within `aimDown` degrees; at a mooring
  * it tries `tidyTries` times, for `tidyTicks` ticks at most, to net what lies loose. The
  * boons it likes best come first in `boons`; it keeps `spare` coins before buying what it can do without. The bear
@@ -38,7 +41,7 @@ import type { Bot } from './index.ts';
 const COURIER = {
   gap: 1, mooringGap: 0.2, approach: 45, pull: 0.4, finalIn: 15, leave: 18, leavePost: 5, pass: 7, passMoor: 3,
   near: 2.2, far: 7.5, farMoored: 9, deckIn: 0.8, facing: 10, nudge: 0.12, wind: 4, follow: 20, settle: 100,
-  grabMargin: 0.1, coneMargin: 15, wrongGrabs: 8, aimDown: 15, tidyTries: 6, tidyTicks: 750, spare: 20, stall: 6, back: 12, stowTicks: 400,
+  grabMargin: 0.1, coneMargin: 15, wrongGrabs: 8, mooredTicks: 1500, postTicks: 100, edgeStick: 0.3, squeeze: 0.42, aimDown: 15, tidyTries: 6, tidyTicks: 750, spare: 20, stall: 6, back: 12, stowTicks: 400,
   boons: ['tar', 'beaver', 'strong', 'sticky', 'honey', 'double', 'lucky'] as readonly BoonId[],
 } as const;
 
@@ -75,6 +78,9 @@ export function courier(): Bot {
   /** Wrong packages taken (to get at the one wanted) at the mooring it is at, and moorings it gave up delivering at. */
   let wrongGrabs = 0;
   const givenUp = new Set<number>();
+  /** The tick the mooring's board closed (or it tied up without one), and ticks stood by a post out of its reach. */
+  let freeSince = -1;
+  let byPost = 0;
   /** What it is trying to put down (package id or -2), and since when. */
   let stowFor = -1;
   let stowTick = -1;
@@ -132,8 +138,28 @@ export function courier(): Bot {
     if (near > COURIER.leavePost && !fromTiller) return carryOn(obs, t);
     if (bear.steering) return tap(obs, BTN.USE);
     if (bear.carrying) return stow(obs);
-    if (bear.nearUsable === 'mooring') return tap(obs, BTN.USE);
-    return goTo(obs, postSpot(obs, d, deckOf(obs)), 0.25) ?? { ...NEUTRAL };
+    if (bear.nearUsable === 'mooring') {
+      byPost = 0;
+      return tap(obs, BTN.USE);
+    }
+    // By the post and still out of its reach (the raft lay off too far): let it go.
+    if (++byPost > COURIER.postTicks) {
+      byPost = 0;
+      if (d.kind === 'post') done.add(d.id);
+      else unmoored.add(d.id);
+      return carryOn(obs, null);
+    }
+    return towardPost(obs, d);
+  }
+
+  /** To within reach of a dock's post: to the deck nearest it, then edging toward it. */
+  function towardPost(obs: Observation, d: DockView): InputFrame {
+    const go = goTo(obs, postSpot(obs, d, deckOf(obs)), 0.25);
+    if (go) return go;
+    const dx = d.postX - obs.bear.wx, dz = d.postZ - obs.bear.wz;
+    const len = Math.sqrt(dx * dx + dz * dz) || 1;
+    const stick = worldToStick((dx / len) * COURIER.edgeStick, (dz / len) * COURIER.edgeStick, obs.viewYaw);
+    return { mx: stick.mx, my: stick.my, buttons: 0, aim: 0 };
   }
 
   /** Tied up: the board first (pick), then what is owed here, then nets for what lies loose, then cast off. */
@@ -143,18 +169,22 @@ export function courier(): Bot {
       tidied = 0;
       tidyUntil = -1;
       wrongGrabs = 0;
+      freeSince = -1;
     }
     if (obs.post.board !== null) return { ...NEUTRAL };
-    if (wrongGrabs > COURIER.wrongGrabs) givenUp.add(dock.id);
+    if (freeSince < 0) freeSince = obs.tick;
+    // Long enough here, whatever is still to do: on down the river.
+    const late = obs.tick - freeSince > COURIER.mooredTicks;
+    if (wrongGrabs > COURIER.wrongGrabs || late) givenUp.add(dock.id);
     if (!givenUp.has(dock.id) && (packagesFor(obs, dock.id).length || isCarryingFor(obs, dock.id))) return deliver(obs, dock, true);
-    const tidy = tidyUp(obs);
+    const tidy = late ? null : tidyUp(obs);
     if (tidy) return tidy;
     // A throw still in the air may land yet: give it a moment before casting off.
     if (thrown >= 0 && obs.tick - thrown < COURIER.settle) return { ...NEUTRAL };
     done.add(dock.id);
     if (obs.bear.carrying) return stow(obs);
     if (obs.bear.nearUsable === 'mooring') return tap(obs, BTN.USE);
-    return goTo(obs, postSpot(obs, dock, deckOf(obs)), 0.25) ?? tap(obs, BTN.USE);
+    return towardPost(obs, dock);
   }
 
   /** Steering on (after putting down anything it holds), drawn toward `t`'s dock if given. */
@@ -292,7 +322,7 @@ export function courier(): Bot {
       });
     };
     const route = map.route(bear.x, bear.z, alone) ?? map.route(bear.x, bear.z, first);
-    if (route && dist(route.end, bear) >= 0.15) return walkTo(obs, route.next.x, route.next.z, 0.4);
+    if (route && dist(route.end, bear) >= 0.15) return stepTo(obs, route, at);
     if (route) {
       const w = toWorld(obs, at.x, at.z);
       if (facingOff(obs, w[0], w[1]) > COURIER.facing) return face(obs, w[0], w[1], 0);
@@ -338,7 +368,7 @@ export function courier(): Bot {
       return tap(obs, BTN.GRAB);
     }
     const route = map.route(bear.x, bear.z, (q) => Math.abs(dist(q, spot) - down) <= 0.12);
-    if (route) return walkTo(obs, route.next.x, route.next.z, 0.4);
+    if (route) return stepTo(obs, route, spot);
     return walkTo(obs, spot.x, spot.z, 0.4);
   }
 
@@ -363,7 +393,7 @@ export function courier(): Bot {
     const bear = obs.bear;
     if (dist(spot, bear) <= within) return null;
     const route = map.route(bear.x, bear.z, (q) => dist(q, spot) <= Math.max(within, 0.13));
-    if (route) return walkTo(obs, route.next.x, route.next.z, 0.4);
+    if (route) return stepTo(obs, route, spot);
     return walkTo(obs, spot.x, spot.z, 0.4);
   }
 
@@ -411,6 +441,16 @@ export function courier(): Bot {
     const stick = worldToStick((dx / len) * COURIER.nudge, (dz / len) * COURIER.nudge, obs.viewYaw);
     return { mx: stick.mx, my: stick.my, buttons, aim: 0 };
   }
+}
+
+/**
+ * A step along a route: toward its next point, or (that one underfoot, as when the grid point nearest the bear
+ * already meets the goal) its end, or failing that `goal` itself, so it never stands still on the way.
+ */
+function stepTo(obs: Observation, route: { next: Spot; end: Spot }, goal: Spot): InputFrame {
+  const bear = obs.bear;
+  const to = dist(route.next, bear) > 0.06 ? route.next : dist(route.end, bear) > 0.06 ? route.end : goal;
+  return walkTo(obs, to.x, to.z, 0.4);
 }
 
 /** The packages aboard (or in the bear's paws) of contracts taken for dock `id`. */
@@ -504,10 +544,26 @@ function deckPoint(dock: DockView, wx: number, wz: number, inset: number): Spot 
   return { x: dock.x - dock.tz * a + dock.tx * l, z: dock.z + dock.tx * a + dock.tz * l };
 }
 
-/** Where to stand to reach a dock's mooring post: the free spot on the deck nearest it. */
+/**
+ * Where to stand to reach a dock's mooring post: the spot on the deck nearest it with room to squeeze in between the
+ * packages (closer to them than a walk round keeps).
+ */
 function postSpot(obs: Observation, dock: DockView, map: DeckMap): Spot {
   const [px, pz] = toRaft(obs, dock.postX, dock.postZ);
-  return map.freeNearest(px, pz) ?? { x: px, z: pz };
+  const blocks = obs.cargo.filter((p) => p.where === 'aboard' && p.deck).map((p) => p.deck!);
+  const room = COURIER.squeeze * COURIER.squeeze;
+  let best: Spot | null = null, bestD = Infinity;
+  for (let n = 0; n < map.deck.length; n++) {
+    if (!map.deck[n]) continue;
+    const q = map.spot(n);
+    if (blocks.some((b) => (b.x - q.x) * (b.x - q.x) + (b.z - q.z) * (b.z - q.z) < room)) continue;
+    const d = (q.x - px) * (q.x - px) + (q.z - pz) * (q.z - pz);
+    if (d < bestD) {
+      bestD = d;
+      best = q;
+    }
+  }
+  return best ?? map.freeNearest(px, pz) ?? { x: px, z: pz };
 }
 
 /**

@@ -65,10 +65,14 @@ function deliveries(run: RunSummary): HTMLDivElement {
   return el;
 }
 
+/** The stamp lines' words for one (sim/post/stamps.ts names them for many). */
+const ONE: Record<string, string> = { deliveries: 'delivery', 'basket throws': 'basket throw', 'stretches passed': 'stretch passed' };
+
 function stamps(run: RunSummary, save: SaveStore | null): HTMLDivElement {
   const el = document.createElement('div');
   el.className = 'run-stamps';
-  const lines = run.stamps.lines.filter((l) => l.stamps > 0).map((l) => `<li>${l.count} ${l.what} <b>+${l.stamps}</b></li>`).join('');
+  const lines = run.stamps.lines.filter((l) => l.stamps > 0)
+    .map((l) => `<li>${l.what === 'reached the harbour' ? 'Reached the harbour' : `${l.count} ${l.count === 1 ? (ONE[l.what] ?? l.what) : l.what}`} <b>+${l.stamps}</b></li>`).join('');
   const now = save ? ` · ${save.data.stamps} to spend` : '';
   el.innerHTML = `<h2>Stamps <b>+${run.stamps.total}</b><small>${now}</small></h2>${lines ? `<ul>${lines}</ul>` : ''}`;
   return el;
