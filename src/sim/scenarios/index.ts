@@ -6,6 +6,7 @@
 // the slipway river's post office) run on that river whatever the seed. The slipway scenarios start in the post
 // office's slipway (structures/slipway.ts) with the raft held in its slip and the starter pile on its jetty.
 import type { Load } from '../cargo/cargo.ts';
+import type { PostStart } from '../post/post.ts';
 import type { Side } from '../raft/build.ts';
 import type { Ballast } from '../raft/raft.ts';
 import type { HandMadeRiver } from '../river/sample.ts';
@@ -31,6 +32,15 @@ export interface ScenarioStart {
   /** Cells (i, j) with a cargo net, and the packages aboard (a netted one goes under the net of the cell below it). */
   nets?: readonly (readonly [number, number])[];
   cargo?: readonly Load[];
+  /**
+   * Where the raft starts beside one of the river's docks (the `index`-th of its `kind`, in order down the river), in
+   * place of `raft`'s s and d: its middle `before` m upstream of the dock's middle (downstream if negative) and `out` m
+   * from the line of the dock's tip toward mid-river. The bear's x is given for a dock on the right bank and mirrored
+   * for one on the left.
+   */
+  near?: { kind: 'dock' | 'post' | 'harbour'; index: number; before: number; out: number };
+  /** The run's loop at the start (sim/post): coins, contracts already taken with their packages aboard, boons held. */
+  post?: PostStart;
 }
 
 /** A piece of driftwood a scenario lays in the river: along (s) and across (d) it, which way it lies, its HP share. */
@@ -267,6 +277,30 @@ export const SCENARIOS: Record<string, Scenario> = {
       ],
     },
     driftwood: [{ s: 12.55, d: 2.35, yaw: 0, piece: 'log' }],
+  },
+  'dock-throw': {
+    name: 'dock-throw',
+    description: 'Moving with the water 30 m above the first dock, a little out from its tip, with a parcel and letters for its recipient on the deck: throw them into the basket (or onto the dock) on the way past.',
+    start: {
+      raft: at(14), layout: STARTER, carried: 1, near: { kind: 'dock', index: 0, before: 30, out: 3.5 },
+      post: { contracts: [{ kind: 'parcel', dock: 'near' }, { kind: 'letters', dock: 'near' }] },
+    },
+  },
+  mooring: {
+    name: 'mooring',
+    description: 'At rest alongside the first dock\'s tip, the bear on the deck\'s edge by its mooring post, a parcel for its recipient aboard: Use ties up and the raft holds, Use again casts off.',
+    start: {
+      raft: at(14), layout: STARTER, carried: 0, bear: { x: 1.1, z: -1 }, near: { kind: 'dock', index: 0, before: 0.6, out: 1.8 },
+      post: { contracts: [{ kind: 'parcel', dock: 'near' }] },
+    },
+  },
+  landing: {
+    name: 'landing',
+    description: 'Moving with the water 35 m above the first landing\'s trading post, with 40 coins and letters for a dock further down: moor at the post to shop, pick a boon and take contracts.',
+    start: {
+      raft: at(14), layout: STARTER, carried: 1, near: { kind: 'post', index: 0, before: 35, out: 4 },
+      post: { coins: 40, contracts: [{ kind: 'letters', dock: 2 }] },
+    },
   },
   sinking: {
     name: 'sinking',

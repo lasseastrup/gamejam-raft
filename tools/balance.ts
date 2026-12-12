@@ -1,15 +1,18 @@
 // The balance report: how the bots fare on many generated rivers, and whether the generator keeps its invariants.
 // Runs spread over worker threads, so a thousand seeds take a couple of minutes (docs/PLAYTESTING.md §3).
 //
-//   npm run balance                       1,000 seeds: river invariants, then the helmsman and idle bots
+//   npm run balance                       1,000 seeds: river invariants, then the helmsman, idle and courier bots
 //   npm run balance -- --quick            what `npm run check` runs: 24 seeds, the helmsman twice (determinism),
-//                                         idle and chaos, and river invariants over 200 seeds
+//                                         idle, the courier on 12 and chaos on 8, and river invariants over 200 seeds
 //   npm run balance -- --seeds 1-200 --bots helmsman,chaos --scenario barrels
 //
-// Writes tmp/balance/report.json and report.md: each bot's outcomes, times, hits and cells lost, and where on the river its
-// failures happened (which segment kind), which says what to tune. Fails (exit 1) on a broken river invariant, a NaN,
-// a raft outside the river, a run that is not deterministic, or the M3a done line missed: the helmsman must get
-// through on at least 80 % of seeds and the idle bot must not (75 % for the helmsman on a quick run's few seeds).
+// Writes tmp/balance/report.json and report.md: each bot's outcomes, times, hits and cells lost, where on the river its
+// failures happened (which segment kind), which says what to tune, and for the courier its deliveries, pay and stamps.
+// Fails (exit 1) on a broken river invariant, a NaN, a raft outside the river, a run that is not deterministic, or a
+// done line missed: the helmsman must get through on at least 80 % of seeds and reach stretch 3 on 70 %, the idle bot
+// must not get through and must sink within stretch 2 on 95 %, and the courier must reach the harbour on 30 to 60 %
+// (M3a, M4). A quick run's few seeds hold looser lines: the helmsman 75 %, the courier through on some seed and
+// delivering something.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
@@ -34,6 +37,8 @@ interface RunSummary {
   hits: number;
   cellsLost: number;
   cargo: { loaded: number; aboard: number; whole: number };
+  /** The run's loop (sim/post): contracts delivered, failed and still owed at the end, pay, stamps, basket throws. */
+  post: { delivered: number; failed: number; owed: number; pay: number; stamps: number; baskets: number; passed: number };
   hash: string;
   deterministic: boolean;
 }
@@ -57,6 +62,10 @@ if (!isMainThread) {
     const summary: RunSummary = {
       seed: r.seed, bot: r.bot, outcome: r.outcome ?? 'unfinished', seconds: r.seconds, distance: r.distance,
       riverLength: r.riverLength, hits: r.hits, cellsLost: r.cellsLost, cargo: r.cargo, hash: r.hash, deterministic,
+      post: {
+        delivered: r.summary.deliveries.length, failed: r.summary.failed.length, owed: r.summary.undelivered, pay: r.summary.pay,
+        stamps: r.summary.stamps.total, baskets: r.summary.basketThrows, passed: r.summary.stretchesPassed,
+      },
     };
     parentPort!.postMessage({ kind: 'run', summary } satisfies Answer);
   });
@@ -69,14 +78,15 @@ async function main(): Promise<void> {
   const quick = opts.flag('quick');
   const seeds = opts.range('seeds') ?? range(1, quick ? 24 : 1000);
   const riverSeeds = quick ? range(1, 200) : seeds;
-  const bots = opts.string('bots', quick ? 'helmsman,idle,chaos' : 'helmsman,idle').split(',');
+  const bots = opts.string('bots', quick ? 'helmsman,idle,courier,chaos' : 'helmsman,idle,courier').split(',');
   const scenario = opts.string('scenario', 'drift');
   const started = performance.now();
 
   const jobs: Job[] = riverSeeds.map((seed) => ({ kind: 'river', seed }) as Job);
   for (const bot of bots) {
-    // Chaos only hunts for crashes, so a few seeds do; a quick run checks determinism on the helmsman.
-    const botSeeds = bot === 'chaos' && quick ? seeds.slice(0, 8) : seeds;
+    // Chaos only hunts for crashes, so a few seeds do; the courier is the slowest to run; a quick run checks
+    // determinism on the helmsman.
+    const botSeeds = quick && bot === 'chaos' ? seeds.slice(0, 8) : quick && bot === 'courier' ? seeds.slice(0, 12) : seeds;
     for (const seed of botSeeds) jobs.push({ kind: 'run', seed, bot, scenario, twice: quick && bot === 'helmsman' });
   }
   const answers = await pool(jobs, Math.max(1, Math.min(jobs.length, availableParallelism() - 2, 16)));
@@ -125,6 +135,13 @@ async function main(): Promise<void> {
         `${finished.length} kept every package whole`);
     }
     if (where.size) say(`- failures ended in: ${[...where.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ')}`);
+    const delivering = runs.filter((r) => r.post.delivered > 0).length;
+    if (delivering > 0) {
+      say(`- deliveries: mean ${mean(runs, (r) => r.post.delivered).toFixed(1)} a run (${mean(runs, (r) => r.post.baskets).toFixed(1)} into the basket), ` +
+        `${mean(runs, (r) => r.post.failed).toFixed(1)} failed, ${mean(runs, (r) => r.post.owed).toFixed(1)} still owed at the end; ` +
+        `pay ${mean(runs, (r) => r.post.pay).toFixed(0)} coins, ${mean(runs, (r) => r.post.stamps).toFixed(1)} stamps; ` +
+        `${delivering} of ${runs.length} runs delivered something`);
+    }
     // How far into the run each got (docs/GAME-DESIGN.md §10's bot targets): a run reaches a stretch once past the
     // start of its first segment, and sinks within it if it ends, short of the harbour, before the next one.
     if (!(SCENARIOS as Record<string, { river?: string }>)[scenario]?.river) {
@@ -134,6 +151,12 @@ async function main(): Promise<void> {
       for (let k = 1; k < stretches; k++) parts.push(`stretch ${k + 1} ${pct(reached(k) / runs.length)}`);
       const sankBy2 = runs.length - reached(2);
       say(`- reached ${parts.join(', ')}; sank within stretch 2 on ${pct(sankBy2 / runs.length)}`);
+      // M4's lines (docs/ROADMAP.md): on a full run's many seeds, the idle bot sinks within stretch 2 and the
+      // helmsman reaches stretch 3.
+      if (!quick && scenario === 'drift' && stretches >= 3) {
+        if (bot === 'idle' && sankBy2 / runs.length < 0.95) problems.push(`the idle bot sank within stretch 2 on ${pct(sankBy2 / runs.length)}, under 95 %`);
+        if (bot === 'helmsman' && reached(2) / runs.length < 0.7) problems.push(`the helmsman reached stretch 3 on ${pct(reached(2) / runs.length)}, under 70 %`);
+      }
     }
     const failed = runs.filter((r) => r.outcome !== 'finished').slice(0, 12);
     if (failed.length) say(`- first failures: ${failed.map((r) => `seed ${r.seed} ${r.outcome} at ${Math.round(r.distance)} m`).join('; ')}`);
@@ -144,6 +167,10 @@ async function main(): Promise<void> {
     const done = quick ? 0.75 : 0.8;
     if (bot === 'helmsman' && share < done) problems.push(`the helmsman got through on ${pct(share)} of seeds, under ${pct(done)}`);
     if (bot === 'idle' && !quick && share >= 0.8) problems.push(`the idle bot got through on ${pct(share)} of seeds: the river does not bite`);
+    if (bot === 'courier' && scenario === 'drift') {
+      if (!quick && (share < 0.3 || share > 0.6)) problems.push(`the courier reached the harbour on ${pct(share)} of seeds, outside 30 to 60 %`);
+      if (quick && (finished.length === 0 || delivering === 0)) problems.push('the courier never got through, or never delivered a thing');
+    }
     (report.bots as Record<string, unknown>)[bot] = { finished: share, outcomes: Object.fromEntries(by), where: Object.fromEntries(where), runs };
   }
 
