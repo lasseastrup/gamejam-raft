@@ -7,7 +7,7 @@ milestone starts or ends.
 |---|---|---|
 | M0 | Foundation and harness | done 2026-12-12; CI passes on GitHub, and the Pages deploy waits for Pages to be switched on |
 | M1 | The water lab | started 2026-12-12: the post pipeline and the new water, on branch `m1` |
-| M2 | The bear | started 2026-12-12: the retarget pipeline, on branch `m2`; the controller on branch `bear` |
+| M2 | The bear | started 2026-12-12: the bear built and checked, its animation runtime, the playground with a stand-in mover, the debug menu and filmstrips, on branch `m2`; the controller on branch `bear`; the owner gate waits for the controller (see below) |
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
 | M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, on branch `build` |
 | M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour), on branch `run` |
@@ -93,6 +93,29 @@ pipeline, the riverbed terrain with caustics, and a first pass of trees and rock
 - there are filmstrips of every move and state.
 
 **Owner gate: the bear is fun to move.** It runs like Featherless's Sasquatch and jumps like a platform hero.
+
+**Report (2026-12-12), branch `m2`.** Built:
+
+- `npm run art:bear` builds `public/models/bear.glb` (732 KB, 42 clips: 31 of Featherless's, 11 scripted) in about
+  10 s, the same bytes every time, and `src/sim/rules/climbs.json`, the climbs' root paths. `npm run verify:bear`
+  passes all 21 checks, foot sliding at every gait included (at most 1.3 cm a step), and draws a contact sheet per
+  clip.
+- The animation runtime, `src/render/bear/` ([BEAR §5](BEAR.md#5-the-animation-runtime)): `BearView` draws the
+  sim's `BearSnap` between two ticks, blending poses by hand, with squash and stretch, lean and bank, the float,
+  foot IK on the rocking deck, paws on edges and the tiller, and a head look. The settled playback rates: walk 0.67,
+  run 0.28, sprint 0.189, sneak 0.506, wade 0.77 per m/s.
+- `dev/bear.html`, the playground ([PLAYTESTING §7](PLAYTESTING.md#7-dev-pages-and-scenarios)), with the animation
+  viewer and the debug menu (`src/ui/debugMenu.ts`: every value in `src/sim/rules`, the look and `BEAR_LOOK`, with
+  dots and Copy changes). Until the controller lands, a stand-in mover drives the bear there.
+- `npm run filmstrip`: 42 films, 64 filmstrips in about 5 s. Looking at them found and fixed: the swim under the
+  surface, the jump clips' arms flung out level, a crate hiding the face, the letters reading as a belt, the bear
+  bent double at the tiller with the oar in its side, a stop that ran on, a teeter too quick to see, and two
+  Featherless clips that key only part of the body (Hands_Hold_Up's left arm and the spray reactions' arms stay in
+  the bind pose, straight out; [BEAR §2](BEAR.md#2-the-animations)).
+
+Not done here: the controller and its tests (branch `bear`), and so the owner gate, which needs the real moves;
+the game drawing the bear (M3b wires `BearView` into `src/render/view.ts`); the pick-up and put-down reach. When the
+controller lands, the playground and the films switch to it from the stand-in.
 
 ### M3a: River and raft sim (parallel C)
 

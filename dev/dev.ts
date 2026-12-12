@@ -29,6 +29,12 @@ section('Rivers', 'Every seed generates its own river. The map draws one from ab
   ['seed 2', '?seed=2'],
   ['seed 3', '?seed=3'],
 ]);
+section('The bear', 'Its playground (keys, a debug menu with backquote, the animation viewer with V) and its spots.', [
+  ['playground', 'dev/bear.html'],
+  ['in the pool', 'dev/bear.html?spot=pool'],
+  ['on the platform', 'dev/bear.html?spot=platform'],
+  ['a contact sheet', 'dev/bear.html?view=sheet&clip=Run_Moderate_02'],
+]);
 section('Scenarios', 'Named starting situations (src/sim/scenarios), on seed 1.',
   Object.values(SCENARIOS).map((s) => [s.name, `?scenario=${s.name}&seed=1`]));
 section('Bots', 'A bot plays the drift scenario while you watch.',

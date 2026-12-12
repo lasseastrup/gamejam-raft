@@ -33,7 +33,8 @@ the most important document after the architecture. Commands marked with a miles
 | `npm run check` | What every agent runs before calling work done: typecheck, checks, tests, `npm run balance -- --quick`, build, smoke on the build. About 50 s. `--software` for SwiftShader, `--no-smoke` without a browser (say so). |
 | `npm run shots [-- --compare]` | From M1: the look gallery, and before/after diffs against the approved shots |
 | `npm run balance` | The bots on 1,000 generated rivers, spread over worker threads (about 8 minutes on 24 cores), and the river invariants on every one. It reports outcomes and where on the river failures happened, writes `tmp/balance/report.md`, and fails on a broken invariant or a missed done line. `--quick` (24 seeds, the helmsman twice for determinism, idle and chaos, invariants over 200 seeds, about 20 s) is what `npm run check` runs. `--seeds 1-200 --bots helmsman,chaos --scenario barrels` picks. |
-| `npm run art:bear` / `npm run verify:bear` | From M2: build and check the bear (needs Blender 5.1 and the Featherless folder) |
+| `npm run art:bear` / `npm run verify:bear` | Build the bear (needs Blender 5.1 and the Featherless folder, `FEATHERLESS_DIR`), and check it: bones, clips, foot sliding at each gait's speed, soles, facing, and a contact sheet per clip in `tmp/bear/sheets/` ([BEAR §3](BEAR.md#3-the-retarget-pipeline)) |
+| `npm run filmstrip [-- --only jump,dive]` | The bear's filmstrips: every move and state in its playground, 8 frames 100 ms apart round each moment worth seeing, in `tmp/filmstrips/` ([§7](#7-dev-pages-and-scenarios)) |
 
 ## 3. Headless runs and bots
 
@@ -104,8 +105,8 @@ It fails on page or console errors, a blank or frozen frame, a broken invariant 
 river), or a hash Node does not reproduce.
 
 Still to come: performance budgets measured with `--perf` in a headed window placed off-screen, because headless
-frame pacing differs (M1), and `filmstrip-*.png`, 8 frames 100 ms apart around events, for motion and animation
-(M2, with the bear).
+frame pacing differs (M1). Motion and animation are judged on the bear's filmstrips ([§7](#7-dev-pages-and-scenarios)),
+not on playtest shots 10 s apart.
 
 ## 5. Sessions: an agent plays
 
@@ -155,8 +156,25 @@ yet built.
   The pages below arrive with their milestones.
 - **`dev/water.html`** (M1) is the water lab: the sample river with sliders for every water value, the times of day
   and the quality tiers.
-- **`dev/bear.html`** is the bear's playground: steps, boxes and docks at several heights, a pool to swim in,
-  packages to catch, a drifting, turning, rocking platform that stands in for the raft, and an animation viewer.
+- **`dev/bear.html`** (M2) is the bear's playground: ground with a runway, 0.2 m steps up to a 1.2 m landing, boxes
+  of 0.5 to 2 m to climb and hang from, 15° and 25° ramps, a pool with a shallow end and docks at three heights, and
+  a drifting, turning, rocking platform with a tiller that stands in for the raft. Letters, parcels and a crate lie
+  about (P tosses one at the bear, K knocks it over, J jolts it). Keys are the game's (WASD, Space, Shift, E, F, Q);
+  drag and wheel turn and pull the camera; the bar's buttons put the bear at each spot; V opens the **animation
+  viewer** (any clip at any time, scrubbed); backquote opens the debug menu ([§8](#8-debug-api-and-url-parameters)).
+  Until the controller lands (`src/sim/bear`, its own branch), a stand-in drives the bear (`dev/bear/mover.ts`):
+  Rapier's character controller and every state, with the moves' numbers from [BEAR §4](BEAR.md#4-the-controller)
+  but none of their care. Judge the animation on it, not the moves.
+  - `window.__bear` drives it from a tool: `state()`, `pause()`, `step(n, input)`, `hold(input, ticks)`,
+    `reset(spot)`, `place(spot)`, `toss()`, `knock()`, `emote(name)`, `tune('BEAR_LOOK.fade', 0.1)`, `changes()`,
+    `tunables()`, `films()` and `film(name)`. `?paused` starts it paused, `?spot=pool` at a spot.
+  - **Filmstrips:** `npm run filmstrip` plays the films in `dev/bear/films.ts` (one per move and state: walking to
+    sprinting, the skid, every jump, the pound, the dive and slide, hanging, shimmying and climbing, the teeter, steps
+    and ramps, wading and swimming, each carry, throwing, catching, putting down, the platform, the tiller, knocks,
+    stumbles, drops and the emotes) and writes `tmp/filmstrips/filmstrip-<film>-<n>.png`: 8 frames 100 ms apart round
+    each moment a film names (a take-off, a landing, a catch, a state's first tick, or a time), each frame labelled
+    with its time and the bear's state, and `index.html` with them all. About 5 s for all 42 films. It fails when a
+    film's moments never happen, and names the ones that did not.
 - **`dev/raft.html`** is a pool with a raft, cargo and the builder.
 - **`dev/hud.html`** shows every HUD state.
 - **Scenarios** (`src/sim/scenarios/index.ts`) are named, hand-made starting situations: a place on the river, a
@@ -218,12 +236,14 @@ yet built.
   (hours, e.g. `18.5`), `?touch=1` (touch controls on a desktop), `?debug` (a metrics panel), `?record` (offers the
   run as a file at the end), `?replay=<url>` (a replay or a `tmp/runs` file; on the dev server
   `?replay=/tmp/runs/7-helmsman-drift.json` works). `?weather` comes with weather (M1).
-- **The debug menu** (M2, backquote) uses Shred Planet's tuning-registry pattern:
-  - sliders for every value in `src/sim/rules` and the look;
-  - a dot on each changed value;
-  - **Copy changes**, which gives JSON an agent writes back into the code.
+- **The debug menu** (`src/ui/debugMenu.ts`, backquote) uses Shred Planet's tuning-registry pattern:
+  - sliders for every value in `src/sim/rules` (found by `import.meta.glob`, so a new rules file shows up by itself),
+    the look and the bear's animation numbers, with a filter box;
+  - a dot on each changed value (click it to put the value back);
+  - **Copy changes**, which gives JSON by file an agent writes back into the code; **Reset all**.
 
-  It is how the owner tunes feel by hand at the gates, and hands the result to an agent.
+  It is how the owner tunes feel by hand at the gates, and hands the result to an agent. It is built and in the bear
+  playground; the game's own backquote wiring comes with M3b.
 - **`?debug=render`** (M1) overlays `renderer.info` and per-pass GPU timings where the timer query exists: the first
   place to look when a frame goes over budget. Today `?debug` shows the frame times, draw calls and hash.
 - **Test servers** run Vite with hot reload and the file watcher off. Another agent saving a file must not reload a

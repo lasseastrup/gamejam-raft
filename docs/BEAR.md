@@ -40,25 +40,26 @@ adding one of its clips is a line in the clip manifest (`art/bear/clips.json`), 
 | Standing | Idle. After 8 s of standing, now and then Idle_02, Stretching_01 or Stretching_02. | Featherless |
 | Walking and running | Walk at 1 m/s, Run_Moderate_02 at 2.5 and 4 m/s, Run_Fast_03 at 5.5 m/s, blended by speed as Featherless does ([§5](#5-the-animation-runtime)) | Featherless |
 | A heavy load | Sneak_01 on the legs | Featherless |
-| Carrying | Hands_Hold_Up for both paws held high; a low one-paw carry | Featherless; script |
+| Carrying | A two-paw carry in front of the chest; a low one-paw carry at the hip. Featherless's Hands_Hold_Up keys only the right arm (its left stays in the bind pose, straight out), so it is not used. | script |
 | Jumping | Jump (take-off), Falling, Jump_Landing_Idle and Jump_Landing_Run; Landing_Medium after a long fall | Featherless |
-| Long jump, ground pound, dive, belly slide | A stretched leap, a tuck and spin, a slam, a dive and a belly slide. Slide_Fast rolls out of a slide, and Landing_Medium is the pound's squash. | script; Featherless |
+| Long jump, ground pound, dive, belly slide | A stretched leap, a tuck and spin, a slam, a dive and a belly slide. The bear pushes up out of a slide with the end of the get-up, and Landing_Medium is the pound's squash. (Featherless's Slide_Fast is a slide from standing into a sit, not a roll out of one: it is baked but unused.) | script; Featherless |
 | Skidding | A lean-back skid | script |
 | Hanging from an edge | Ledge_Wall_Idle to hang, Ledge_Wall_Move to shimmy, Climb_Low and Climb_High to climb up. The climbs carry root motion ([§3](#3-the-retarget-pipeline)). | Featherless |
-| Teetering at an edge | Idle_Ledge_Transition into Walk_Balance | Featherless |
+| Teetering at an edge | Walk_Balance, arms out. (Idle_Ledge_Transition turned out to be a jump up to a hang, not a teeter: baked, unused.) | Featherless |
 | Wading near the banks | Walk_Wade_Max and Walk_Wade_Max_Idle | Featherless |
-| Swimming | Crawl, levelled out in the water: a bear's doggy paddle. Walk_Wade_Max_Idle treads water. Featherless's `lagoon` web prototype also swims with Featherless clips, Crawl among them. | Featherless |
+| Swimming | Crawl (a walk on all fours) pitched head up in the water: a bear's doggy paddle, the head just out. Walk_Wade_Max_Idle treads water. Featherless's `lagoon` web prototype also swims with Featherless clips, Crawl among them. | Featherless |
 | Climbing aboard | Climb_Low | Featherless |
-| At the tiller | Paws on the oar by IK, the spine turned with the sweep, legs braced in Sneak_Idle | procedural; Featherless |
-| Picking up, putting down | A quick reach: the hips dip and the paws go to the item by IK, in 0.25 s | procedural |
+| At the tiller | Standing up (Idle), paws on the oar by IK, the spine turned with the sweep, legs braced in Sneak_Idle | procedural; Featherless |
+| Picking up, putting down | A quick reach: the hips dip and the paws go to the item by IK, in 0.25 s. Not built yet: the package moves between the paws and the ground at once. | procedural |
 | Throwing | Wind-up, release (on the throw event) and follow-through | script |
 | Knocked over | A fall and a get-up | script |
-| Splashed by a wave | Spray_Reaction_01 or Spray_Reaction_02 | Featherless |
+| Splashed by a wave | Spray_Reaction_01 or Spray_Reaction_02, on the neck and head only: they key nothing else. A stumble adds the skid's arms thrown out. | Featherless; script |
 | Deliveries | Celebrate_01 after a basket throw, Wave to recipients (upper body only), Dance_01 at the harbour, Dialogue_Nod and Dialogue_Shake at the post office | Featherless |
 
 **Scripted clips** are keyed by Python in the bear build (`art/bear/clips/*.py`): a few strong poses per clip on the
 bear's 18 bones, with eased curves. An agent edits them like code and checks them on the build's contact sheets. The
-list: the low carry, long jump, ground-pound tuck and slam, dive, belly slide, skid, throw, and the fall and get-up.
+list: the two-paw and low carries, long jump, ground-pound tuck and slam, dive, belly slide, skid, throw, and the
+fall and get-up.
 
 ## 3. The retarget pipeline
 
@@ -79,7 +80,7 @@ list: the low carry, long jump, ground-pound tuck and slam, dive, belly slide, s
    edge and the sim stays the only authority on where the bear is.
 5. Export glTF with every frame kept, then compress it with gltf-transform.
 
-`art/bear/verify.mjs` (extended) checks:
+`npm run verify:bear` (`tools/verify-bear.ts`) checks:
 
 - the bone list, clip names and durations against the clip manifest;
 - foot sliding for each locomotion clip at its matching speed;
@@ -187,44 +188,70 @@ The sim decides what the bear does, and `src/render/bear/` decides how that look
 can never break determinism. The climbs are the one place a clip shapes movement, and they do it through baked data
 the sim reads ([§3](#3-the-retarget-pipeline)).
 
-**What the sim hands over**, for each bear and tick:
+**What the sim hands over**: `BearSnap` (`src/render/bear/snapshot.ts`), the `bear` field of `Sim.snapshot()`, one
+per tick:
 
-- its state and the time in it;
-- speed and vertical speed relative to the ground, facing and turn rate;
-- carry style (none, low, high, heavy) and the throw's aim (0–1);
-- the tiller's sweep angle and the water depth;
-- the tick's events.
+- `state` (ground, teeter, air, longJump, pound, dive, slide, hang, climb, swim, station, stunned), `stateTime` (0 on
+  its first tick) and `phase` within it (`tuck`/`slam`, `low`/`high`, `windup`/`release`/`follow`, `down`/`up`,
+  `step`);
+- the feet's position and facing in the world, and, while it stands on a moving body, its pose in that body's frame
+  (`groundBody`, `lx ly lz lyaw`), so the bear rides a rocking raft without a frame of lag;
+- velocity relative to the ground, what the stick wants, `grounded` and the ground's normal;
+- carry style (none, low, high, heavy) and what it carries, and the throw's aim;
+- the edge it hangs from, climbs or teeters on; the tiller's grips and sweep; the water's surface and the feet's
+  depth under it; the ground's jolt;
+- the tick's events: took off (jump, long jump, hop, climb, climb out), landed (with the impact speed), pounded,
+  dove, caught, threw, put down, grabbed an edge, climbed, splashed, stumbled, knocked over, got up, stepped on and
+  off the tiller.
 
-**Layers.** three's `AnimationMixer` has no avatar masks, so the build splits each clip by bone into parts: legs
-and hips, spine and head, and each arm. Each part is its own action with its own weight, which gives the layers
-Featherless's animator has:
+**`BearView`** (`src/render/bear/bearView.ts`) is all a scene needs:
 
-- **Body:** idle, locomotion, air, swim, hang, climb, stunned.
-  - Locomotion is Featherless's speed-matched blend: Walk at 1 m/s, Run_Moderate_02 at 2.5 and 4 m/s and
-    Run_Fast_03 at 5.5 m/s, played at 0.7, 0.3, 0.3 and 0.22 times the speed in m/s.
-  - Neighbouring clips keep their phases in step, as Unity's blend does.
-  - The rates are a start: the foot-slide check tunes them for the bear's shorter legs.
-- **Arms:** the carry poses take over the arm tracks in 0.25 s, as Featherless's hold layers do. The reach and the
-  throw play here, so the legs keep running.
-- **Legs:** a heavy load blends in Sneak_01 at 0.55 times the speed, up to a weight of 0.8 reached at 0.6 m/s, as
-  Featherless's burdened walk does.
-- **One-shots** over the rest: celebrate, wave (upper body), spray reaction, the landing squash.
+```ts
+const bear = await BearView.load('./models/bear.glb');      // shares the model per URL; recipients: load(url, tint)
+scene.add(bear.object);
+bear.noteTick(snap.bear);                                     // each tick, so no event is missed
+bear.update(prev.bear, next.bear, alpha, dt, groundMatrix);   // each frame; the ground's matrix when on a body
+bear.carryPlace(next.bear.carry, mesh.position, mesh.quaternion);  // a carried package's place
+bear.look = target;                                           // or null: where the head turns
+```
 
-Crossfades start at 0.1 s into and out of the air and 0.2 s elsewhere, and are tuned on filmstrips. The speed that
-drives the blend is smoothed, as Featherless smooths it.
+It also has `groundAt` (a callback giving the ground's height under a paw, for the foot IK), `setTint`, `emote(name)`
+through `animator`, `showClip` for viewers, `bonePosition`, `describe` and `dispose`.
 
-**Procedural layers** run after the mixer, in this order. Each frame first puts back the clip pose, because three's
-mixer only writes bones whose value changed (a Shred Planet lesson).
+**Poses, not a mixer.** The runtime samples each clip itself and blends poses by weight, then writes every bone each
+frame, so nothing a procedural layer did last frame lingers (three's mixer writes only what its actions touch, the
+Shred Planet lesson) and a clip can follow the sim's clock exactly: a climb, a dive or a slam plays at the state's own
+time. Parts mask the blend per bone: legs and hips, spine and head, and each arm.
 
-1. **Squash and stretch** on take-off, landing and the ground pound: the cartoon snap that makes the moves read from
-   the river camera.
-2. **Lean and bank** into acceleration and turns, starting from Featherless's lean values.
-3. **In the water** the body levels out for the paddle and bobs with the surface.
-4. **Foot IK**: two-bone legs and a pelvis drop put the paws on the round, rocking logs rather than on the flat
-   collider the capsule walks on.
-5. **Arm IK**: paws on the tiller's grip (the spine turns with the sweep, so steering reads from far away), on a
-   carried package, on the edge while hanging.
-6. **Head look**: at the throw's target, at the next hazard from the tiller, at a package flying past.
+- **Body:** one source per state, crossfaded (0.1 s into and out of the air, 0.2 s elsewhere, at once into a
+  teeter). Locomotion is Featherless's speed-matched blend: Walk at 1 m/s, Run_Moderate_02 at 2.5 and 4 m/s and
+  Run_Fast_03 at 5.5 m/s, played at 0.67, 0.28, 0.28 and 0.189 times the speed in m/s (the foot-slide check's
+  numbers for the bear's legs), all on one shared phase; deeper than 0.45 m it wades (Walk_Wade_Max, 0.77). After
+  8 s of standing come Stretching_01, Idle_02 and Stretching_02 in turn. Braking hard at speed plays the skid.
+- **Arms:** the carry poses take over the arms in 0.25 s. **Legs:** a heavy load blends in Sneak_01 at 0.506 times
+  the speed, up to 0.8 by 0.6 m/s; at the tiller Sneak_Idle braces the legs at 0.6.
+- **One-shots** over the rest: the landings (Jump_Landing_Idle under 1.5 m/s, Jump_Landing_Run on the upper body
+  above, Landing_Medium for an impact over 11.5 m/s and the pound), the throw from its wind-up, the spray reactions,
+  getting up out of a slide, and emotes.
+- The shown speed follows the real one at once from standing, smoothed over 0.25 s at full speed and a few times
+  faster when slowing.
+
+**Procedural layers**, in this order:
+
+1. **Squash and stretch**: stretched by vertical speed in the air (up to 12 %), squashed 16 % on landing (more for
+   the pound).
+2. **Lean and bank** into speed (after 0.2 s of moving) and turns, Featherless's values.
+3. **In the water** the body pitches about the hips, leaning in when treading and head up when paddling, and floats
+   with the head 0.14 m out, bobbing.
+4. **Foot IK**: the paws onto the ground under each (the round, rocking logs, not the flat collider), the hips
+   dropping for the lower one; ground further than 0.35 m counts as none, so a paw over a drop stays level.
+5. **Arm IK and arm fixes**: paws on the edge while hanging and on the tiller's grips (the spine turns with the
+   sweep, so steering reads from far away); in the air the jump clips' level arm fling comes down 35° and forward
+   10°; a crate is held 30° lower than a parcel, below the face.
+6. **Head look** toward `look`, within 50°.
+
+Every number is in `src/render/bear/tuning.ts` (`BEAR_LOOK`), tunable live in the playground's menu
+([PLAYTESTING §7](PLAYTESTING.md#7-dev-pages-and-scenarios)).
 
 **Recipients** reuse the skeleton, the clips and this runtime with their own idle and wave, and dispose their
 skeletons when they leave.

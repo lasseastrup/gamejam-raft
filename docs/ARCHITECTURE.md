@@ -38,8 +38,8 @@ has hardware WebGPU, and because the sim never touches the renderer, a move woul
 CLAUDE.md, AGENTS.md            what every agent reads first (AGENTS.md points to CLAUDE.md)
 docs/                           ARCHITECTURE (the contract), GAME-DESIGN, BEAR, LOOK, PLAYTESTING, ROADMAP,
                                 DECISIONS, SOURCES, ASSETS; archive/ holds the superseded plans
-art/bear/                       build_bear.py, clips.json (the clip manifest), clips/ (scripted clips),
-                                verify.mjs, renders/
+art/bear/                       build_bear.py, clips.json (the clip manifest), clips/ (scripted clips); built by
+                                tools/art-bear.ts, checked by tools/verify-bear.ts
 art/kits/                       Blender scripts for raft pieces, packages, docks, buildings
 public/                         built assets only (each with a line in docs/ASSETS.md)
 shots/                          the look gallery's shot list and approved pictures
@@ -58,8 +58,8 @@ src/sim/                        pure TypeScript: no DOM, no three.js; runs in No
 src/render/                     three.js: renderer, quality, sky, water/, terrain/, vegetation/, raft/, bear/,
                                 cargo/, fx/, camera
 src/game/                       the browser: the loop, input (keyboard, gamepad, touch), the window.__game test
-                                API, URL parameters, the debug menu
-src/ui/, src/audio/             HUD and menus (DOM), sound
+                                API, URL parameters
+src/ui/, src/audio/             HUD, menus and the debug menu (DOM), sound
 dev/                            a page per part: water, bear, raft, river, hud
 tools/                          sim, balance, playtest, session and rp, shots, smoke, checks, check
 ```
@@ -281,6 +281,18 @@ What M0 settled ([LOOK.md](LOOK.md) has the reasons):
 - **Quality tiers** (`render/quality.ts`): phone, medium and high, from the GPU's name and the user agent, or
   `?quality=`. They set pixel ratio, antialiasing, shadow size, tree and rock counts, terrain step and the
   normal-map size.
+
+What M2 settled ([BEAR §5](BEAR.md#5-the-animation-runtime)):
+
+- **The bear is drawn by `src/render/bear/`** and nothing else: `BearView` takes the sim's `BearSnap` at two ticks
+  (the `bear` part of the snapshot, `src/render/bear/snapshot.ts`) and draws between them. The controller that
+  writes it is `src/sim/bear/`; the two meet only in that interface, so either can change behind it.
+- **It blends poses itself** instead of using three's `AnimationMixer`: it samples each clip at a time it chooses
+  (often the sim's own state time), blends by weight per bone part, writes every bone each frame, then runs the
+  procedural layers (squash, lean, float, foot and arm IK, head look). Its numbers are `BEAR_LOOK`
+  (`src/render/bear/tuning.ts`).
+- **On a moving body** the view places the bear by its pose in that body's frame (`groundBody` and `lx ly lz lyaw`)
+  and the body's interpolated matrix, so it rides a rocking raft without lag or slip.
 
 ## 7. Save data, UI and audio
 
