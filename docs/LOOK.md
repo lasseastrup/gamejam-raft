@@ -355,7 +355,10 @@ machine, with main before it (6e8853c):
 - Building the whole river at load, on `phone`: 0.6 s for the longest of 300 rivers (1.3 km; ground 0.34 s, water
   0.2 s, props 0.05 s), 3.0 s with the CPU slowed 4×, 17–22 MB of geometry; a five-stretch river (1.8 km) 0.8 s and
   4 s ([ARCHITECTURE §6](ARCHITECTURE.md#6-rendering-structure) says why nothing is streamed yet).
-- The camera rig costs about 10 µs of CPU a frame.
+- The camera rig costs about 10 µs of CPU a frame. On the GPU (`npm run perf -- --only game --uncapped`, interleaved
+  with main at 7ba6e4e on the same machine at the same time) it makes no difference beyond the noise of other agents'
+  work: quiet samples took 2.6–3.9 ms a frame on main and 3.1–3.5 ms with the camera, and both 11–14 ms while another
+  agent loaded the GPU.
 
 ## 8. How we know it looks great
 
