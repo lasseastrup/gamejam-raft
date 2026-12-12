@@ -26,14 +26,18 @@ export interface CameraGround {
 export const RIVER_CAMERA = {
   fov: 50,
   distance: 16, distanceSize: 5, distanceSpeed: 4, distanceMost: 24,
-  pitch: 48, pitchSize: -1.5, pitchSpeed: -7,
+  pitch: 48, pitchSize: -1.5, pitchSpeed: -5,
   ahead: 8, aheadSize: 2, aheadSpeed: 8,
   /** m, the raft's half diagonal: the starter raft (3 by 4 cells) is small, one of 5 by 7 big. */
   small: 2.5, big: 4.3,
   /** m/s: drifting on calm water, and racing down rapids. */
   slow: 1.2, fast: 4.5,
-  /** Degrees: the top of the screen stays this far below the horizon, so the far ground (and the world's edge) stays out. */
-  horizon: 2,
+  /**
+   * The top of the screen shows the ground at most `reach` m past the raft, and stays at least `horizon` degrees below
+   * the horizon: a fast raft sees 40 s of river ahead without the frame filling with far-off land, which costs draw
+   * calls and triangles (on a phone held upright, fast water drew 189 calls and 454k triangles without it).
+   */
+  reach: 200, horizon: 2,
   /** How far down the screen the raft may ride: in landscape, and on a phone held upright, above the thumbs' buttons. */
   raftLow: 0.82, raftLowPortrait: 0.64,
   /** A phone held upright: a wider view from further back and higher, which sees further down the river. */
@@ -257,12 +261,13 @@ export class CameraRig {
     const D = move(this.distance, distance, C.smooth.frame);
     const e = MathUtils.degToRad(move(this.pitch, pitch, C.smooth.frame));
     const h = D * Math.sin(e), b = D * Math.cos(e);
-    // How far ahead it may look: no further than keeps the raft above `raftLow` and the horizon off the screen.
+    // How far ahead it may look: no further than keeps the raft above `raftLow` and the far land off the screen.
     const half = MathUtils.degToRad(fov / 2);
     const low = MathUtils.lerp(C.raftLow, C.raftLowPortrait, kPortrait);
     const below = Math.atan((2 * low - 1) * Math.tan(half));
     const byRaft = e - below > 0.01 ? h / Math.tan(e - below) - b : Infinity;
-    const byHorizon = h / Math.tan(half + MathUtils.degToRad(C.horizon)) - b;
+    const top = Math.max(MathUtils.degToRad(C.horizon), Math.atan2(h, b + C.reach));
+    const byHorizon = h / Math.tan(half + top) - b;
     const L = Math.max(0, Math.min(move(this.ahead, ahead, C.smooth.frame), byRaft, byHorizon));
     const halfWide = D * Math.tan(half) * Math.max(aspect, 0.2);
     const lean = MathUtils.clamp(C.dock.toward * basket, -C.dock.most * halfWide, C.dock.most * halfWide) * dock;

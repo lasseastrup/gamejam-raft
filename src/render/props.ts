@@ -510,9 +510,9 @@ export class PropsView {
     this.wind.value.set(time, strength, 0);
   }
 
-  /** Thins out trees nearer the camera than about half of `distance` (m, the camera to the raft); 0 shows them all. */
+  /** Thins out trees nearer the camera than 35-75 % of `distance` (m, the camera to the raft); 0 shows them all. */
   setFade(distance: number): void {
-    this.fade.value.set(0.3 * distance, 0.62 * distance);
+    this.fade.value.set(0.35 * distance, 0.75 * distance);
   }
 
   dispose(): void {
