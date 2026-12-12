@@ -11,7 +11,7 @@ milestone starts or ends.
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
 | M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main. Still to do: the bear's model in the game, Grab and Use wired to building and the slipway's lever, streaming chunks and the river camera |
 | M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main |
-| M5 | Roguelike variety | not started |
+| M5 | Roguelike variety | started 2026-12-12: whirlpools and beaver dams, merged into main |
 | M6 | Polish | not started |
 
 After M0, M1, M2 and M3a can run at the same time, each in its own branch, because each owns its own folders:
@@ -337,8 +337,6 @@ the helmsman reaches stretch 3 on 94 % (target 70 %) with 0.2 hits a run. The in
 with about 6 trees each. The trees are drawn as the banks' pines toppled, with their root plates, and are on the
 dev map; the `strainer` scenario and two gallery shots show one. The input quantizer now keeps a stick inside the
 unit circle, so a replay plays exactly what its live run did (the `build` branch found the case); SIM_VERSION 12.
-Still to come for the river: low bridges, and the numbers again once the bear's controller rides the raft.
-
 **Progress (2026-12-12): low bridges.** With the bear's controller riding the raft, the river's dangers still meet
 their targets, and the last of M4's hazards is in. A plank footbridge on timber trestles crosses a glide or a narrows
 in about half of all stretches (more often further down: 1.5 a river), its deck 2.0–2.4 m over the highest water
@@ -369,6 +367,20 @@ by its grip).
 - a balance pass over 300 seeds.
 
 **Done when:** the balance report meets its targets and the gallery covers every biome.
+
+**Progress (2026-12-12): whirlpools and beaver dams.** Two of M5's hazards are in. A whirlpool forms in the slack
+water where fast water spills into a glide or a bend (about one a river, more often further down). It is a vortex
+in the flow field: it halves the river's flow toward its eye, turns the water round it and sinks the surface into a
+hollow, and the water's shader draws the hollow and wound foam streaks from the same numbers. A raft carried
+through the eye is swung round and comes out below, the stuck rule spares a raft inside one, and the helmsman keeps
+clear of the core. The first version stilled the river entirely and pulled hard inward: it held rafts for minutes,
+and the helmsman timed out circling on 7 % of rivers. A beaver dam closes a fork's slow channel: the pond behind it
+barely moves, the water above the island leans toward the open channel, and a raft that drifts into the pond comes
+to rest against the dam. The line finder treats a dammed channel as shut from the island's head down (`whirlpool`,
+`dam` and `dam-pond` scenarios, nine tests, four gallery shots). Over 200 rivers the idle bot fails within
+stretch 2 on 95 % and the helmsman reaches stretch 3 on 95 % (the harbour on 93 %); the invariants hold over 300.
+SIM_VERSION 15. Forks are still rare (two in 300 rivers, both dammed): a 160–240 m fork fits only near a stretch's
+start. Making them common comes with the five-stretch river.
 
 ### M6: Polish
 

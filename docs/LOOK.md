@@ -253,6 +253,14 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   a cap under the stringers and two braces out to the deck's edges), and log cribs under each end where it leaves
   the water and where it comes to rest on the bank. Trees and rocks keep off the banks where a bridge comes ashore.
   One merged mesh in vertex colours for all of a river's bridges. Gallery: `bridge-noon` and `bridge-under`.
+- **Whirlpools** (M5, `src/render/water/`): the surface sinks into the whirlpool's hollow (normals from the sim's
+  own slope, half as steep again so the dip reads from the bank), and thin foam streaks wind round it in a loose
+  spiral, five arms that break off and start again along their length, turning at half the core's rate. The water
+  mesh is fine within its reach. Gallery: `whirlpool-noon` and `whirlpool-caught`.
+- **Beaver dams** (M5, `src/render/dams.ts`): a bank of sticks and mud across the channel. Lumps of mud pack into a
+  ridge, a few hundred sticks lie across it askew, peeled pale or barked dark, more lean on both faces (the pond's
+  side packed with them), and mud and a few leafy twigs still green line the crest. One merged mesh in vertex
+  colours. Gallery: `dam-noon` and `dam-pond`.
 - **Not built:** LODs and impostors (the budgets hold without them), Blender kits (the jetties are M4's code), life.
 
 ## 5. The bear and props on screen

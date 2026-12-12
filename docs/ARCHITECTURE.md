@@ -289,13 +289,24 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
     (`buildBridges`, with the deck as a slab from bank to bank) and `src/render/bridges.ts` draws them as timber.
     `structures/bridges.ts` (`deckOverhead`) tells the bear (`BearWorld.overhead`) when its head is in a deck
     as what it stands on carries it on: the deck holds it back as a jolt of `JOLT.bonk`;
+  - whirlpools (`RiverSpec.whirlpools`, `RiverField.whirlpools`, `WHIRLPOOLS`): a Rankine vortex laid over the
+    flow. `sample()` (`swirl`) stills the river's own flow toward the eye by `hold`, adds the swirl (solid inside
+    the core, falling as 1/r outside it, faded out over the outer half of the reach) with a slight inward `pull`,
+    and sinks the surface into the hollow such a vortex makes, slope and all, so floating things slide in; the core's
+    edge churns. `lines.ts` keeps a line `avoid` m off the core, the stuck rule spares a raft inside the reach, and
+    the water's shader draws the hollow and the foam streaks from the same numbers (`uWhirlA`, `uWhirlB`) on a
+    mesh that is fine there;
   - forks (`RiverSpec.forks`, `RiverField.forks`, `island(s)`): an island parts the river into two channels that
     rejoin below it. Each channel has its own width, depth and share of the discharge (`FORKS`), so one runs fast
     and shallow and the other slow. The field blends the one channel into the two over `FORKS.ramp` m at each end,
     turns the water outward round the island's head and back in round its tail, and reports the island as dry land
     (`inChannel` false, `groundY` rising from its edges like a bank). There `halfWidth(s)` spans both channels
     and the island. Physics stands the island as a row of pillars along its spine (`buildIslands`), and
-    `lines.ts` treats it as a bank, so a line takes one channel or the other.
+    `lines.ts` treats it as a bank, so a line takes one channel or the other;
+  - beaver dams (`ForkSpec.dam`, `RiverField.dams`, `DAMS`): a fork's slow channel closed at a share along its
+    island. That channel keeps `seep` of the river and the fast one the rest, and above the parting the water on
+    the dam's side leans toward the open channel (`damTurn`). Physics stands the dam as a fixed block (`buildDams`),
+    `lines.ts` treats its channel as shut from the island's head down, and `src/render/dams.ts` draws it.
 
   The boulders are also static cylinders in Rapier (`physics/banks.ts`), from the bed to above any deck.
   `river/lines.ts` finds the clear line a raft of a given width can take down a stretch: a grid search along and
@@ -306,8 +317,9 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   the sample river for `bend` and `narrows`, the rock river's boulder for `ram` and `knock`, the falls river's
   3 m waterfall for `falls` and `plunge`, the fork river's island for `fork`, the strainer river's fallen tree on
   the outside of a sharp bend for `strainer`, the bridge rivers' low bridge for `bridge` (2.1 m over the water)
-  and `low-bridge` (1.5 m, under a standing bear), and the lab river (every kind of water in 530 m, for M1's water
-  lab) for `lab`. A `PolylineRiver` keeps its `spec`, so a test can build the same river with a part left out.
+  and `low-bridge` (1.5 m, under a standing bear), the whirlpool river's whirlpool for `whirlpool`, the dam river's
+  dammed fork for `dam` and `dam-pond`, and the lab river (every kind of water in 530 m, for M1's water lab) for
+  `lab`. A `PolylineRiver` keeps its `spec`, so a test can build the same river with a part left out.
 
   Not yet:
   - baked grids and the GLSL twin (M1);

@@ -179,6 +179,35 @@ function draw(g: GeneratedRiver): void {
     ctx.fillText(`bridge ${(br.under - river.centre(br.s).y).toFixed(1)} m`, px(br.x + br.tz * (half + 2)) + 3, py(br.z - br.tx * (half + 2)));
   }
 
+  // Beaver dams: across the channel they close.
+  for (const m of river.dams) {
+    const half = m.half + 0.8;
+    ctx.strokeStyle = '#6b4a2a';
+    ctx.lineWidth = Math.max(3, m.thick * k);
+    ctx.beginPath();
+    ctx.moveTo(px(m.x + m.tz * half), py(m.z - m.tx * half));
+    ctx.lineTo(px(m.x - m.tz * half), py(m.z + m.tx * half));
+    ctx.stroke();
+    ctx.fillStyle = '#e8d2b0';
+    ctx.fillText('beaver dam', px(m.x - m.tz * (half + 2)) + 3, py(m.z + m.tx * (half + 2)));
+  }
+
+  // Whirlpools: the core and, dashed, the reach.
+  for (const w of river.whirlpools) {
+    ctx.strokeStyle = '#9fe3ff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(px(w.x), py(w.z), Math.max(3, w.core * k), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.arc(px(w.x), py(w.z), Math.max(5, w.reach * k), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#d8f4ff';
+    ctx.fillText(`whirlpool ${w.speed.toFixed(1)} m/s`, px(w.x) + Math.max(5, w.reach * k) + 3, py(w.z) + 3);
+  }
+
   // Boulders (a bridge's piers are on it).
   for (const b of river.boulders) {
     if (b.bridge !== undefined) continue;

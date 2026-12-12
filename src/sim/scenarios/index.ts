@@ -187,6 +187,24 @@ export const SCENARIOS: Record<string, Scenario> = {
     river: 'lowbridge',
     start: { raft: at(70), layout: STARTER, carried: 1 },
   },
+  dam: {
+    name: 'dam',
+    description: 'Moving with the water toward the dam river\'s island, a little right of its head: a beaver dam closes the slow channel on the right, so the river and the raft go left, down the fast channel.',
+    river: 'dam',
+    start: { raft: at(40, 3), layout: STARTER, carried: 1 },
+  },
+  'dam-pond': {
+    name: 'dam-pond',
+    description: 'The starter raft in the still pond behind the dam river\'s beaver dam, drifting toward it: it comes to rest against the dam.',
+    river: 'dam',
+    start: { raft: at(105, 13), layout: STARTER, carried: 0.5 },
+  },
+  whirlpool: {
+    name: 'whirlpool',
+    description: 'The starter raft moving with the water down the whirlpool river\'s glide, straight for the eye of a whirlpool turning at 2.3 m/s.',
+    river: 'whirlpool',
+    start: { raft: at(70, 5), layout: STARTER, carried: 1 },
+  },
   lab: {
     name: 'lab',
     description: 'The water lab\'s river from the top: a glide, a bend, a rock garden, rapids, a 3 m waterfall and a wide pool.',

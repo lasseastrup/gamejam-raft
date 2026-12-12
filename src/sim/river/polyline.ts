@@ -9,11 +9,15 @@
 // of a jetty it turns out round the tip, and in its lee it slows into an eddy. Round a bend it runs faster and deeper
 // on the outside and sets toward the outside bank, and its surface banks up toward the outside, which is what turns
 // the water (and what floats on it) round the bend. Through a fallen tree's boughs (a strainer) it churns white. A low
-// bridge's piers part it as boulders do (they are among the boulders).
+// bridge's piers part it as boulders do (they are among the boulders). Round a whirlpool's eye it turns and draws in,
+// over a surface hollowed toward the eye. A beaver dam across a fork's slow channel holds that channel back to a still
+// pond: the fork's shares already send the river down the other.
 import { atan2, cos, exp, PI, sin } from '../core/dmath.ts';
 import { GRAVITY } from '../rules/world.ts';
-import { BENDS, BOULDERS, BRIDGES, DOCKS, FALLS, STRAINERS, WAVES } from '../rules/river.ts';
-import type { Boulder, Bridge, CentrePoint, Dock, Fall, Fork, Island, RiverField, RiverSample, Strainer, StrainerBough } from './field.ts';
+import { BENDS, BOULDERS, BRIDGES, DAMS, DOCKS, FALLS, STRAINERS, WAVES } from '../rules/river.ts';
+import type {
+  Boulder, Bridge, CentrePoint, Dam, Dock, Fall, Fork, Island, RiverField, RiverSample, Strainer, StrainerBough, Whirlpool,
+} from './field.ts';
 import { standingWaveSlope } from './waves.ts';
 
 /** A value along the river: piecewise linear between keys at s (m), eased with smoothstep. */
@@ -45,7 +49,12 @@ export interface RiverSpec {
   strainers?: readonly StrainerSpec[];
   /** Low bridges, in order along the river; the field places them. Their piers must be among `boulders`. */
   bridges?: readonly BridgeSpec[];
+  /** Whirlpools, in order along the river; the field places their eyes. */
+  whirlpools?: readonly WhirlpoolSpec[];
 }
+
+/** A whirlpool as Whirlpool has it, but for its eye's place in the world, which the field works out. */
+export type WhirlpoolSpec = Omit<Whirlpool, 'id' | 'x' | 'z'>;
 
 export interface BridgeSpec {
   stretch: number;
@@ -137,6 +146,8 @@ export interface ForkSpec {
   left: ForkChannel;
   right: ForkChannel;
   fast: -1 | 1;
+  /** m along the river where a beaver dam closes its slow channel, if one does (between the island's head and tail). */
+  dam?: number;
 }
 
 /** 0 where a fork's river runs as one channel, 1 where it runs as two. */
@@ -160,6 +171,22 @@ function islandSlope(f: ForkSpec, s: number): number {
   if (s <= head || s >= tail) return 0;
   const t = (2 * (s - head)) / (tail - head) - 1;
   return (f.island * -2 * t * 2) / (tail - head);
+}
+
+/**
+ * A beaver dam holds its channel back to a pond, so the river goes the other way: from DAMS.lead m above where it
+ * starts to part down to the island's head, the water on the dam's side of the spine turns across toward the open
+ * channel at DAMS.turn of its speed, easing in over the first 10 m, all but the slack along the dam's bank. Returns
+ * that flow across the river (m/s, right of downstream positive) at (s, d), for water running `speed`.
+ */
+function damTurn(f: ForkSpec, s: number, d: number, hw: number, speed: number): number {
+  if (f.dam === undefined || s <= f.s0 - DAMS.lead || s >= f.s0 + f.ramp) return 0;
+  const side = f.fast < 0 ? 1 : -1, mid = spine(f);
+  const into = side * (d - mid), bank = hw - side * mid;
+  if (into <= 0 || into >= bank) return 0;
+  const t = into / bank, lead = Math.min(1, (s - (f.s0 - DAMS.lead)) / 10);
+  const ease = t < 1 - DAMS.slack ? 1 : smooth((1 - t) / DAMS.slack);
+  return -side * DAMS.turn * speed * ease * lead;
 }
 
 /** m across the river of a fork's island's spine: the left channel's width less the right's, halved. */
@@ -243,6 +270,8 @@ export class PolylineRiver implements RiverField {
   readonly docks: readonly Dock[];
   readonly strainers: readonly Strainer[];
   readonly bridges: readonly Bridge[];
+  readonly whirlpools: readonly Whirlpool[];
+  readonly dams: readonly Dam[];
   // What eddy() last found: the share of its speed the water keeps, and the outward flow it adds, as a share of that
   // speed. Fields rather than a returned pair, as sample() runs thousands of times a tick.
   private eddySlow = 1;
@@ -352,6 +381,20 @@ export class PolylineRiver implements RiverField {
       return {
         id, s: b.s, stretch: b.stretch, x: c.x, z: c.z, tx: c.tx, tz: c.tz, halfWidth: this.halfWidth(b.s), abutment: BRIDGES.abutment,
         under: c.y + b.clearance, thick: BRIDGES.thick, wide: BRIDGES.wide, piers: b.piers, pierRadius: b.pierRadius,
+      };
+    });
+    this.whirlpools = (spec.whirlpools ?? []).map((w, id) => {
+      const c = this.centre(w.s);
+      return { ...w, id, x: c.x - c.tz * w.d, z: c.z + c.tx * w.d };
+    });
+    this.dams = this.forkSpecs.filter((f) => f.dam !== undefined).map((f, id) => {
+      const s = f.dam!, side: -1 | 1 = f.fast < 0 ? 1 : -1;
+      const ch = side < 0 ? f.left : f.right;
+      const d = spine(f) + side * (islandHalf(f, s) + ch.width / 2);
+      const c = this.centre(s);
+      return {
+        id, s, d, half: ch.width / 2, side, head: f.s0 + f.ramp, x: c.x - c.tz * d, y: c.y, z: c.z + c.tx * d, tx: c.tx, tz: c.tz,
+        depth: ch.depth, height: DAMS.height, thick: DAMS.thick,
       };
     });
   }
@@ -464,7 +507,7 @@ export class PolylineRiver implements RiverField {
    * own sections, each carrying its share of the discharge, and round the island each channel shifts outward as the
    * island widens, its water with it. False on the island itself.
    */
-  private forkWater(f: ForkSpec, s: number, d: number, u: number, depthMax: number, vMean: number): boolean {
+  private forkWater(f: ForkSpec, s: number, d: number, u: number, depthMax: number, vMean: number, hw: number): boolean {
     const k = parting(f, s), half = islandHalf(f, s), mid = spine(f);
     if (half > 0 && Math.abs(d - mid) < half) return false;
     let depth = 0, speed = 0;
@@ -484,7 +527,7 @@ export class PolylineRiver implements RiverField {
     }
     forkWater.depth = depth;
     forkWater.speed = speed;
-    forkWater.cross = (left ? -1 : 1) * islandSlope(f, s) * speed;
+    forkWater.cross = (left ? -1 : 1) * islandSlope(f, s) * speed + damTurn(f, s, d, hw, speed);
     return true;
   }
 
@@ -568,8 +611,11 @@ export class PolylineRiver implements RiverField {
     const amp = this.waveAmp[i] + (this.waveAmp[i + 1] - this.waveAmp[i]) * bestT;
     out.waveAmp = amp;
     out.wavePhase = this.wavePhase[i] + (this.wavePhase[i + 1] - this.wavePhase[i]) * bestT;
-    let fork: ForkSpec | null = null;
-    for (const f of this.forkSpecs) if (s > f.s0 && s < f.s1) fork = f;
+    let fork: ForkSpec | null = null, dammed: ForkSpec | null = null;
+    for (const f of this.forkSpecs) {
+      if (s > f.s0 && s < f.s1) fork = f;
+      else if (f.dam !== undefined && s > f.s0 - DAMS.lead && s <= f.s0) dammed = f;
+    }
     if (u > -1 && u < 1) {
       const u2 = u * u;
       const vMean = vSection;
@@ -579,7 +625,7 @@ export class PolylineRiver implements RiverField {
       let v = vMean * (35 / 32) * (1 - u2 * u2);
       let depth = depthMax * (1 - u2), cross = 0;
       if (fork) {
-        if (!this.forkWater(fork, s, d, u, depthMax, vMean)) {
+        if (!this.forkWater(fork, s, d, u, depthMax, vMean, hw)) {
           // On the island: dry land rising from its edges like a bank.
           const inside = islandHalf(fork, s) - Math.abs(d - spine(fork));
           out.inChannel = false;
@@ -603,6 +649,8 @@ export class PolylineRiver implements RiverField {
           depth *= 1 - BENDS.scour * bend * u;
           cross = -BENDS.drift * bend * vMean * (1 - u2 * u2);
         }
+        // Above a dammed fork the water already leans toward the open channel.
+        if (dammed) cross += damTurn(dammed, s, d, hw, v);
       }
       out.inChannel = true;
       out.depth = depth;
@@ -625,6 +673,7 @@ export class PolylineRiver implements RiverField {
       out.flowX = ux * v - uz * cross;
       out.flowZ = uz * v + ux * cross;
       let turb = (v - 2.6) / 2.4;
+      if (this.whirlpools.length > 0) turb = Math.max(turb, this.swirl(x, z, out));
       if (this.boulders.length > 0) turb = Math.max(turb, this.partAroundBoulders(x, z, s, ux, uz, v, out));
       if (this.strainers.length > 0) turb = Math.max(turb, this.churn(x, z, s));
       for (const f of this.drops) {
@@ -653,6 +702,50 @@ export class PolylineRiver implements RiverField {
       out.turbulence = 0;
     }
     return out;
+  }
+
+  /**
+   * Turns the water at (x, z) round any whirlpool it is in: as a solid inside the core, slowing as 1/r beyond and
+   * fading out toward its reach, and drawn in a little toward the eye, in the slack beside the current (the river's own
+   * flow stilled toward the eye), over a surface hollowed toward the eye as the turning water's would be (a Rankine
+   * vortex's). Returns how churned the water is there: white round the core's
+   * edge, where it turns fastest.
+   */
+  private swirl(x: number, z: number, out: RiverSample): number {
+    let churn = 0;
+    for (const w of this.whirlpools) {
+      const px = x - w.x, pz = z - w.z;
+      const r2 = px * px + pz * pz;
+      if (r2 >= w.reach * w.reach) continue;
+      const r = Math.sqrt(r2), half = w.reach / 2, rc2 = w.core * w.core;
+      // Full strength out to half its reach, then easing to nothing at its reach.
+      let fade = 1, dFade = 0;
+      if (r > half) {
+        const t = (r - half) / half;
+        fade = 1 - t * t * (3 - 2 * t);
+        dFade = (-6 * t * (1 - t)) / half;
+      }
+      const inside = r < w.core;
+      const turn = (inside ? (w.speed * r) / w.core : (w.speed * w.core) / r) * fade;
+      const hollow = inside ? -w.dip * (1 - r2 / (2 * rc2)) : (-w.dip * rc2) / (2 * r2);
+      const dHollow = inside ? (w.dip * r) / rc2 : (w.dip * rc2) / (r2 * r);
+      const rise = hollow * fade;
+      out.surfaceY += rise;
+      out.depth = Math.max(0, out.depth + rise);
+      const still = 1 - w.hold * fade;
+      out.flowX *= still;
+      out.flowZ *= still;
+      if (r > 1e-6) {
+        const k = turn / r, g = (dHollow * fade + hollow * dFade) / r;
+        out.flowX += k * (w.sense * -pz - w.pull * px);
+        out.flowZ += k * (w.sense * px - w.pull * pz);
+        out.slopeX += g * px;
+        out.slopeZ += g * pz;
+      }
+      const ring = 1 - Math.abs(r - w.core) / w.core;
+      if (ring > 0) churn = Math.max(churn, ring * ring * (3 - 2 * ring) * 0.75 * Math.min(1, w.speed / 2));
+    }
+    return churn;
   }
 
   /**

@@ -98,6 +98,22 @@ export function buildIslands(world: World, river: RiverField): void {
 }
 
 /**
+ * Each beaver dam: a block straight across its channel, from the bed to its crest and a little into the island and the
+ * bank, so a raft runs up against it and the bear can walk along it.
+ */
+export function buildDams(world: World, river: RiverField): void {
+  for (const m of river.dams) {
+    const top = m.y + m.height, bottom = m.y - m.depth - 0.3;
+    const desc = RAPIER.ColliderDesc.cuboid(m.half + 0.8, (top - bottom) / 2, m.thick / 2)
+      .setTranslation(m.x, (top + bottom) / 2, m.z)
+      .setRotation(quatOfYaw(yawOf(m.tx, m.tz)))
+      .setFriction(0.8)
+      .setRestitution(0.1);
+    world.createCollider(desc);
+  }
+}
+
+/**
  * Each jetty: a block from 3 m under the surface to its deck, from 1 m into the bank out to its tip, so a raft
  * bumps along its side and the bear can stand on it.
  */

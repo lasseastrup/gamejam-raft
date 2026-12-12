@@ -192,6 +192,60 @@ export interface Bridge {
   pierRadius: number;
 }
 
+/**
+ * A whirlpool (docs/GAME-DESIGN.md §5): a vortex standing at the edge of a current. Its water turns round the eye and
+ * draws in toward it, and its surface dips there, so it spins what drifts into it and holds it a while.
+ */
+export interface Whirlpool {
+  /** Its place in the river's whirlpools, which are in order along the river. */
+  id: number;
+  stretch: number;
+  /** Its eye: m along the river and across it (right of downstream positive), and in the world. */
+  s: number;
+  d: number;
+  x: number;
+  z: number;
+  /** m: the core, which turns as a solid, and where its turning has faded out. */
+  core: number;
+  reach: number;
+  /** m/s at the core's edge, and which way it turns: 1 from +x toward +z (clockwise seen from above), -1 back. */
+  speed: number;
+  sense: 1 | -1;
+  /** Share of its turning speed that draws in toward the eye, and of the river's own flow it stills at the eye. */
+  pull: number;
+  hold: number;
+  /** m the surface dips at the eye. */
+  dip: number;
+}
+
+/**
+ * A beaver dam (docs/GAME-DESIGN.md §5): a bank of sticks and mud straight across a fork's slow channel, from the
+ * island to the bank, which holds that channel back to a still pond and sends the river down the other. A raft cannot
+ * pass it.
+ */
+export interface Dam {
+  /** Its place in the river's dams, which are in order along the river. */
+  id: number;
+  /** m along the river, and the dammed channel's middle (m across, right of downstream positive) and half width. */
+  s: number;
+  d: number;
+  half: number;
+  /** Which side of the island it closes, facing downstream: -1 the left, 1 the right. */
+  side: -1 | 1;
+  /** m along the river of its island's head, where its channel parts from the other: closed from there to the dam. */
+  head: number;
+  /** The channel's middle at it, on the water (world y the surface), and the river's heading there. */
+  x: number;
+  y: number;
+  z: number;
+  tx: number;
+  tz: number;
+  /** m: the channel's depth at it, its crest over the water, and how thick it is along the river at its foot. */
+  depth: number;
+  height: number;
+  thick: number;
+}
+
 /** The island at some s: its spine's d and its half width there (0 where no island stands). */
 export interface Island {
   d: number;
@@ -214,6 +268,10 @@ export interface RiverField {
   readonly strainers: readonly Strainer[];
   /** In order along the river. */
   readonly bridges: readonly Bridge[];
+  /** In order along the river. */
+  readonly whirlpools: readonly Whirlpool[];
+  /** In order along the river. */
+  readonly dams: readonly Dam[];
   /** Fills `out` for the point (x, z). `hint` is a segment from an earlier nearby query: it makes the search local. */
   sample(x: number, z: number, out: RiverSample, hint?: number): RiverSample;
   /** The centreline at s (clamped to the river); its y is the mean surface, without the standing waves. */

@@ -117,6 +117,42 @@
       "note": "the bridge from its bank at dusk: log cribs where it comes ashore, the raft passing under its middle span"
     },
     {
+      "name": "whirlpool-noon",
+      "tier": "high",
+      "scenario": "whirlpool",
+      "hours": 12,
+      "place": { "pos": [15, 5.5, -78], "target": [4, -0.3, -91], "fov": 50 },
+      "ticks": 300,
+      "note": "a whirlpool turning in the slack beside a glide's current: the bowl of its hollow, foam arms winding in to the eye"
+    },
+    {
+      "name": "whirlpool-caught",
+      "tier": "high",
+      "scenario": "whirlpool",
+      "hours": 16.5,
+      "place": { "pos": [-6, 7, -76], "target": [5, -0.2, -92], "fov": 50 },
+      "ticks": 1060,
+      "note": "the raft caught in the whirlpool, swung round past its eye"
+    },
+    {
+      "name": "dam-noon",
+      "tier": "high",
+      "scenario": "dam",
+      "hours": 13,
+      "place": { "pos": [19, 4, -98], "target": [9, 0.2, -116], "fov": 50 },
+      "ticks": 1200,
+      "note": "a beaver dam across the fork's slow channel, the still pond behind it; the raft gone down the fast channel beyond the island"
+    },
+    {
+      "name": "dam-pond",
+      "tier": "high",
+      "scenario": "dam-pond",
+      "hours": 17.5,
+      "place": { "pos": [14, 6, -137], "target": [11, 0, -118], "fov": 50 },
+      "ticks": 2600,
+      "note": "the raft come to rest against the dam from the pond side, seen from below the dam at dusk"
+    },
+    {
       "name": "strainer-pinned",
       "tier": "high",
       "scenario": "strainer",

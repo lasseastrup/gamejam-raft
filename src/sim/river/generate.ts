@@ -5,21 +5,24 @@
 // river, so each segment's depth follows from its width and speed, scatters boulders through rock gardens and
 // rapids, always leaving a line through them, fells trees (strainers) from the outside bank of bends and into rapids,
 // builds docks into each stretch's calm water, a trading post at each landing and the harbour's pier, throws a low
-// bridge across a glide or narrows in most stretches, and lays driftwood through the calm water. The result is a
-// RiverSpec like the hand-made sample's, so everything that reads a river reads this one. Every number is in
-// rules/river.ts; the dev page dev/river.html draws any seed's river as a map.
-import { cos, PI, sin } from '../core/dmath.ts';
+// bridge across a glide or narrows in most stretches, sets whirlpools turning where fast water gives way to calm, and
+// lays driftwood through the calm water. The result is a RiverSpec like the hand-made sample's, so everything that
+// reads a river reads this one. Every number is in rules/river.ts; the dev page dev/river.html draws any seed's river
+// as a map.
+import { cos, hypot, PI, sin } from '../core/dmath.ts';
 import { Rng } from '../core/rng.ts';
 import type { PieceName } from '../rules/pieces.ts';
 import { CELL } from '../rules/raft.ts';
 import {
-  BOULDERS, BRIDGES, DOCKS, DRIFTWOOD, FALLS, FOLLOWS, FORKS, RIVER, SEGMENTS, type SegmentKind, STRAINERS, STRETCHES,
+  BOULDERS, BRIDGES, DAMS, DOCKS, DRIFTWOOD, FALLS, FOLLOWS, FORKS, RIVER, SEGMENTS, type SegmentKind, STRAINERS, STRETCHES,
+  WHIRLPOOL_ABOVE, WHIRLPOOLS,
 } from '../rules/river.ts';
-import { type Boulder, emptySample, type Island, type RiverField, type Strainer } from './field.ts';
+import { GRAVITY } from '../rules/world.ts';
+import { type Boulder, emptySample, type Island, type RiverField, type Strainer, type Whirlpool } from './field.ts';
 import { hasClearLine, passesStrainer, STARTER_CLEARANCE } from './lines.ts';
 import {
   type BridgeSpec, type DockSpec, type ForkChannel, type ForkSpec, placeStrainer, PolylineRiver, type Profile, type RiverSpec,
-  type StrainerSpec,
+  type StrainerSpec, type WhirlpoolSpec,
 } from './polyline.ts';
 
 export interface Segment {
@@ -38,8 +41,11 @@ export interface Segment {
   turn: number;
   /** A waterfall's: where its lip is (a share of the segment's length), how far it drops (m), and its pool. */
   fall?: { lip: number; drop: number; poolWidth: number; poolDepth: number };
-  /** A fork's: which channel runs fast (-1 left, 1 right), both channels, and the island's half width (m). */
-  fork?: { fast: -1 | 1; left: ForkChannel; right: ForkChannel; island: number };
+  /**
+   * A fork's: which channel runs fast (-1 left, 1 right), both channels, the island's half width (m), and, where a
+   * beaver dam closes the slow channel, where along the island it stands (a share of the way from its head to its tail).
+   */
+  fork?: { fast: -1 | 1; left: ForkChannel; right: ForkChannel; island: number; dam?: number };
 }
 
 /** A piece adrift where the river is calm, set afloat as the raft draws near (rules/river.ts, DRIFTWOOD). */
@@ -85,27 +91,30 @@ export function generateRiver(seed: number): GeneratedRiver {
   // The chain's own stream decides the segments; what a segment holds besides (a waterfall's drop) has its own, so
   // adding to one kind never reshuffles the rest of the river.
   const segments = chain(rng, new Rng(seed, 'river:detail'), discharge);
+  damForks(new Rng(seed, 'river:dams'), segments, discharge);
   const points = centreline(segments);
   // The spline through the points is a little shorter than the arcs it follows: scale the segments to fit it.
   const planned = segments.reduce((sum, seg) => sum + seg.length, 0);
-  const fit = new PolylineRiver(spec(seed, points, segments, discharge, [], [], [], [])).length / planned;
+  const fit = new PolylineRiver(spec(seed, points, segments, discharge, [], [], [], [], [])).length / planned;
   for (const seg of segments) {
     seg.s *= fit;
     seg.length *= fit;
   }
-  const bare = new PolylineRiver(spec(seed, points, segments, discharge, [], [], [], []));
+  const bare = new PolylineRiver(spec(seed, points, segments, discharge, [], [], [], [], []));
   const boulders = scatter(rng, segments, bare);
-  // The strainers, the docks, the bridges and the driftwood have their own streams, so none moves the river, its
-  // boulders or the others.
-  const rocky = new PolylineRiver(spec(seed, points, segments, discharge, boulders, [], [], []));
+  // The strainers, the docks, the bridges, the whirlpools and the driftwood have their own streams, so none moves the
+  // river, its boulders or the others.
+  const rocky = new PolylineRiver(spec(seed, points, segments, discharge, boulders, [], [], [], []));
   const strainers = placeStrainers(new Rng(seed, 'river:strainers'), segments, rocky);
-  const wooded = new PolylineRiver(spec(seed, points, segments, discharge, boulders, [], strainers, []));
+  const wooded = new PolylineRiver(spec(seed, points, segments, discharge, boulders, [], strainers, [], []));
   const docks = placeDocks(new Rng(seed, 'river:docks'), segments, wooded);
-  const docked = new PolylineRiver(spec(seed, points, segments, discharge, boulders, docks, strainers, []));
+  const docked = new PolylineRiver(spec(seed, points, segments, discharge, boulders, docks, strainers, [], []));
   const bridged = placeBridges(new Rng(seed, 'river:bridges'), segments, docked);
   // The piers join the boulders, in order along the river.
   const all = [...boulders, ...bridged.piers].sort((a, b) => a.s - b.s);
-  const river = new PolylineRiver(spec(seed, points, segments, discharge, all, docks, strainers, bridged.bridges));
+  const bridgedRiver = new PolylineRiver(spec(seed, points, segments, discharge, all, docks, strainers, bridged.bridges, []));
+  const whirlpools = placeWhirlpools(new Rng(seed, 'river:whirlpools'), segments, bridgedRiver);
+  const river = new PolylineRiver(spec(seed, points, segments, discharge, all, docks, strainers, bridged.bridges, whirlpools));
   const stretches: Stretch[] = [];
   for (const seg of segments) {
     if (seg.stretch < 0) continue;
@@ -176,7 +185,7 @@ function placeStrainers(rng: Rng, segments: readonly Segment[], river: PolylineR
 function withTrees(river: PolylineRiver, strainers: readonly Strainer[]): RiverField {
   return {
     name: river.name, length: river.length, boulders: river.boulders, falls: river.falls, forks: river.forks, docks: river.docks, strainers,
-    bridges: river.bridges,
+    bridges: river.bridges, whirlpools: river.whirlpools, dams: river.dams,
     sample: (x, z, out, hint) => river.sample(x, z, out, hint),
     centre: (s, out) => river.centre(s, out),
     halfWidth: (s) => river.halfWidth(s),
@@ -199,7 +208,8 @@ function placeDocks(rng: Rng, segments: readonly Segment[], river: PolylineRiver
     for (const seg of segments) {
       if (seg.stretch !== k) continue;
       if (seg.kind === 'glide' || seg.kind === 'bend') spans.push({ seg, from: seg.s + DOCKS.endClear, to: seg.s + seg.length - DOCKS.endClear, slow: 0 });
-      const fork = seg.fork ? river.forks.find((f) => f.s0 >= seg.s && f.s1 <= seg.s + seg.length) : undefined;
+      // Not in a pond behind a beaver dam: the river does not go there.
+      const fork = seg.fork && seg.fork.dam === undefined ? river.forks.find((f) => f.s0 >= seg.s && f.s1 <= seg.s + seg.length) : undefined;
       if (fork) spans.push({ seg, from: fork.head + DOCKS.endClear, to: fork.tail - DOCKS.endClear, slow: fork.fast < 0 ? 1 : -1 });
     }
     const room = spans.filter((sp) => sp.to - sp.from > DOCKS.length);
@@ -355,10 +365,32 @@ function forkOf(rng: Rng, discharge: number, width: number): NonNullable<Segment
   return fast < 0 ? { fast, left: quick, right: slow, island } : { fast, left: slow, right: quick, island };
 }
 
+/**
+ * Beaver dams: each fork has its slow channel dammed with chance DAMS.chance (by stretch). The pond behind the dam lets
+ * through only DAMS.seep of the river; the fast channel carries the rest at its own speed, so it runs deeper. Every
+ * fork draws the same numbers dammed or not, so one fork's dam never moves another's.
+ */
+function damForks(rng: Rng, segments: readonly Segment[], discharge: number): void {
+  for (const seg of segments) {
+    if (!seg.fork) continue;
+    const roll = rng.next(), at = rng.range(DAMS.at[0], DAMS.at[1]);
+    if (roll >= DAMS.chance[Math.min(Math.max(0, seg.stretch), DAMS.chance.length - 1)]) continue;
+    const f = seg.fork;
+    const quick = f.fast < 0 ? f.left : f.right, slow = f.fast < 0 ? f.right : f.left;
+    const speed = (quick.share * discharge) / ((2 / 3) * quick.width * quick.depth);
+    quick.share = 1 - DAMS.seep;
+    quick.depth = Math.max(RIVER.depth[0], Math.min(RIVER.depth[1], (quick.share * discharge) / ((2 / 3) * quick.width * speed)));
+    slow.share = DAMS.seep;
+    f.dam = at;
+  }
+}
+
 /** The fork a segment holds, placed where its section holds: it parts after the blend and has rejoined before the next. */
 function forkSpecOf(seg: Segment): ForkSpec {
   const f = seg.fork!;
-  return { s0: seg.s + RIVER.blend, s1: seg.s + seg.length - RIVER.blend, ramp: FORKS.ramp, island: f.island, left: f.left, right: f.right, fast: f.fast };
+  const s0 = seg.s + RIVER.blend, s1 = seg.s + seg.length - RIVER.blend;
+  const dam = f.dam === undefined ? undefined : s0 + FORKS.ramp + f.dam * (s1 - s0 - 2 * FORKS.ramp);
+  return { s0, s1, ramp: FORKS.ramp, island: f.island, left: f.left, right: f.right, fast: f.fast, dam };
 }
 
 function pick(rng: Rng, options: readonly (readonly [SegmentKind, number])[]): SegmentKind {
@@ -393,7 +425,7 @@ function centreline(segments: readonly Segment[]): [number, number][] {
 
 function spec(
   seed: number, points: [number, number][], segments: readonly Segment[], discharge: number, boulders: Boulder[], docks: DockSpec[],
-  strainers: StrainerSpec[], bridges: BridgeSpec[],
+  strainers: StrainerSpec[], bridges: BridgeSpec[], whirlpools: WhirlpoolSpec[],
 ): RiverSpec {
   const width: [number, number][] = [];
   const depth: [number, number][] = [];
@@ -430,6 +462,7 @@ function spec(
     docks,
     strainers,
     bridges,
+    whirlpools,
   };
 }
 
@@ -473,6 +506,77 @@ function placeBridges(rng: Rng, segments: readonly Segment[], river: PolylineRiv
     bridges.push({ stretch, s, piers: at, pierRadius: radius, clearance: clearance + (top - c.y) });
   }
   return { bridges, piers };
+}
+
+/**
+ * Whirlpools: each stretch has one with chance WHIRLPOOLS.chance where fast water gives way to calm, in the first
+ * WHIRLPOOLS.zone m of a glide or bend just below rapids, narrows, a rock garden or a waterfall, off to one side (a
+ * bend's inside), clear of everything else and never closing the way past. It turns its side toward the centreline
+ * downstream, as the current that peels off into it does, at a share of the water's own speed at its eye. Each stretch
+ * draws the same numbers whether it gets one or not, so one stretch's whirlpool never moves another's.
+ */
+function placeWhirlpools(rng: Rng, segments: readonly Segment[], river: PolylineRiver): WhirlpoolSpec[] {
+  const out: WhirlpoolSpec[] = [];
+  const stretches = [...new Set(segments.filter((seg) => seg.stretch >= 0).map((seg) => seg.stretch))];
+  const probe = emptySample();
+  for (const stretch of stretches) {
+    const roll = rng.next(), pick = rng.next(), bank = rng.next();
+    const across = rng.range(WHIRLPOOLS.across[0], WHIRLPOOLS.across[1]);
+    const core = rng.range(WHIRLPOOLS.core[0], WHIRLPOOLS.core[1]);
+    const spin = rng.range(WHIRLPOOLS.spin[0], WHIRLPOOLS.spin[1]);
+    if (roll >= WHIRLPOOLS.chance[Math.min(stretch, WHIRLPOOLS.chance.length - 1)]) continue;
+    const reach = core * WHIRLPOOLS.reach;
+    const spots: { s: number; d: number }[] = [];
+    for (let k = 1; k < segments.length; k++) {
+      const seg = segments[k];
+      if (seg.stretch !== stretch || (seg.kind !== 'glide' && seg.kind !== 'bend') || !WHIRLPOOL_ABOVE.includes(segments[k - 1].kind)) continue;
+      // A bend's eddy turns on its inside (a bend that turns left has its inside on the left); below straight fast water
+      // either bank will do.
+      const side = seg.kind === 'bend' ? (seg.turn > 0 ? -1 : 1) : bank < 0.5 ? -1 : 1;
+      const to = Math.min(seg.s + WHIRLPOOLS.zone[1], seg.s + seg.length - 10);
+      for (let s = seg.s + WHIRLPOOLS.zone[0]; s <= to; s += 2) {
+        const d = side * across * river.halfWidth(s);
+        if (whirlpoolFits(river, s, d, core, reach)) spots.push({ s, d });
+      }
+    }
+    // From the spot picked, the first that leaves a line past it.
+    const first = Math.floor(pick * spots.length);
+    for (let n = 0; n < spots.length; n++) {
+      const { s, d } = spots[(first + n) % spots.length];
+      const c = river.centre(s);
+      river.sample(c.x - c.tz * d, c.z + c.tx * d, probe);
+      const speed = Math.max(WHIRLPOOLS.speed[0], Math.min(WHIRLPOOLS.speed[1], spin * hypot(probe.flowX, probe.flowZ)));
+      const w: WhirlpoolSpec = {
+        stretch, s, d, core, reach, speed, sense: d > 0 ? 1 : -1, pull: WHIRLPOOLS.pull, hold: WHIRLPOOLS.hold,
+        dip: (WHIRLPOOLS.dip * speed * speed) / GRAVITY,
+      };
+      const view = withWhirlpools(river, [{ ...w, id: 0, x: c.x - c.tz * d, z: c.z + c.tx * d }]);
+      if (!hasClearLine(view, Math.max(0, s - 20), Math.min(river.length, s + 20), STARTER_CLEARANCE, 0.3)) continue;
+      out.push(w);
+      break;
+    }
+  }
+  return out;
+}
+
+/**
+ * Whether a whirlpool with its eye at (s, d) keeps WHIRLPOOLS.rocks m beyond its reach from every boulder, its core
+ * inside the channel, and WHIRLPOOLS.clear m along the river from every jetty, fallen tree, bridge, waterfall and fork.
+ */
+function whirlpoolFits(river: PolylineRiver, s: number, d: number, core: number, reach: number): boolean {
+  const near = WHIRLPOOLS.clear;
+  if (Math.abs(d) + core + 1 > river.halfWidth(s)) return false;
+  if (river.boulders.some((b) => hypot(b.s - s, b.d - d) < reach + b.r + WHIRLPOOLS.rocks)) return false;
+  if (river.docks.some((k) => Math.abs(k.s - s) < near + k.length / 2)) return false;
+  if (river.strainers.some((st) => s > st.s0 - near && s < st.s1 + near)) return false;
+  if (river.bridges.some((b) => Math.abs(b.s - s) < near + reach)) return false;
+  if (river.falls.some((f) => s > f.s - near && s < f.s + FALLS.boil + near)) return false;
+  return !river.forks.some((f) => s > f.s0 - near && s < f.s1 + near);
+}
+
+/** The river as the line finder sees it, with these whirlpools in it. */
+function withWhirlpools(river: PolylineRiver, whirlpools: readonly Whirlpool[]): RiverField {
+  return { ...withTrees(river, river.strainers), whirlpools };
 }
 
 /** Whether a bridge at s keeps BRIDGES.clear m from every jetty, fallen tree, boulder, waterfall and fork. */

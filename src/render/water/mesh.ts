@@ -38,6 +38,7 @@ function chunkRows(river: RiverField, s0: number, opts: ChunkOptions): Row[] {
     const c = river.centre(Math.max(0, Math.min(river.length, s)));
     river.sample(c.x, c.z, sample, sample.segment);
     if (sample.waveAmp > 0.005) return true;
+    if (river.whirlpools.some((w) => Math.abs(s - w.s) < w.reach)) return true;
     return river.falls.some((f) => s > f.s - FALLS.brink - 2 && s < f.s + 2);
   };
   const rows: Row[] = [{ s: s0, cut: false }];

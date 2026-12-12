@@ -12,7 +12,7 @@ import { Rng } from './core/rng.ts';
 import { DT, secondsFor, ticksFor } from './core/time.ts';
 import { type InputFrame, quantize } from './input.ts';
 import type { Observation } from './observe.ts';
-import { buildBanks, buildBoulders, buildBridges, buildDocks, buildIslands, buildStrainers } from './physics/banks.ts';
+import { buildBanks, buildBoulders, buildBridges, buildDams, buildDocks, buildIslands, buildStrainers } from './physics/banks.ts';
 import { initPhysics, RAPIER, type World } from './physics/rapier.ts';
 import { matrix, restDeckY } from './physics/water.ts';
 import { findSlot, poseOf, type Slot, type SlotRef } from './raft/build.ts';
@@ -176,6 +176,7 @@ export class Sim {
     buildDocks(this.world, this.river);
     buildStrainers(this.world, this.river);
     buildBridges(this.world, this.river);
+    buildDams(this.world, this.river);
     this.slipway = def.slipway ? new Slipway(this.world, this.river, def.slipway, def.slipway.pile) : null;
     this.script = def.script ?? [];
     this.ghostPiece = options.ghost && isBuildPiece(options.ghost) ? options.ghost : null;
@@ -408,8 +409,13 @@ export class Sim {
     if (this.tippedTicks >= ticksFor(RUN.capsizeSeconds)) return this.end('capsized');
     if (sample.s >= this.finishS) return this.end('finished');
     const speed = Math.sqrt(v.x * v.x + v.z * v.z);
-    // Held in the slipway it lies still on purpose.
-    const held = this.slipway !== null && this.slipway.held;
+    // Held in the slipway it lies still on purpose; held in a whirlpool it goes round until the river carries it on (or
+    // the bear rows it out), so neither is stuck.
+    const held = (this.slipway !== null && this.slipway.held) ||
+      this.river.whirlpools.some((wp) => {
+        const dx = middle.x - wp.x, dz = middle.z - wp.z;
+        return dx * dx + dz * dz < wp.reach * wp.reach;
+      });
     this.slowTicks = speed < RUN.stuckSpeed && !held ? this.slowTicks + 1 : 0;
     if (this.slowTicks >= ticksFor(RUN.stuckSeconds)) return this.end('stuck');
     if (this.tick >= ticksFor(RUN.maxSeconds)) return this.end('timeout');

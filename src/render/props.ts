@@ -12,6 +12,7 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 import { Rng } from '../sim/core/rng.ts';
 import { emptySample, type Island, type RiverField } from '../sim/river/field.ts';
 import { buildBridges } from './bridges.ts';
+import { buildDams } from './dams.ts';
 import { buildDocks } from './docks.ts';
 import { buildFallenTrees } from './strainers.ts';
 import { fbm, valueNoise } from './noise.ts';
@@ -423,6 +424,10 @@ export class PropsView {
     const bridges = buildBridges(river, ground);
     this.group.add(bridges.group);
     this.disposables.push(bridges);
+    // Beaver dams across forks' slow channels.
+    const dams = buildDams(river);
+    this.group.add(dams.group);
+    this.disposables.push(dams);
     for (const child of this.group.children) {
       if (child instanceof InstancedMesh) child.computeBoundingSphere();
     }
