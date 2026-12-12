@@ -4,6 +4,7 @@
 //   npm run sim -- --seeds 1-200 --bot idle     a batch, with a table of outcomes
 //   npm run sim -- --seed 7 --twice             runs it twice and fails unless every hash matches
 //   npm run sim -- --scenario narrows           start from a named scenario (src/sim/scenarios)
+//   npm run sim -- --weather storm              fixed weather (rules/weather.ts WEATHER_PRESETS) instead of the seed's
 //
 // Fails (exit 1) on a broken invariant: a NaN, a raft outside the river, or a determinism mismatch.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -14,6 +15,7 @@ import { args, ROOT } from './lib/args.ts';
 const opts = args(process.argv.slice(2));
 const bot = opts.string('bot', 'helmsman');
 const scenario = opts.string('scenario', 'drift');
+const weather = opts.optional('weather') ?? null;
 const twice = opts.flag('twice');
 const quiet = opts.flag('quiet');
 const seeds = opts.range('seeds') ?? [opts.number('seed', 1)];
@@ -40,12 +42,12 @@ const line = (r: RunResult) => {
 };
 
 for (const seed of seeds) {
-  const r = await runHeadless({ seed, bot, scenario }, now);
+  const r = await runHeadless({ seed, bot, scenario, weather }, now);
   results.push(r);
   if (!quiet || seeds.length === 1) console.log(line(r));
   if (r.outcome && INVARIANT_OUTCOMES.has(r.outcome)) problems.push(`seed ${seed}: ${r.outcome}`);
   if (twice) {
-    const again = await runHeadless({ seed, bot, scenario }, now);
+    const again = await runHeadless({ seed, bot, scenario, weather }, now);
     const at = r.hashes.findIndex((h, i) => h !== again.hashes[i]);
     if (again.hash !== r.hash || at >= 0) {
       problems.push(`seed ${seed}: not deterministic (first difference near tick ${at >= 0 ? (at + 1) * 50 : r.ticks})`);

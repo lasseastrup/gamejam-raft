@@ -12,6 +12,7 @@ import type { Ballast } from '../raft/raft.ts';
 import type { HandMadeRiver } from '../river/sample.ts';
 import type { BuildPiece, PieceName } from '../rules/pieces.ts';
 import { STARTER } from '../rules/raft.ts';
+import type { WeatherName } from '../rules/weather.ts';
 
 export interface ScenarioStart {
   /** Where the raft starts: along (s) and across (d) the river, and how far it is turned from the river's heading. */
@@ -76,6 +77,11 @@ export interface Scenario {
    */
   slipway?: { s: number; side: -1 | 1; pile: readonly { piece: BuildPiece; hp?: number }[] };
   script?: readonly ScriptStep[];
+  /**
+   * Fixed weather for the run (WEATHER_PRESETS in rules/weather.ts) in place of its seed's (SimOptions.weather wins
+   * over it). A generated river has its seed's weather; a hand-made one is calm.
+   */
+  weather?: WeatherName;
 }
 
 const at = (s: number, d = 0, yawOffset = 0) => ({ s, d, yawOffset });
@@ -225,6 +231,18 @@ export const SCENARIOS: Record<string, Scenario> = {
     name: 'soaked',
     description: 'Letters on a plank raft beside the bear at its stern corner: the corner goes awash, and the letters soak, float off and are ruined.',
     start: { raft: at(14), layout: ['DDD', 'DDD', 'DDD', 'DDD'], bear: { x: 1.2, z: 1.6 }, carried: 0, cargo: [{ kind: 'letters', x: 0.65, z: 1.6 }] },
+  },
+  rained: {
+    name: 'rained',
+    description: 'Letters under the net amidships and letters loose by the stern on the starter raft at rest, in a steady downpour: the loose ones go to pulp, the netted ones stay dry.',
+    weather: 'rain',
+    start: {
+      raft: at(14),
+      layout: STARTER,
+      carried: 0,
+      nets: [[1, 1]],
+      cargo: [{ kind: 'letters', x: 0, z: -0.5, netted: true }, { kind: 'letters', x: -0.6, z: 1.2 }],
+    },
   },
   drop: {
     name: 'drop',

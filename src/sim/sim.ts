@@ -31,6 +31,7 @@ import { CELL, DAMAGE, LOOSE } from './rules/raft.ts';
 import { DRIFTWOOD } from './rules/river.ts';
 import { RUN } from './rules/run.ts';
 import { VIEW } from './rules/view.ts';
+import { isWeatherName } from './rules/weather.ts';
 import { GRAVITY, WATER_DENSITY } from './rules/world.ts';
 import { emptySample, type RiverField } from './river/field.ts';
 import { type Driftwood, generatedRiver, luckyDriftwood } from './river/generate.ts';
@@ -38,6 +39,8 @@ import { HAND_MADE } from './river/sample.ts';
 import { DEFAULT_SCENARIO, scenario as findScenario, type ScenarioDriftwood, type ScriptStep } from './scenarios/index.ts';
 import { deckOverhead } from './structures/bridges.ts';
 import { Slipway, type SlipwaySnapshot } from './structures/slipway.ts';
+import { Weather, type WeatherSnapshot } from './weather/weather.ts';
+import { type AirLoad, deckLoads, Windage } from './weather/wind.ts';
 
 export type Outcome = 'finished' | 'timeout' | 'stuck' | 'sunk' | 'capsized' | 'wrecked' | 'outside' | 'broken';
 
@@ -51,6 +54,11 @@ export interface SimOptions {
   ghost?: string | null;
   /** The post office's unlocks this run has (rules/post.ts UNLOCKS, bought with stamps between runs). */
   unlocks?: readonly string[];
+  /**
+   * Fixed weather for the whole run, by name (WEATHER_PRESETS in rules/weather.ts: clear, overcast, rain, fog, wind,
+   * storm, ...), instead of the seed's own; null or an unknown name keeps the seed's (or the scenario's).
+   */
+  weather?: string | null;
 }
 
 /** A piece the bear has in its paws: what it is and the HP it has left. */
@@ -98,6 +106,8 @@ export interface Snapshot {
   viewYaw: number;
   /** The run's loop: its phase, the clock, coins, contracts, the open board and its offers (sim/post). */
   post: PostSnapshot;
+  /** The weather at the raft (sim/weather). */
+  weather: WeatherSnapshot;
   outcome: Outcome | null;
 }
 
@@ -106,6 +116,8 @@ const under = emptySample();
 const at = { x: 0, y: 0, z: 0 };
 const where = { x: 0, z: 0 };
 const tmp = { x: 0, y: 0, z: 0 };
+const loads: AirLoad[] = [];
+const NO_LOADS: readonly AirLoad[] = [];
 /** The deck's up axis tipped past the capsize limit has a smaller upward part than this. */
 const CAPSIZE_UP = cos((RUN.capsizeDegrees * PI) / 180);
 const DEGREES = 180 / PI;
@@ -115,6 +127,8 @@ export class Sim {
   readonly scenario: string;
   /** The unlocks the run has, known ones only, in the order given. */
   readonly unlocks: readonly string[];
+  /** The weather preset the run has (SimOptions.weather), or null for its seed's own. */
+  readonly weatherName: string | null;
   readonly river: RiverField;
   readonly events = new EventLog();
   tick = 0;
@@ -151,6 +165,9 @@ export class Sim {
   private readonly ghostPiece: BuildPiece | null;
   /** The run's loop: phases, the clock, contracts and deliveries, mooring, the boards (sim/post). */
   private readonly post: Post;
+  /** The run's weather (sim/weather), and the wind's push it gives everything above the water. */
+  private readonly weather: Weather;
+  private readonly windage = new Windage();
   /** Lucky Current's driftwood, once the boon is picked, and the next piece of it not yet afloat. */
   private lucky: readonly Driftwood[] | null = null;
   private nextLucky = 0;
@@ -181,6 +198,8 @@ export class Sim {
     this.unlocks = (options.unlocks ?? []).filter((id, k, all) => unlocks.has(id) && all.indexOf(id) === k);
     const def = findScenario(this.scenario);
     const start = def.start;
+    const weather = isWeatherName(options.weather) ? options.weather : def.weather ?? null;
+    this.weatherName = weather;
     this.rng = new Rng(this.seed, 'sim');
     const generated = def.river ? null : generatedRiver(this.seed);
     this.generated = generated;
@@ -255,6 +274,7 @@ export class Sim {
       startS: s0,
       bear: spot,
     });
+    this.weather = new Weather(this.seed, this.river, generated, weather, s0);
     this.usables = [tillerUsable(this.raft), ...this.post.usables()];
     this.bear = new Bear({
       world: this.world,
@@ -292,16 +312,21 @@ export class Sim {
     const body = this.raft.body;
     this.post.choose(choiceOf(input));
     this.runScript();
+    const weather = this.weather;
+    weather.step(this.tick, this.raftS, this.post.hour);
     this.raft.water.apply(body, this.river);
+    // The wind after the water, whose forces reset the body's: on the hull above the water, the packages and the bear.
+    this.windage.apply(body, this.raft.water, weather.wind, deckLoads(this.cargo.packages, this.bearOnDeck(), loads));
     for (const l of this.loose) {
       if (l.held) continue;
       l.water.apply(l.body, this.river);
+      this.windage.apply(l.body, l.water, weather.wind, NO_LOADS);
       l.hold();
     }
     // At the oar the stick works it in the raft's own frame: right turns the raft right (the stern pushed left), up
     // rows ahead, down back-rows.
     this.raft.tiller.work(body, this.river, this.bear.atTiller, -input.mx, -input.my);
-    this.cargo.float(this.river);
+    this.cargo.float(this.river, weather.wind);
     this.slipway?.step(this.raft, DT);
     this.post.beforeStep();
     motionOf(body, this.before);
@@ -311,6 +336,7 @@ export class Sim {
     this.bear.tick(input, pressed, released, this.viewYaw);
     this.takeDamage();
     this.cargo.settle(this.river, this.before, this.tick, this.events);
+    this.cargo.rainOn(weather.rain, this.tick, this.events);
     this.post.afterStep(this.raftS);
     this.cullLoose();
     this.turnView();
@@ -540,6 +566,7 @@ export class Sim {
       },
       viewYaw: this.viewYaw,
       post: this.post.snapshot(),
+      weather: this.weather.snapshot(),
       outcome: this.outcome,
     };
   }
@@ -596,6 +623,7 @@ export class Sim {
       viewYaw: this.viewYaw,
       river: this.river,
       post: this.post.observe(),
+      weather: this.weather.snapshot(),
       outcome: this.outcome,
     };
   }
@@ -665,6 +693,7 @@ export class Sim {
     this.bear.hash(h);
     for (const l of this.loose) h.num(l.held ? 1 : 0);
     this.post.hash(h);
+    this.weather.hash(h);
     if (this.lucky) h.num(this.nextLucky);
     return h.nums(this.rng.state()).str(this.outcome ?? '').digest();
   }

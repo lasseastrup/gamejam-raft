@@ -35,7 +35,7 @@ if (replay.simVersion !== SIM_VERSION) {
 }
 
 // Node first: the reference.
-const sim = await Sim.create({ seed: replay.seed, scenario: replay.scenario, unlocks: replay.unlocks });
+const sim = await Sim.create({ seed: replay.seed, scenario: replay.scenario, unlocks: replay.unlocks, weather: replay.weather });
 const player = new Player(replay);
 let diverged = -1;
 try {

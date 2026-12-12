@@ -3,7 +3,7 @@
 import { decode, encode, type InputFrame, NEUTRAL } from './input.ts';
 
 /** Bump when a change to the simulation makes old replays play out differently on purpose. */
-export const SIM_VERSION = 18;
+export const SIM_VERSION = 19;
 
 export interface Replay {
   format: 'rapid-post-replay';
@@ -13,6 +13,8 @@ export interface Replay {
   ticks: number;
   /** The post office's unlocks the run had (SimOptions.unlocks); absent for none. */
   unlocks?: string[];
+  /** The fixed weather the run had (SimOptions.weather); absent for the seed's own. */
+  weather?: string;
   /** Runs of identical input: [count, mx, my, buttons, aim] (and the choice, on a tick with one), sticks in -127..127. */
   inputs: number[][];
   /** The state hash every 50 ticks, to find where a replay goes its own way. */
@@ -26,11 +28,13 @@ export class Recorder {
   readonly seed: number;
   readonly scenario: string;
   readonly unlocks: readonly string[];
+  readonly weather: string | null;
 
-  constructor(seed: number, scenario: string, unlocks: readonly string[] = []) {
+  constructor(seed: number, scenario: string, unlocks: readonly string[] = [], weather: string | null = null) {
     this.seed = seed;
     this.scenario = scenario;
     this.unlocks = unlocks.slice();
+    this.weather = weather;
   }
 
   push(input: Readonly<InputFrame>): void {
@@ -49,6 +53,7 @@ export class Recorder {
       scenario: this.scenario,
       ticks: this.ticks,
       ...(this.unlocks.length ? { unlocks: this.unlocks.slice() } : {}),
+      ...(this.weather ? { weather: this.weather } : {}),
       inputs: this.runs.map((r) => r.slice()),
       hashes: this.hashes.slice(),
     };
