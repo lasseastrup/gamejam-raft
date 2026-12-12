@@ -72,11 +72,13 @@ export class Hud {
         ? `Jump${key('Space')} climbs out`
         : bear.swimming
           ? 'Swim back to the raft and jump by its edge'
-          : bear.carrying
-            ? `Grab${key('E')} puts it down · hold Throw${key('F')} to aim, let go to throw`
-            : bear.nearTiller
-              ? `Use${key('Q')} takes the tiller`
-              : 'The stick runs · Jump, Grab and Throw · the tiller is at the stern';
+          : bear.carry === 'heavy'
+            ? `Grab${key('E')} puts it down · too heavy to throw`
+            : bear.carrying
+              ? `Grab${key('E')} puts it down · hold Throw${key('F')} to aim, let go to throw`
+              : bear.nearTiller
+                ? `Use${key('Q')} takes the tiller`
+                : 'The stick runs · Jump, Grab and Throw · the tiller is at the stern';
     if (hint !== this.hintText) this.hint.innerHTML = this.hintText = hint;
     const outcome = obs.outcome as Outcome | null;
     if (outcome !== this.shownOutcome) {
