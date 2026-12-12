@@ -8,6 +8,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Rng } from '../sim/core/rng.ts';
 import { emptySample, type RiverField } from '../sim/river/field.ts';
+import { buildDocks } from './docks.ts';
 import type { Ground } from './terrain.ts';
 import { extendedCentre } from './water.ts';
 
@@ -134,6 +135,10 @@ export class PropsView {
     this.disposables.push(rockGeo, rockMat, rockMesh);
 
     this.addBoulders(river, rockMat);
+    // The jetties: docks, trading posts and the harbour's pier.
+    const docks = buildDocks(river, ground);
+    this.group.add(docks.group);
+    this.disposables.push(docks);
   }
 
   /**

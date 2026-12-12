@@ -43,12 +43,14 @@ export function findLine(river: RiverField, q: LineQuery): Line {
   for (let k = 0; k < rows; k++) {
     const s = q.from + k * ROW;
     const hw = river.halfWidth(s);
-    // A fork's island stands in the way like a long bank, so the line picks a channel.
+    // A fork's island stands in the way like a long bank, so the line picks a channel; a jetty moves its bank out.
     river.island(s, isle);
+    const docks = river.docks.filter((k) => Math.abs(k.s - s) < k.length / 2 + q.clearance);
     for (let j = 0; j < cols; j++) {
       const d = -maxHalf + j * COL;
       const bank = hw - Math.abs(d) - q.clearance;
       let room = isle.half > 0 ? Math.min(bank, Math.abs(d - isle.d) - isle.half - q.clearance) : bank;
+      for (const k of docks) room = Math.min(room, k.edge - k.reach - k.side * d - q.clearance);
       for (const b of near) {
         const ds = b.s - s, dd = b.d - d;
         room = Math.min(room, Math.sqrt(ds * ds + dd * dd) - b.r - q.clearance);

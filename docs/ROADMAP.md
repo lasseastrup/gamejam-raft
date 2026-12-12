@@ -10,7 +10,7 @@ milestone starts or ends.
 | M2 | The bear | not started |
 | M3a | River and raft sim | started 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks (see below) |
 | M3b | The raft on the river | not started |
-| M4 | The first playable loop | not started |
+| M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour), on branch `run` |
 | M5 | Roguelike variety | not started |
 | M6 | Polish | not started |
 
@@ -243,6 +243,12 @@ budget.
 - the courier reaches the harbour on 30–60 % of seeds;
 - the idle and helmsman targets hold;
 - a full run plays without errors.
+
+**Progress (2026-12-12): the run's river.** Every seed's river is now a run's: the post office's pool, three
+stretches of 240–410 m with two docks each, a landing with a trading post after each of the first two, and the
+harbour's bay at the mouth (1.0–1.4 km). The first stretch is the gentlest. Docks are plank jetties with a mooring post
+and a basket, drawn and solid, with an eddy in their lee. A run now ends 20 m into the harbour's bay. The invariants
+check the layout and every dock (a clear line past it, an eddy behind it) over 1,000 seeds.
 
 **Owner gate: a full run is fun.**
 

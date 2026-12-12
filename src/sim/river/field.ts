@@ -95,6 +95,38 @@ export interface Fork {
   fast: -1 | 1;
 }
 
+/**
+ * A jetty out from a bank (docs/GAME-DESIGN.md §6): a dock to deliver to, a landing's trading post, or the harbour's
+ * pier. It stands from the bed to its deck, `reach` m out from the water's edge and `length` m along it, with a
+ * mooring post at its tip on the downstream side and a basket on its deck. In its lee the water slows (an eddy).
+ */
+export interface Dock {
+  /** Its place in the river's docks, which are in order along the river. */
+  id: number;
+  kind: 'dock' | 'post' | 'harbour';
+  /** The stretch it serves (0 for the first), or -1 for a landing's post and the harbour. */
+  stretch: number;
+  /** m along the river of its middle; its bank, facing downstream (-1 left, 1 right). */
+  s: number;
+  side: -1 | 1;
+  /** m: out from the water's edge, and along the bank. */
+  reach: number;
+  length: number;
+  /** m across the river of the water's edge where it stands (positive, the half width there). */
+  edge: number;
+  /** The middle of its footprint, from 1 m into the bank to its tip, and the river's heading there. */
+  x: number;
+  z: number;
+  tx: number;
+  tz: number;
+  /** m: its deck's height, and the mooring post's and the basket's places on it. */
+  deckY: number;
+  postX: number;
+  postZ: number;
+  basketX: number;
+  basketZ: number;
+}
+
 /** The island at some s: its spine's d and its half width there (0 where no island stands). */
 export interface Island {
   d: number;
@@ -111,6 +143,8 @@ export interface RiverField {
   readonly falls: readonly Fall[];
   /** In order along the river. */
   readonly forks: readonly Fork[];
+  /** In order along the river. */
+  readonly docks: readonly Dock[];
   /** Fills `out` for the point (x, z). `hint` is a segment from an earlier nearby query: it makes the search local. */
   sample(x: number, z: number, out: RiverSample, hint?: number): RiverSample;
   /** The centreline at s (clamped to the river); its y is the mean surface, without the standing waves. */

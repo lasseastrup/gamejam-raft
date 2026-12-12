@@ -6,7 +6,7 @@ import { generatedRiver, type GeneratedRiver } from '../src/sim/river/generate.t
 import { findLine } from '../src/sim/river/lines.ts';
 
 const COLOURS: Record<SegmentKind, string> = {
-  glide: '#5aa9c9', bend: '#7fc4a0', rocks: '#e0a458', rapids: '#e2655a', narrows: '#b07cd8', falls: '#bff3ff', fork: '#ff9ad5', landing: '#f2d16b',
+  glide: '#5aa9c9', bend: '#7fc4a0', rocks: '#e0a458', rapids: '#e2655a', narrows: '#b07cd8', falls: '#bff3ff', fork: '#ff9ad5', landing: '#f2d16b', office: '#f7a35c', harbour: '#9ad0ff',
 };
 /** px kept right of the river for the segments' names. */
 const LABEL_ROOM = 64;
@@ -91,7 +91,7 @@ function draw(g: GeneratedRiver): void {
   ctx.setLineDash([4, 3]);
   ctx.lineWidth = 1.5;
   for (const seg of g.segments) {
-    if (SEGMENTS[seg.kind].boulders <= 0) continue;
+    if (SEGMENTS[seg.kind].boulders <= 0 && !seg.fork) continue;
     const from = seg.s - 10, to = seg.s + seg.length + 10;
     const line = findLine(river, { from, d: 0, to, clearance: 1.9, maxSlope: 0.6 });
     ctx.beginPath();
@@ -115,6 +115,27 @@ function draw(g: GeneratedRiver): void {
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.fillText(`${f.drop.toFixed(1)} m`, px(f.x - f.tz * (f.halfWidth + 2)) + 2, py(f.z + f.tx * (f.halfWidth + 2)));
+  }
+
+  // Jetties: docks, trading posts and the harbour's pier as timber footprints, each named by kind and stretch.
+  for (const d of river.docks) {
+    const corner = (across: number, along: number) => [px(d.x - d.tz * across + d.tx * along), py(d.z + d.tx * across + d.tz * along)];
+    const half = (d.reach + 1) / 2;
+    ctx.fillStyle = d.kind === 'dock' ? '#c98d4e' : d.kind === 'post' ? '#e8b04a' : '#f0d27a';
+    ctx.strokeStyle = '#3d2a14';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const [i, [a, b]] of [[-half, -d.length / 2], [half, -d.length / 2], [half, d.length / 2], [-half, d.length / 2]].entries()) {
+      const [x, y] = corner(a, b);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffe6b0';
+    const label = d.kind === 'dock' ? `dock ${d.stretch + 1}` : d.kind === 'post' ? 'trading post' : 'harbour';
+    ctx.fillText(label, px(d.x - d.tz * d.side * (d.reach + 4)) + 2, py(d.z + d.tx * d.side * (d.reach + 4)));
   }
 
   // Boulders.
@@ -150,7 +171,8 @@ function describe(g: GeneratedRiver): void {
     `${g.river.boulders.length} boulders, ${g.driftwood.length} pieces of driftwood, fastest ${fastest.toFixed(1)} m/s`;
   document.getElementById('legend')!.innerHTML = (Object.keys(COLOURS) as SegmentKind[])
     .map((kind) => `<span><span class="swatch" style="background:${COLOURS[kind]}"></span>${kind}</span>`).join('');
-  const extra = (s: GeneratedRiver['segments'][number]) => s.fall ? ` (${s.fall.drop.toFixed(1)} m drop)` : s.fork ? ` (fast on the ${s.fork.fast < 0 ? 'left' : 'right'})` : '';
+  const extra = (s: GeneratedRiver['segments'][number]) => (s.stretch >= 0 ? ` · ${s.stretch + 1}` : '') +
+    (s.fall ? ` (${s.fall.drop.toFixed(1)} m drop)` : s.fork ? ` (fast on the ${s.fork.fast < 0 ? 'left' : 'right'})` : '');
   const rows = g.segments.map((s) => `<tr><td><span class="swatch" style="background:${COLOURS[s.kind]}"></span>${s.kind}${extra(s)}</td>` +
     `<td>${Math.round(s.s)}</td><td>${Math.round(s.length)}</td><td>${s.width.toFixed(1)}</td><td>${s.depth.toFixed(1)}</td>` +
     `<td>${s.speed.toFixed(1)}</td><td>${(s.turn * 180 / Math.PI).toFixed(0)}°</td></tr>`).join('');
