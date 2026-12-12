@@ -296,23 +296,25 @@ whole.
 **Done when:** browser playtests of the helmsman across 10 seeds show no seams, popping or errors, and stay within
 budget.
 
-**Progress (2026-12-12): the river camera and the world.** The view's yaw (in the sim) now turns toward the river
-35 m + 4 s × speed ahead rather than the heading 14 m ahead, more slowly (0.8 rad/s) and never faster than 10°/s:
-over 16 helmsman runs the river 50 m ahead stays within 6° of straight up the screen (95 % of the time; it was
-11°), and the view turns at 1.4°/s (SIM_VERSION 14). The river camera (`render/camera.ts`,
-[GAME-DESIGN §9](GAME-DESIGN.md#9-camera)) frames by raft size and speed, comes close for building in the slip (and,
-until the snapshot says when the raft is moored, when it stops at a landing's post), widens toward a dock's basket,
-leans toward a bear off the raft, rises over banks and over the lip of a fall the raft has just gone down, shakes on
-hits, and on a phone held upright pulls back with the raft above the thumbs. It runs on the snapshots' ticks with
-exact springs, so stepped playtests repeat exactly. The frame never shows more than 200 m of river ahead (fast water
-on a phone drew 189 calls without that), trees between the camera and the raft thin out, and the phone's shadow map
-moves in whole texels so its edges no longer crawl. Building the whole river at load fits the phone's budget, so
-chunks are not streamed; [ARCHITECTURE §6](ARCHITECTURE.md#6-rendering-structure) has the numbers and where
-streaming would start. Helmsman playtests on seeds 1–10, desktop and emulated phone: nine of ten finish (seed 10 wrecks at 296 m, as it does headless), Node reproduces every run, and none shows a console error, a frozen or blank frame or a budget problem. Along those runs the
-phone drew at most 131 calls and 309 k triangles (budget 150 and 400 k) and the desktop 268 and 1.02 M (400 and
-2 M) ([LOOK §7](LOOK.md#7-quality-tiers-and-budgets)). `npm run camera` takes the camera's pictures at the moments
-that test it. Left for others: the moored state in the snapshot (the building view guesses it), and the props cut
-into chunks before M5's longer rivers thin the forest.
+**Progress (2026-12-12): the river camera and the world.** The view's yaw (in the sim) now turns toward the river 35 m +
+4 s × speed ahead rather than the heading 14 m ahead, more slowly (0.8 rad/s) and never faster than 10°/s: over 16
+helmsman runs the river 50 m ahead stays within 6° of straight up the screen (95 % of the time; it was 11°), and the
+view turns at 1.4°/s. The river camera (`render/camera.ts`, [GAME-DESIGN §9](GAME-DESIGN.md#9-camera)) frames by raft
+size and speed, comes close for building in the slip (and, until the snapshot says when the raft is moored, when it
+stops at a landing's post), widens toward a dock's basket, leans toward a bear off the raft, rises over banks and over
+the lip of a fall the raft has just gone down, shakes on hits, and on a phone held upright pulls back with the raft
+above the thumbs. Trees between the camera and the raft thin out, and a low bridge's deck goes see-through round the
+bear as the raft passes under. It runs on the snapshots' ticks with exact springs, so stepped playtests repeat exactly.
+The frame never shows more than 200 m of river ahead (fast water on a phone drew 189 calls without that), and the
+phone's shadow map moves in whole texels so its edges no longer crawl. Building the whole river at load fits the phone's
+budget, so chunks are not streamed; [ARCHITECTURE §6](ARCHITECTURE.md#6-rendering-structure) has the numbers and where
+streaming would start. Helmsman playtests on seeds 1–10, desktop and emulated phone, before and after merging main at
+7ba6e4e (40 runs): nine of ten finish each time (seed 10 wrecks at 296 m, as it does headless), Node reproduces every
+run, and none shows a console error, a frozen or blank frame or a budget problem. Along those runs the phone drew at
+most 136 calls and 328 k triangles (budget 150 and 400 k) and the desktop 270 and 1.04 M (400 and 2 M)
+([LOOK §7](LOOK.md#7-quality-tiers-and-budgets)). `npm run camera` takes the camera's pictures at the moments that test
+it. Left for others: the moored state in the snapshot (the building view guesses it), a camera-shake setting
+(`CameraRig.shakeScale`), and the props cut into chunks before M5's longer rivers thin the forest.
 
 ### M4: The first playable loop
 

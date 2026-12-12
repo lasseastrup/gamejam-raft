@@ -124,6 +124,8 @@ try {
     const opened = await openPage(launchedBrowser.browser, `${served.url}?seed=${seed}&scenario=${scenario}&bot=${bot}&paused${hours ? `&time=${hours}` : ''}`, device);
     const page = opened.page;
     await waitForGame(page);
+    // The loading veil fades out over 0.4 s once the game is ready: shoot the game, not the veil.
+    await page.waitForFunction(() => document.getElementById('loading')?.hidden ?? true, null, { timeout: 5000 }).catch(() => {});
     let tick = 0;
     for (const m of list) {
       // Coarse steps until 5 s before, then 2 ticks a draw, so the camera settles as it would at a frame rate.

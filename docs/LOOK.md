@@ -347,7 +347,9 @@ machine, with main before it (6e8853c):
 | `high`, before | 160–182 | 222 | 798–837 k | 870 k |
 
 - The camera sees further down the river at speed and near docks, which costs about 20 calls and 40 k triangles a
-  frame on `high` (46 and 150 k at most) and almost nothing on the phone, all well inside the budgets. Capping the
+  frame on `high` (46 and 150 k at most) and almost nothing on the phone, all well inside the budgets. Merged with
+  main at 7ba6e4e (low bridges, whirlpools, beaver dams and the new HUD), the same walk peaks at 136 calls and
+  328 k triangles on the phone and 270 calls and 1.04 M triangles on `high`. Capping the
   frame at 200 m of river ahead keeps fast water inside the phone's budget: without the cap a five-stretch river
   drew 189 calls and 454 k triangles on a phone held upright.
 - Building the whole river at load, on `phone`: 0.6 s for the longest of 300 rivers (1.3 km; ground 0.34 s, water
