@@ -6,7 +6,7 @@ import { leverUsable, tillerUsable, type Usable } from './bear/usables.ts';
 import { Cargo, type CargoSnapshot } from './cargo/cargo.ts';
 import { asin, cos, PI, wrapAngle } from './core/dmath.ts';
 import { EventLog, type SimEvent } from './core/events.ts';
-import { forwardOf, rotate, yawOfQuat } from './core/frames.ts';
+import { forwardOf, rotate, yawOf, yawOfQuat } from './core/frames.ts';
 import { Hasher } from './core/hash.ts';
 import { Rng } from './core/rng.ts';
 import { DT, secondsFor, ticksFor } from './core/time.ts';
@@ -33,7 +33,7 @@ import { DRIFTWOOD } from './rules/river.ts';
 import { RUN } from './rules/run.ts';
 import { VIEW } from './rules/view.ts';
 import { GRAVITY, WATER_DENSITY } from './rules/world.ts';
-import { emptySample, type RiverField } from './river/field.ts';
+import { type CentrePoint, emptySample, type RiverField } from './river/field.ts';
 import { type Driftwood, generatedRiver, luckyDriftwood } from './river/generate.ts';
 import { HAND_MADE } from './river/sample.ts';
 import {
@@ -110,6 +110,9 @@ const under = emptySample();
 const at = { x: 0, y: 0, z: 0 };
 const where = { x: 0, z: 0 };
 const tmp = { x: 0, y: 0, z: 0 };
+/** The two ends of the view's chord down the river (turnView). */
+const chordFrom: CentrePoint = { x: 0, y: 0, z: 0, tx: 0, tz: -1 };
+const chordTo: CentrePoint = { x: 0, y: 0, z: 0, tx: 0, tz: -1 };
 /** The deck's up axis tipped past the capsize limit has a smaller upward part than this. */
 const CAPSIZE_UP = cos((RUN.capsizeDegrees * PI) / 180);
 const DEGREES = 180 / PI;
@@ -289,7 +292,7 @@ export class Sim {
       mods: this.post.bearMods,
       overhead: (x, y, z, height, radius) => deckOverhead(this.river, x, y, z, height, radius),
     }, spot.x, spot.z, swimming, ashore);
-    this.viewYaw = heading;
+    this.viewYaw = this.viewTarget();
     this.raftS = s0;
     this.tendAfloat();
     this.events.push({ tick: 0, type: 'start', scenario: this.scenario, seed: this.seed });
@@ -464,13 +467,29 @@ export class Sim {
     return at;
   }
 
-  private turnView(): void {
+  /**
+   * Where the view wants to face (rules/view.ts): along the chord from the centreline at the raft to the centreline
+   * further down the river, further the faster the raft goes, so it leans into a bend before the raft is in it.
+   */
+  private viewTarget(): number {
     const t = this.deck();
     this.river.sample(t.x, t.z, sample, this.raft.water.segment);
-    const target = this.river.heading(sample.s + VIEW.lookAhead);
-    const err = wrapAngle(target - this.viewYaw);
+    const v = this.raft.body.linvel();
+    const reach = VIEW.reach + VIEW.reachPerSpeed * Math.sqrt(v.x * v.x + v.z * v.z);
+    const a = this.river.centre(sample.s, chordFrom);
+    const b = this.river.centre(sample.s + reach, chordTo);
+    const dx = b.x - a.x, dz = b.z - a.z;
+    // At the river's very end the chord is too short to point anywhere: the river's own heading there.
+    return dx * dx + dz * dz > 1 ? yawOf(dx, dz) : this.river.heading(sample.s);
+  }
+
+  /** Turns the view toward its target through a critically damped spring, never faster than VIEW.maxTurn. */
+  private turnView(): void {
+    const err = wrapAngle(this.viewTarget() - this.viewYaw);
     const w = VIEW.turnRate;
+    const cap = (VIEW.maxTurn * PI) / 180;
     this.viewYawVel += (w * w * err - 2 * w * this.viewYawVel) * DT;
+    this.viewYawVel = Math.max(-cap, Math.min(cap, this.viewYawVel));
     this.viewYaw = wrapAngle(this.viewYaw + this.viewYawVel * DT);
   }
 

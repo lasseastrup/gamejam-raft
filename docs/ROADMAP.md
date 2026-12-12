@@ -9,7 +9,7 @@ milestone starts or ends.
 | M1 | The water lab | built 2026-12-12 and merged into main: the water lab, every row of LOOK §2 on every tier, the post pipeline, the gallery, parity and `npm run perf`. `high` holds its budget; the owner's gate and a real phone are still to come (see below) |
 | M2 | The bear | built 2026-12-12 and merged into main: the bear built and checked, its animation runtime, the playground, the debug menu and filmstrips, and the controller (`src/sim/bear`). Still to do: the owner gate (see below); the playground and films run on the real controller since M3b |
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
-| M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main; then the rigged bear in the game, every run starting at the post office with the raft built by hand, the debug menu in the game, and the playground on the real controller (see below). Still to do: streaming chunks and the river camera |
+| M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main; then the rigged bear in the game, every run starting at the post office with the raft built by hand, the debug menu in the game, and the playground on the real controller; the river camera and the view's yaw built, and streaming chunks measured and not needed yet (see below). Still to do: the done-when playtests with all of it together |
 | M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass; contracts, deliveries, mooring, the landing's counter (boons, shop, contracts), the summary, stamps and unlocks, and the courier bot, whose harbour rate (83 %) is above its band (see below) |
 | M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes, merged into main |
 | M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play (see below); a real phone still to check |
@@ -316,6 +316,26 @@ run whose rules it changed is marked tuned on its end card and in its replay. Th
 the real controller in the bear's yard, a still pond with a course of fixed blocks (`yard`); every film's moments
 happen. Not done here: the river camera (the follow camera frames the raft, so the bear building is small on screen) and
 streaming. SIM_VERSION 19.
+
+**Progress (2026-12-12): the river camera and the world.** The view's yaw (in the sim) now turns toward the river 35 m +
+4 s × speed ahead rather than the heading 14 m ahead, more slowly (0.8 rad/s) and never faster than 10°/s: over 16
+helmsman runs the river 50 m ahead stays within 6° of straight up the screen (95 % of the time; it was 11°), and the
+view turns at 1.4°/s. The river camera (`render/camera.ts`, [GAME-DESIGN §9](GAME-DESIGN.md#9-camera)) frames by raft
+size and speed, comes close for building in the slip (and, until the snapshot says when the raft is moored, when it
+stops at a landing's post), widens toward a dock's basket, leans toward a bear off the raft, rises over banks and over
+the lip of a fall the raft has just gone down, shakes on hits, and on a phone held upright pulls back with the raft
+above the thumbs. Trees between the camera and the raft thin out, and a low bridge's deck goes see-through round the
+bear as the raft passes under. It runs on the snapshots' ticks with exact springs, so stepped playtests repeat exactly.
+The frame never shows more than 200 m of river ahead (fast water on a phone drew 189 calls without that), and the
+phone's shadow map moves in whole texels so its edges no longer crawl. Building the whole river at load fits the phone's
+budget, so chunks are not streamed; [ARCHITECTURE §6](ARCHITECTURE.md#6-rendering-structure) has the numbers and where
+streaming would start. Helmsman playtests on seeds 1–10, desktop and emulated phone, before and after merging main at
+7ba6e4e (40 runs): nine of ten finish each time (seed 10 wrecks at 296 m, as it does headless), Node reproduces every
+run, and none shows a console error, a frozen or blank frame or a budget problem. Along those runs the phone drew at
+most 136 calls and 328 k triangles (budget 150 and 400 k) and the desktop 270 and 1.04 M (400 and 2 M)
+([LOOK §7](LOOK.md#7-quality-tiers-and-budgets)). `npm run camera` takes the camera's pictures at the moments that test
+it. Left for others: the moored state in the snapshot (the building view guesses it), a camera-shake setting
+(`CameraRig.shakeScale`), and the props cut into chunks before M5's longer rivers thin the forest.
 
 ### M4: The first playable loop
 
