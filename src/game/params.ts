@@ -16,6 +16,8 @@ export interface Params {
   debug: string | null;
   record: boolean;
   replay: string | null;
+  /** A piece (?ghost=log) whose ghost the sim shows from a fixed spot on the deck, to look at the build ghost. */
+  ghost: string | null;
 }
 
 export function readParams(search: string): Params {
@@ -41,5 +43,6 @@ export function readParams(search: string): Params {
     debug: q.has('debug') ? (q.get('debug') ?? '') : null,
     record: flag('record'),
     replay: q.get('replay') || null,
+    ghost: q.get('ghost') || null,
   };
 }

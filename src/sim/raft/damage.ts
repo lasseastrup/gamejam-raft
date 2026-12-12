@@ -5,7 +5,8 @@
 // the wear by how hard each is pressed, for as long as it lasts, so a pin wears the raft down however its load
 // spreads. A raft the current keeps bouncing on the rock it is pinned against is pinned all the same: gaps shorter
 // than `settle` do not end the contact. Bumping into something afloat (driftwood, a piece broken off) costs nothing, but a raft held against one,
-// as when driftwood caught on a boulder lies between them, strains just as it would on the rock itself.
+// as when driftwood caught on a boulder lies between them, strains just as it would on the rock itself. A knock taken
+// on a bumper costs its cell only a share of the HP (DAMAGE.bumper); the caller gives the rest to the tyre.
 import { DT, ticksFor } from '../core/time.ts';
 import type { Collider, ContactManifold, RigidBody, World } from '../physics/rapier.ts';
 import { DAMAGE } from '../rules/raft.ts';
@@ -49,17 +50,25 @@ export function motionOf(body: RigidBody, out: Motion): Motion {
   return out;
 }
 
-/** A collider of the raft and the slot (j * cols + i) whose cell takes what happens to it. */
+/** A collider of the raft and the slot whose cell takes what happens to it. */
 export interface SlotCollider {
   collider: Collider;
   slot: number;
+  /** The share of a knock on this collider that its cell takes (a bumper's tyre takes the rest); 1 if not given. */
+  share?: number;
 }
 
-/** A knock one cell took this tick: how fast it closed on the rock (m/s) and the HP it lost to that. */
+/**
+ * A knock one cell took this tick: how fast it closed on the rock (m/s), the HP the cell lost to that, and, when the
+ * hardest contact was on a collider that shares knocks (a bumper), which one (its index in the list read) and the HP
+ * it took instead.
+ */
 export interface Knock {
   slot: number;
   speed: number;
   damage: number;
+  contact: number;
+  absorbed: number;
 }
 
 const normal = { x: 0, y: 0, z: 0 };
@@ -72,22 +81,27 @@ const SETTLE = ticksFor(DAMAGE.settle);
  * been clear of the rock.
  */
 export class Wear {
-  readonly charged: Float64Array;
-  readonly apart: Int32Array;
+  charged: Float64Array;
+  apart: Int32Array;
   /**
    * Per slot: ticks since it came against rock, through gaps shorter than `settle`; only a cell pressed that long is
    * strained.
    */
-  readonly touching: Int32Array;
-  private readonly closing: Float64Array;
-  private readonly pressed: Float64Array;
+  touching: Int32Array;
+  private closing: Float64Array;
+  private pressed: Float64Array;
   /** Per slot: the force from things afloat pressing on it this step (N); it only ever strains. */
-  private readonly pushed: Float64Array;
-  private readonly touched: Uint8Array;
+  private pushed: Float64Array;
+  private touched: Uint8Array;
+  /** Per slot this step: the share of the knock its cell takes, and the contact it came by (see Knock). */
+  private share: Float64Array;
+  private via: Int32Array;
   // The collider being read and the motion it had, for the callbacks below (made once, not per tick).
   private world: World | null = null;
   private collider: Collider | null = null;
   private slot = 0;
+  private contact = 0;
+  private soften = 1;
   private before: Motion = emptyMotion();
 
   constructor(slots: number) {
@@ -98,6 +112,34 @@ export class Wear {
     this.pressed = new Float64Array(slots);
     this.pushed = new Float64Array(slots);
     this.touched = new Uint8Array(slots);
+    this.share = new Float64Array(slots);
+    this.via = new Int32Array(slots);
+  }
+
+  /**
+   * The raft's grid grew (raft/raft.ts): `map` gives each old slot's new slot (or -1), and the grid has `slots` now.
+   * What each cell remembers moves with it; a new slot starts clear of the rock.
+   */
+  regrid(map: ArrayLike<number>, slots: number): void {
+    const charged = new Float64Array(slots);
+    const apart = new Int32Array(slots).fill(SETTLE);
+    const touching = new Int32Array(slots);
+    for (let s = 0; s < map.length; s++) {
+      const t = map[s];
+      if (t < 0) continue;
+      charged[t] = this.charged[s];
+      apart[t] = this.apart[s];
+      touching[t] = this.touching[s];
+    }
+    this.charged = charged;
+    this.apart = apart;
+    this.touching = touching;
+    this.closing = new Float64Array(slots);
+    this.pressed = new Float64Array(slots);
+    this.pushed = new Float64Array(slots);
+    this.touched = new Uint8Array(slots);
+    this.share = new Float64Array(slots);
+    this.via = new Int32Array(slots);
   }
 
   /**
@@ -111,9 +153,12 @@ export class Wear {
     this.touched.fill(0);
     this.world = world;
     this.before = before;
-    for (const c of colliders) {
+    for (let k = 0; k < colliders.length; k++) {
+      const c = colliders[k];
       this.collider = c.collider;
       this.slot = c.slot;
+      this.contact = k;
+      this.soften = c.share ?? 1;
       world.contactPairsWith(c.collider, this.visit);
     }
     this.world = this.collider = null;
@@ -133,8 +178,11 @@ export class Wear {
         const knock = impactDamage(v) - impactDamage(this.charged[s]);
         this.charged[s] = v;
         if (knock > 0) {
-          hp[s] -= knock;
-          knocks.push({ slot: s, speed: v, damage: knock });
+          // Taken on a bumper, the cell loses only its share; the tyre takes the rest.
+          const share = this.share[s];
+          const damage = share === 1 ? knock : knock * share;
+          hp[s] -= damage;
+          knocks.push({ slot: s, speed: v, damage, contact: share === 1 ? -1 : this.via[s], absorbed: knock - damage });
         }
       }
       // Strain is a steady press, so neither a knock (whose step's impulses read as an enormous force) nor the
@@ -192,7 +240,11 @@ export class Wear {
       const vy = b.vy + b.wz * rx - b.wx * rz;
       const vz = b.vz + b.wx * ry - b.wy * rx;
       const closing = sign * (vx * normal.x + vy * normal.y + vz * normal.z);
-      if (closing > this.closing[s]) this.closing[s] = closing;
+      if (closing > this.closing[s]) {
+        this.closing[s] = closing;
+        this.share[s] = this.soften;
+        this.via[s] = this.contact;
+      }
     }
   };
 }

@@ -1,15 +1,34 @@
 // The raft's hull as the water sees it, built from its layout (rows of piece letters, bow row first): the cells, every
 // part's place and mass, the columns the water lifts and the faces it drags (physics/water.ts). Everything is in the
 // raft's frame: x to the right, y up from the deck's top, z toward the stern (forward is -z), and the origin at the
-// middle of the deck's top.
+// middle of the deck's top as the raft was first built. Cells sit on a lattice of 1 m squares that stays put for the
+// raft's life (HullFrame), so a raft can grow on any side and its cells never move in its frame.
 import { halfHeight, type PieceName, pieceByLetter, PIECES, type Shape, volumeOf } from '../rules/pieces.ts';
 import { CELL } from '../rules/raft.ts';
 import { WATER_DENSITY } from '../rules/world.ts';
 
+/**
+ * Where a layout lies on its raft's lattice: the lattice column and row of its first letter (i0, j0), and the
+ * lattice place of the frame's origin (ci, cj), the middle of the grid the raft was first built on. A layout on its
+ * own (frameOf) starts at (0, 0) with the origin at its middle.
+ */
+export interface HullFrame {
+  i0: number;
+  j0: number;
+  ci: number;
+  cj: number;
+}
+
+export function frameOf(layout: readonly string[]): HullFrame {
+  const rows = layout.length;
+  const cols = Math.max(0, ...layout.map((r) => r.length));
+  return { i0: 0, j0: 0, ci: (cols - 1) / 2, cj: (rows - 1) / 2 };
+}
+
 export interface Cell {
-  /** Column, 0 at the raft's left. */
+  /** Lattice column: 0 at the left of the grid the raft was first built on, and less beyond it. */
   i: number;
-  /** Row, 0 at the bow. */
+  /** Lattice row: 0 at that grid's bow, and less beyond it. */
   j: number;
   kind: PieceName;
   /** The cell's centre. */
@@ -56,6 +75,8 @@ export const SIDES = [
 
 export interface Hull {
   layout: readonly string[];
+  /** Where the layout lies on the raft's lattice. */
+  frame: HullFrame;
   cols: number;
   rows: number;
   cells: Cell[];
@@ -78,7 +99,7 @@ export interface Hull {
 const STRIPS = 4;
 const SEGMENT = 0.5;
 
-export function buildHull(layout: readonly string[]): Hull {
+export function buildHull(layout: readonly string[], frame: HullFrame = frameOf(layout)): Hull {
   const rows = layout.length;
   const cols = Math.max(0, ...layout.map((r) => r.length));
   if (rows === 0 || cols === 0) throw new Error('a raft needs at least one row of pieces');
@@ -98,11 +119,12 @@ export function buildHull(layout: readonly string[]): Hull {
         throw new Error(`unknown piece "${letter}" in raft layout ${JSON.stringify(layout)} (known: ${known}, . for none)`);
       }
       grid[j].push(cells.length);
-      cells.push({ i, j, kind: piece.name, x: (i - (cols - 1) / 2) * CELL.size, z: (j - (rows - 1) / 2) * CELL.size });
+      const li = frame.i0 + i, lj = frame.j0 + j;
+      cells.push({ i: li, j: lj, kind: piece.name, x: (li - frame.ci) * CELL.size, z: (lj - frame.cj) * CELL.size });
     }
   }
   if (cells.length === 0) throw new Error('a raft needs at least one piece');
-  checkConnected(cells, grid, layout);
+  checkConnected(cells, grid, frame, layout);
 
   const parts: HullPart[] = [];
   const columns: Column[] = [];
@@ -119,7 +141,7 @@ export function buildHull(layout: readonly string[]): Hull {
   });
 
   const neighbours = cells.map((cell) =>
-    SIDES.map((s) => grid[cell.j + s.nz]?.[cell.i + s.nx] ?? -1),
+    SIDES.map((s) => grid[cell.j - frame.j0 + s.nz]?.[cell.i - frame.i0 + s.nx] ?? -1),
   );
   const shadows = cells.map((_, c) => {
     const own = parts.map((p, k) => ({ p, k })).filter(({ p }) => p.cell === c);
@@ -127,16 +149,17 @@ export function buildHull(layout: readonly string[]): Hull {
   });
   const mass = parts.reduce((sum, p) => sum + p.mass, 0);
   const displacement = parts.reduce((sum, p) => sum + p.volume * WATER_DENSITY, 0);
-  return { layout, cols, rows, cells, parts, columns, neighbours, shadows, mass, displacement };
+  return { layout, frame, cols, rows, cells, parts, columns, neighbours, shadows, mass, displacement };
 }
 
 /** The cell under the point (x, z) on the deck, or -1. */
 export function cellAt(hull: Hull, x: number, z: number): number {
-  const i = Math.floor(x / CELL.size + hull.cols / 2);
-  const j = Math.floor(z / CELL.size + hull.rows / 2);
-  if (i < 0 || j < 0 || i >= hull.cols || j >= hull.rows) return -1;
-  const cell = hull.cells.findIndex((c) => c.i === i && c.j === j);
-  return cell;
+  // The lattice square under the point: a cell's middle is (i - ci) cells from the origin, so it spans ci + 1/2 on.
+  const f = hull.frame;
+  const i = Math.floor(x / CELL.size + (f.ci + 0.5));
+  const j = Math.floor(z / CELL.size + (f.cj + 0.5));
+  if (i < f.i0 || j < f.j0 || i >= f.i0 + hull.cols || j >= f.j0 + hull.rows) return -1;
+  return hull.cells.findIndex((c) => c.i === i && c.j === j);
 }
 
 /** Whether a foot planted at (x, z), `margin` m around, stands wholly on the deck. */
@@ -275,13 +298,13 @@ function shadowGroups(own: { p: HullPart; k: number }[], axis: number): number[]
   return [...groups.values()];
 }
 
-function checkConnected(cells: Cell[], grid: number[][], layout: readonly string[]): void {
+function checkConnected(cells: Cell[], grid: number[][], frame: HullFrame, layout: readonly string[]): void {
   const seen = new Set<number>([0]);
   const todo = [0];
   while (todo.length) {
     const c = cells[todo.pop()!];
     for (const s of SIDES) {
-      const n = grid[c.j + s.nz]?.[c.i + s.nx] ?? -1;
+      const n = grid[c.j - frame.j0 + s.nz]?.[c.i - frame.i0 + s.nx] ?? -1;
       if (n >= 0 && !seen.has(n)) {
         seen.add(n);
         todo.push(n);

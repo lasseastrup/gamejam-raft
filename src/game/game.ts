@@ -17,6 +17,8 @@ export interface RunSetup {
   bot?: string | null;
   /** A replay to play back (its seed and scenario win). */
   replay?: Replay | null;
+  /** A piece whose build ghost to show (?ghost=). */
+  ghost?: string | null;
 }
 
 export type Driver = 'player' | 'bot' | 'replay';
@@ -58,7 +60,7 @@ export class Game {
     const replay = setup.replay ?? null;
     const seed = replay ? replay.seed : setup.seed;
     const scenario = replay ? replay.scenario : setup.scenario;
-    const sim = await Sim.create({ seed, scenario });
+    const sim = await Sim.create({ seed, scenario, ghost: setup.ghost ?? null });
     if (gen !== this.generation) {
       sim.dispose();
       return;

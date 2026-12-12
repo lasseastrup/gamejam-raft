@@ -72,13 +72,15 @@ export const BODY = {
  * than its lashings take (`strainForce`, N, over all its cells), as when the current pins it on a boulder, has them
  * work loose: it loses `strainRate` HP a second for every kN beyond, shared by the cells pressed as they are pressed.
  * At 0 HP a cell breaks free as a loose piece with `looseHp` of its piece's HP, and whatever no longer holds to the
- * tiller's cell breaks free with it.
+ * tiller's cell breaks free with it. A knock taken on a bumper (a tyre on an outer side) costs its cell only `bumper`
+ * of the HP, and the tyre the rest; a tyre at 0 HP is gone. Strain wears a cell the same, bumper or not.
  */
 export const DAMAGE = {
   impact: 4,
   knockSpeed: 1,
   strainForce: 1500,
   strainRate: 5,
+  bumper: 0.5,
   /** s clear of the rock after which a cell's next knock counts in full (one knock the solver takes two steps over counts once). */
   settle: 0.3,
   /** A knock taking at least this much HP is a hit (an event and a count); hits within `hitMerge` s are one hit. */

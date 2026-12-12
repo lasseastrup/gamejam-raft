@@ -1,6 +1,7 @@
 // What breaking cells does to the raft's shape (docs/GAME-DESIGN.md §4). The broken cells float off as loose pieces,
 // and whatever no longer holds to the tiller's cell through its neighbours breaks free with them, as chunks that keep
-// their lashings and float off whole. Pure logic over the raft's grid of slots (j * cols + i, row 0 at the bow).
+// their lashings and float off whole. Pure logic over the raft's grid of slots: j * cols + i over the window its
+// cells span (raft/raft.ts), row 0 the bow row, so it holds however the raft has grown.
 
 export interface Breakup {
   /** The slots the raft keeps, in order. */

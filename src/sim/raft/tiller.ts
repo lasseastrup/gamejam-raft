@@ -46,8 +46,9 @@ export class Tiller {
   /** The river segment near the blade: a search hint. */
   private segment = -1;
 
-  constructor(hull: Hull) {
-    this.post = tillerPost(hull);
+  /** On the stern edge `post` (raft frame), by default where tillerPost puts it. */
+  constructor(hull: Hull, post: { x: number; z: number } = tillerPost(hull)) {
+    this.post = { x: post.x, z: post.z };
     this.grip = { x: this.post.x, z: this.post.z - TILLER.grip };
   }
 

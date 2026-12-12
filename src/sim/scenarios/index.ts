@@ -2,12 +2,14 @@
 // from these, so "the raft just before the narrows" means the same thing everywhere. The layouts show what the
 // pieces do on the water: logs float low and steady, barrels lift a light raft high, and a plank deck only weighs.
 // Most start at the top of the run's own river, generated from its seed; the few set at a place of a hand-made river
-// (the sample river's first bend and narrows, the rock river's boulder, the falls river's waterfall, the lab river)
-// run on that river whatever the seed.
+// (the sample river's first bend and narrows, the rock river's boulder, the falls river's waterfall, the lab river,
+// the slipway river's post office) run on that river whatever the seed. The slipway scenarios start in the post
+// office's slipway (structures/slipway.ts) with the raft held in its slip and the starter pile on its jetty.
 import type { Load } from '../cargo/cargo.ts';
+import type { Side } from '../raft/build.ts';
 import type { Ballast } from '../raft/raft.ts';
 import type { HandMadeRiver } from '../river/sample.ts';
-import type { PieceName } from '../rules/pieces.ts';
+import type { BuildPiece, PieceName } from '../rules/pieces.ts';
 import { STARTER } from '../rules/raft.ts';
 
 export interface ScenarioStart {
@@ -35,6 +37,15 @@ export interface ScenarioDriftwood {
   hp?: number;
 }
 
+/**
+ * A step the sim takes by itself at `t` s, so a playtest shows building without a bear to do it: take the first
+ * piece of a kind off the pile and build it into cell (i, j) (on `side`, for the tiller and an edge piece), or pull
+ * the lever.
+ */
+export type ScriptStep =
+  | { t: number; build: BuildPiece; at: readonly [number, number]; side?: Side }
+  | { t: number; launch: true };
+
 export interface Scenario {
   name: string;
   description: string;
@@ -43,6 +54,13 @@ export interface Scenario {
   start: ScenarioStart;
   /** Driftwood in place of the river's own. */
   driftwood?: readonly ScenarioDriftwood[];
+  /**
+   * The post office's slipway: where its slip's head is along the river (m) and its bank (-1 left, 1 right), and the
+   * pile on its jetty (each piece unhurt unless `hp` says). The raft starts held in its slip, wherever `start.raft`
+   * would put it.
+   */
+  slipway?: { s: number; side: -1 | 1; pile: readonly { piece: BuildPiece; hp?: number }[] };
+  script?: readonly ScriptStep[];
 }
 
 const at = (s: number, d = 0, yawOffset = 0) => ({ s, d, yawOffset });
@@ -59,6 +77,13 @@ const LOAD = [
   { kind: 'perishable', x: 1, z: -0.5, yaw: -0.2 },
   { kind: 'live', x: -1, z: -1.5 },
 ] as const;
+
+/** The starter pile: three log bundles (one battered), two barrels, a plank deck, a net, a bumper and a lantern. */
+const PILE = [
+  { piece: 'log' }, { piece: 'log' }, { piece: 'log', hp: 36 }, { piece: 'barrel' }, { piece: 'barrel' },
+  { piece: 'deck' }, { piece: 'net' }, { piece: 'bumper' }, { piece: 'lantern' },
+] as const;
+const SLIPWAY_AT = { s: 12, side: -1, pile: PILE } as const;
 
 export const SCENARIOS: Record<string, Scenario> = {
   drift: {
@@ -163,6 +188,32 @@ export const SCENARIOS: Record<string, Scenario> = {
         { kind: 'parcel', x: 0, z: -1.5, above: 1.5 },
       ],
     },
+  },
+  slipway: {
+    name: 'slipway',
+    description: 'The post office\'s slipway at the head of the slipway river: a 2 × 2 log raft with its tiller held in the slip, and the starter pile on the jetty. It stays there until the lever is pulled.',
+    river: 'slipway',
+    slipway: SLIPWAY_AT,
+    start: { raft: at(14), layout: ['LL', 'LL'], carried: 0 },
+  },
+  'slipway-build': {
+    name: 'slipway-build',
+    description: 'The slipway building itself: every two seconds a piece comes off the pile and goes in, the battered log too, then the lever is pulled and the raft floats off down the river.',
+    river: 'slipway',
+    slipway: SLIPWAY_AT,
+    start: { raft: at(14), layout: ['LL', 'LL'], carried: 0 },
+    script: [
+      { t: 2, build: 'log', at: [2, 0] },
+      { t: 4, build: 'log', at: [2, 1] },
+      { t: 6, build: 'barrel', at: [-1, 0] },
+      { t: 8, build: 'barrel', at: [-1, 1] },
+      { t: 10, build: 'deck', at: [0, -1] },
+      { t: 12, build: 'log', at: [1, -1] },
+      { t: 14, build: 'net', at: [1, 0] },
+      { t: 16, build: 'bumper', at: [2, 0], side: 'right' },
+      { t: 18, build: 'lantern', at: [-1, 0] },
+      { t: 21, launch: true },
+    ],
   },
   sinking: {
     name: 'sinking',

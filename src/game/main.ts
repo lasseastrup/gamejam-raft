@@ -46,7 +46,7 @@ async function boot(): Promise<void> {
   // Without ?seed every run gets a fresh one; the page may roll dice, the sim never does.
   const restartSeed = () => params.seed ?? Math.floor(Math.random() * 0x7fffffff);
   const restart = () => {
-    void game.reset({ seed: restartSeed(), scenario: params.scenario, bot: params.bot });
+    void game.reset({ seed: restartSeed(), scenario: params.scenario, bot: params.bot, ghost: params.ghost });
   };
   const togglePause = () => {
     if (game.sim?.outcome) return;
@@ -81,7 +81,7 @@ async function boot(): Promise<void> {
     replay = replayIn(data);
     if (!replay) throw new Error(`${params.replay} holds no replay${res.ok ? '' : ` (HTTP ${res.status})`}: is the path right?`);
   }
-  await game.reset({ seed: restartSeed(), scenario: params.scenario, bot: params.bot, replay });
+  await game.reset({ seed: restartSeed(), scenario: params.scenario, bot: params.bot, replay, ghost: params.ghost });
   game.loop.paused = params.paused;
   game.loop.speed = params.speed;
   game.loop.start();
