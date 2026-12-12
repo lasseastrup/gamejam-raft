@@ -314,8 +314,15 @@ climbs steps by hand, since Rapier's autostep never did; and Grab never takes wh
 took the log under its feet, and Rapier trapped on the removed body). The debug menu opens in the game on backquote; a
 run whose rules it changed is marked tuned on its end card and in its replay. The playground and its 42 films now run
 the real controller in the bear's yard, a still pond with a course of fixed blocks (`yard`); every film's moments
-happen. Not done here: the river camera (the follow camera frames the raft, so the bear building is small on screen) and
-streaming. SIM_VERSION 19.
+happen. With main merged in (the river camera, whirlpools, dams, biomes and deliveries): the HUD keeps its building
+hints beside the mooring hints, shows no hint while a board is open, and starts the opening hint when the board
+closes; the camera's building view in the slip frames the bear at work, 60 % of the way from the raft to the bear and
+further back the further apart they are, so a bear fetching from the far end of the pile stays in the picture (it
+walked off the bottom of the screen before; a test holds it there on a landscape screen and a phone held upright).
+48 office runs (seeds 1–12, each bot) build the 3 × 4 raft and launch at about 22 s with no dunks, the courier with
+its 3 contracts aboard. Over 200 rivers the helmsman reaches stretch 3 on 95 % and finishes on 94 %, the idle bot
+fails within stretch 2 on 97 %, and the courier reaches the harbour on 84 % (above its band until M5's five
+stretches). Not done here: streaming. SIM_VERSION 20.
 
 **Progress (2026-12-12): the river camera and the world.** The view's yaw (in the sim) now turns toward the river 35 m +
 4 s × speed ahead rather than the heading 14 m ahead, more slowly (0.8 rad/s) and never faster than 10°/s: over 16

@@ -495,7 +495,10 @@ A river camera sits behind and above the raft (`src/render/camera.ts`; its yaw i
   it and the raft thin out (a screen-door fade) instead of filling a corner of the picture, and a low bridge's deck
   goes see-through round the bear while the raft passes under it, so a duck under the planks stays in view.
 - **Other views.** Building, while the raft is held in the post office's slip or stopped at a landing's post: 11 m
-  away, 52° up, turned toward the jetty or the post. Near a dock, from 45 m before it to 15 m past: up to 20 % wider,
+  away, 52° up. At a landing it leans toward the post. In the slip it frames the bear at work: it sits 60 % of the
+  way from the raft to the bear and pulls back 0.7 m for every metre between them, so a bear fetching from the far
+  end of the pile, 8 m or more from the raft, stays in the picture with the raft (its middle no lower than 83 % of
+  the way down a landscape screen). Near a dock, from 45 m before it to 15 m past: up to 20 % wider,
   and sliding toward the basket so the throw is in view. When the bear is more than 4 m from the raft (overboard,
   ashore) it leans toward the bear and widens.
 - **Shake.** Big hits shake it: each hit adds trauma by its speed (none below 0.8 m/s, full at 4 m/s), a cell broken

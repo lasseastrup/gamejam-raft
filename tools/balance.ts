@@ -6,6 +6,8 @@
 //   npm run balance -- --quick            what `npm run check` runs: 24 seeds, the helmsman twice (determinism),
 //                                         idle, the courier on 12 and chaos on 8, and river invariants over 200 seeds
 //   npm run balance -- --seeds 1-200 --bots helmsman,chaos --scenario barrels
+//   npm run balance -- --workers 4        how many worker threads (default: every core on a small machine, all but
+//                                         two on one with more than 8)
 //
 // Writes tmp/balance/report.json and report.md: each bot's outcomes, times, hits and cells lost, where on the river its
 // failures happened (which segment kind), which says what to tune, and for the courier its deliveries, pay and stamps.
@@ -94,7 +96,10 @@ async function main(): Promise<void> {
     const botSeeds = quick && bot === 'chaos' ? seeds.slice(0, 8) : quick && bot === 'courier' ? seeds.slice(0, 12) : seeds;
     for (const seed of botSeeds) jobs.push({ kind: 'run', seed, bot, scenario, twice: quick && bot === 'helmsman' });
   }
-  const answers = await pool(jobs, Math.max(1, Math.min(jobs.length, availableParallelism() - 2, 16)));
+  // A big machine keeps two cores for the rest of the desk; a small one (4 cores in a cloud box) needs them all.
+  const cores = availableParallelism();
+  const workers = opts.number('workers', cores > 8 ? cores - 2 : cores);
+  const answers = await pool(jobs, Math.max(1, Math.min(jobs.length, workers, 16)));
 
   const problems: string[] = [];
   const riverAnswers = answers.filter((a): a is Extract<Answer, { kind: 'river' }> => a.kind === 'river');

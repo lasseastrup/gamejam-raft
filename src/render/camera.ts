@@ -42,8 +42,13 @@ export const RIVER_CAMERA = {
   raftLow: 0.82, raftLowPortrait: 0.64,
   /** A phone held upright: a wider view from further back and higher, which sees further down the river. */
   portrait: { fov: 0.3, distance: 0.6, pitch: 5, ahead: 0.25 },
-  /** Building, in the post office's slip or moored at a landing: close and steep, and turned toward the work. */
-  build: { distance: 11, distanceSize: 2, pitch: 52, ahead: 1, toward: 0.45, landingSpeed: 0.35, landingRange: 30 },
+  /**
+   * Building, in the post office's slip or moored at a landing: close and steep, and turned toward the work. At a
+   * landing the view leans `toward` the post. In the slip the bear does the work, fetching from a pile that reaches 8 m
+   * or more from the raft: the view sits `bear` of the way from the raft to the bear and pulls back `spread` m for
+   * every metre between them, so both stay in the picture.
+   */
+  build: { distance: 11, distanceSize: 2, pitch: 52, ahead: 1, toward: 0.45, bear: 0.6, spread: 0.7, landingSpeed: 0.35, landingRange: 30 },
   /**
    * A dock coming up: widen, and slide the view toward its basket. Full weight from `full` m before it to `past` m
    * after (along the river), fading out by `from` and `gone`.
@@ -140,6 +145,10 @@ export class CameraRig {
   private readonly focusVel = new Vector3();
   private readonly goal = new Vector3();
   private readonly anchor = new Vector3();
+  /** How far the building view leans toward its anchor, and m between the raft and the bear (in the slip). */
+  private towardK = 0;
+  private apart = 0;
+  private slipK = 0;
   private placed = false;
   private placedMode: CameraMode = 'follow';
   private clock = 0;
@@ -234,16 +243,23 @@ export class CameraRig {
     // Building: held in the post office's slip, or stopped beside a landing's post. Until the snapshot says when the
     // raft is moored at a landing (the run's phases, M4), stopped means slower than `landingSpeed` within
     // `landingRange` of the post.
+    // The anchor and its weight stay as they were once the building ends, so the view eases back to the raft.
     let building = 0;
     const slip = next.slipway;
     if (slip?.held) {
       building = 1;
-      this.anchor.set(slip.jetty.x, target.y, slip.jetty.z);
+      this.anchor.set(next.bear.x, target.y, next.bear.z);
+      this.towardK = C.build.bear;
+      this.apart = Math.hypot(next.bear.x - target.x, next.bear.z - target.z);
+      this.slipK = 1;
     } else if (river && speed < C.build.landingSpeed) {
       for (const d of river.docks) {
         if (d.kind !== 'post' || Math.hypot(d.x - target.x, d.z - target.z) > C.build.landingRange) continue;
         building = 1;
         this.anchor.set(d.x, target.y, d.z);
+        this.towardK = C.build.toward;
+        this.apart = 0;
+        this.slipK = 0;
         break;
       }
     }
@@ -265,14 +281,15 @@ export class CameraRig {
 
     // The bear away from the raft: lean toward it, so a bear overboard or ashore stays in the picture.
     const bx = next.bear.x - target.x, bz = next.bear.z - target.z;
-    const stray = ramp(C.stray.free, C.stray.far, Math.hypot(bx, bz));
+    // In the slip the building view already frames the bear.
+    const stray = ramp(C.stray.free, C.stray.far, Math.hypot(bx, bz)) * (1 - wb * this.slipK);
 
     let distance = Math.min(C.distanceMost, C.distance + C.distanceSize * kSize + C.distanceSpeed * kSpeed);
     let pitch = C.pitch + C.pitchSize * kSize + C.pitchSpeed * kSpeed;
     let ahead = C.ahead + C.aheadSize * kSize + C.aheadSpeed * kSpeed;
     distance *= 1 + C.dock.widen * dock;
     distance += C.stray.widen * stray;
-    distance = MathUtils.lerp(distance, C.build.distance + C.build.distanceSize * kSize, wb);
+    distance = MathUtils.lerp(distance, C.build.distance + C.build.distanceSize * kSize + C.build.spread * this.apart, wb);
     pitch = MathUtils.lerp(pitch, C.build.pitch, wb);
     ahead = MathUtils.lerp(ahead, C.build.ahead, wb);
     const fov = C.fov * (1 + C.portrait.fov * kPortrait);
@@ -295,8 +312,8 @@ export class CameraRig {
     const lat = move(this.lateral, lean, C.smooth.lateral);
 
     this.goal.copy(target);
-    this.goal.x += (this.anchor.x - target.x) * C.build.toward * wb + bx * C.stray.toward * stray;
-    this.goal.z += (this.anchor.z - target.z) * C.build.toward * wb + bz * C.stray.toward * stray;
+    this.goal.x += (this.anchor.x - target.x) * this.towardK * wb + bx * C.stray.toward * stray;
+    this.goal.z += (this.anchor.z - target.z) * this.towardK * wb + bz * C.stray.toward * stray;
     this.chase(this.goal, C.smooth.focus, dt, cut);
     const F = this.focus;
     const ox = F.x + rx * lat, oz = F.z + rz * lat;
