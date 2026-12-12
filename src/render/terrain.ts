@@ -4,7 +4,9 @@
 import {
   BufferAttribute, BufferGeometry, type DataArrayTexture, Group, Mesh, type MeshStandardMaterial,
 } from 'three';
+import { emptyMix } from '../sim/river/biomes.ts';
 import { emptySample, type Island, type RiverField, type RiverSample } from '../sim/river/field.ts';
+import { type BiomeLand, emptyLand, landAt } from './biomes.ts';
 import { groundMaterial, groundTextures } from './ground.ts';
 import { fbm, valueNoise } from './noise.ts';
 import { EXTEND_DOWN, EXTEND_UP, extendedCentre } from './water/layout.ts';
@@ -45,6 +47,7 @@ function landward(river: RiverField, q: RiverSample, isle: Island): number {
 
 export function makeGround(river: RiverField, seed = 1): Ground {
   const s: RiverSample = emptySample();
+  const land = emptyLand(), mix = emptyMix();
   const isle: Island = { d: 0, half: 0 };
   let hint = -1;
   const look = (x: number, z: number) => {
@@ -67,9 +70,13 @@ export function makeGround(river: RiverField, seed = 1): Ground {
         const t = Math.min(1, Math.max(0, (beyond - t0) / (t1 - t0)));
         return t * t * (3 - 2 * t);
       };
-      const hills = fbm(x / 110, z / 110, 4, seed) * 34 * rise(8, 90);
+      // The biome's country (biomes.ts): lower or higher hills, rising nearer the water in a canyon, stepped into
+      // ledges in red rock, mountains behind a glacier's valley.
+      const b = landAt(river, q.s, land, mix);
+      let hills = fbm(x / 110, z / 110, 4, seed) * 34 * b.hills * rise(8 - 3 * b.steep, 90 - 55 * b.steep);
+      if (b.ledges > 0) hills += (terrace(hills, 7) - hills) * b.ledges;
       const lumps = (fbm(x / 21, z / 21, 3, seed + 5) - 0.5) * 3.2 * rise(3, 16);
-      const ridge = Math.pow(fbm(x / 260, z / 260, 3, seed + 9), 2) * 120 * rise(140, 420);
+      const ridge = Math.pow(fbm(x / 260, z / 260, 3, seed + 9), 2) * 120 * b.ridges * rise(140, 420);
       return q.groundY + hills + lumps + ridge;
     },
     beyond(x, z) {
@@ -105,6 +112,15 @@ const smooth = (e0: number, e1: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** h stepped into ledges `step` m apart: flat treads and steep risers, as a canyon's walls weather. */
+function terrace(h: number, step: number): number {
+  const k = Math.floor(h / step), f = h / step - k;
+  return (k + smooth(0.55, 1, f)) * step;
+}
+
+/** The tint snow gives the ground's lightest layer (sand), for white. */
+const SNOW = [1.3, 1.38, 1.55];
+
 /** Where a point of ground is, for painting it. */
 interface Spot {
   x: number;
@@ -120,6 +136,8 @@ interface Spot {
   speed: number;
   /** m along the river to the nearest waterfall's lip (Infinity without one). */
   toFall: number;
+  /** The biome's land here (biomes.ts). */
+  biome: BiomeLand;
 }
 
 /**
@@ -131,7 +149,8 @@ function paint(p: Spot, out: Float32Array, o: number): void {
   const n1 = valueNoise(p.x / 4.5, p.z / 4.5, 3);
   const n2 = valueNoise(p.x / 13, p.z / 13, 8);
   const above = p.h - p.surface;
-  let grass = 0, earth = 0, gravel = 0, sand = 0, rock = 0;
+  const b = p.biome;
+  let grass = 0, earth = 0, gravel = 0, sand = 0, rock = 0, snow = 0;
   let tr = 1, tg = 1, tb = 1;
   if (above < -0.02) {
     // The bed: cobbles and gravel where the water runs fast, sand settling where it is slow and deep, silt in the
@@ -150,16 +169,33 @@ function paint(p: Spot, out: Float32Array, o: number): void {
     gravel = (1 - t) * (0.45 + n1 * 0.7);
     sand = (1 - t) * (0.25 + (1 - n1) * 0.6) * (1 - smooth(2, 4, p.speed));
     earth = (1 - t) * 0.25 + t * smooth(0.6, 0.85, n2) * 0.55 + t * smooth(0.85, 0.7, p.ny) * 0.8;
+    // Some biomes show more bare earth (a marsh's mud, red sand) through the grass.
+    earth += t * b.earth * (0.4 + n2 * 0.8);
     grass = t;
     // Grass dries toward straw on open, higher ground; lusher low down by the water.
-    const dry = fbm(p.x / 40, p.z / 40, 3, 21) * smooth(0, 8, above);
-    tr = 0.9 + dry * 0.35 + (n1 - 0.5) * 0.12; tg = 0.94 + dry * 0.1 + (n1 - 0.5) * 0.1; tb = 0.9 - dry * 0.15;
-    // Bare rock along fast water and around a waterfall's ledge.
-    rock = (1 - t) * smooth(3.2, 4.6, p.speed) * 0.7;
+    const dry = fbm(p.x / 40, p.z / 40, 3, 21) * smooth(0, 8, above) * b.dry;
+    tr = 0.9 + dry * 0.35 + (n1 - 0.5) * 0.12; tg = 0.94 + dry * 0.1 + (n1 - 0.5) * 0.1; tb = Math.max(0.4, 0.9 - dry * 0.15);
+    // Bare rock along fast water and around a waterfall's ledge, and on the slopes of a rocky biome.
+    rock = Math.max((1 - t) * smooth(3.2, 4.6, p.speed) * 0.7, t * b.bare * smooth(0.97, 0.8, p.ny) * (0.5 + n1));
+    // Snow on open, high ground, its edge ragged.
+    if (b.snow < 9999) {
+      snow = smooth(b.snow, b.snow + 8, above + (n2 - 0.5) * 8) * smooth(0.5, 0.72, p.ny);
+      sand += snow * 3;
+    }
   }
   // The fall's ledge: rock on the banks and the bed just above and below the lip.
   rock = Math.max(rock, (1 - smooth(4, 14, Math.abs(p.toFall))) * (above > -1 ? 1 : 0.7));
   const sum = grass + earth + gravel + sand + 1e-6;
+  // The biome's tints, each over its share of what shows: grass, bare soil, and rock (the slope's, as the shader takes
+  // it, or the painted rock).
+  const rockW = Math.max(1 - smooth(0.6, 0.82, p.ny), Math.min(1, rock));
+  const gs = (grass / sum) * (1 - rockW), ss = (1 - grass / sum) * (1 - rockW);
+  tr *= b.grass[0] * gs + b.soil[0] * ss + b.rock[0] * rockW;
+  tg *= b.grass[1] * gs + b.soil[1] * ss + b.rock[1] * rockW;
+  tb *= b.grass[2] * gs + b.soil[2] * ss + b.rock[2] * rockW;
+  if (snow > 0) {
+    tr += (SNOW[0] - tr) * snow; tg += (SNOW[1] - tg) * snow; tb += (SNOW[2] - tb) * snow;
+  }
   out[o] = grass / sum; out[o + 1] = earth / sum; out[o + 2] = gravel / sum; out[o + 3] = sand / sum;
   out[o + 4] = tr; out[o + 5] = tg; out[o + 6] = tb;
   out[o + 7] = Math.min(1, rock);
@@ -207,6 +243,7 @@ export class TerrainView {
     const heights = new Float32Array(nx * nz);
     const surface = new Float32Array(nx * nz);
     const beyond = new Float32Array(nx * nz);
+    const along = new Float32Array(nx * nz);
     const probe = emptySample();
     for (let j = 0; j < nz; j++) {
       let hint = -1;
@@ -217,6 +254,7 @@ export class TerrainView {
         hint = probe.segment;
         surface[k] = probe.surfaceY;
         beyond[k] = Math.abs(probe.d) - probe.halfWidth;
+        along[k] = probe.s;
       }
     }
     // Normals from the whole grid at once, so tiles meet without seams.
@@ -238,8 +276,9 @@ export class TerrainView {
     for (let k = 0; k < nx * nz; k++) {
       if (beyond[k] < CORRIDOR - 3.5) heights[k] = Math.min(heights[k], surface[k] - 6);
     }
-    const spot: Spot = { x: 0, z: 0, h: 0, surface: 0, ny: 1, land: 0, speed: 0, toFall: Infinity };
+    const spot: Spot = { x: 0, z: 0, h: 0, surface: 0, ny: 1, land: 0, speed: 0, toFall: Infinity, biome: emptyLand() };
     const painted = new Float32Array(8);
+    const mix = emptyMix();
     for (let tj = 0; tj < nz - 1; tj += TILE) {
       for (let ti = 0; ti < nx - 1; ti += TILE) {
         const w = Math.min(TILE, nx - 1 - ti), h = Math.min(TILE, nz - 1 - tj);
@@ -250,6 +289,7 @@ export class TerrainView {
             const gi = ti + i, gj = tj + j, g = gj * nx + gi, v = j * (w + 1) + i;
             spot.x = xs[gi]; spot.z = zs[gj]; spot.h = heights[g]; spot.surface = surface[g];
             spot.ny = normals[g * 3 + 1]; spot.land = beyond[g];
+            landAt(river, along[g], spot.biome, mix);
             paint(spot, painted, 0);
             mesh.set(v, xs[gi], heights[g], zs[gj], normals[g * 3], normals[g * 3 + 1], normals[g * 3 + 2], painted, surface[g]);
           }
@@ -295,8 +335,9 @@ export class TerrainView {
     for (const f of river.falls) rowS.push(f.s - 0.01, f.s + 0.01);
     rowS.sort((a, b) => a - b);
     for (let i = rowS.length - 1; i > 0; i--) if (rowS[i] - rowS[i - 1] < 0.005) rowS.splice(i, 1);
-    const spot: Spot = { x: 0, z: 0, h: 0, surface: 0, ny: 1, land: 0, speed: 0, toFall: Infinity };
+    const spot: Spot = { x: 0, z: 0, h: 0, surface: 0, ny: 1, land: 0, speed: 0, toFall: Infinity, biome: emptyLand() };
     const painted = new Float32Array(8);
+    const mix = emptyMix();
     for (let r0 = 0; r0 < rowS.length - 1; r0 += BANK_CHUNK) {
       const rows = Math.min(BANK_CHUNK, rowS.length - 1 - r0);
       const mesh = new GroundMesh((rows + 1) * cols);
@@ -310,6 +351,7 @@ export class TerrainView {
         river.sample(c.x, c.z, probe, hint);
         const midSpeed = Math.hypot(probe.flowX, probe.flowZ);
         spot.toFall = toFall(river, s);
+        landAt(river, s, spot.biome, mix);
         for (let k = 0; k < cols; k++) {
           const u = offsets[k];
           const d = Math.abs(u) <= 1 ? u * hw : Math.sign(u) * (hw + Math.abs(u) - 1);

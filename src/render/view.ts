@@ -8,6 +8,7 @@ import {
 } from 'three';
 import { emptySample, type RiverField } from '../sim/river/field.ts';
 import type { Snapshot } from '../sim/sim.ts';
+import { BiomeLooks } from './biomes.ts';
 import { CameraRig } from './camera.ts';
 import { CargoView } from './cargo.ts';
 import { SprayView } from './fx/spray.ts';
@@ -64,6 +65,8 @@ export class View {
   private terrain: TerrainView | null = null;
   private props: PropsView | null = null;
   private spray: SprayView | null = null;
+  /** Keeps the water's colour, the air and the grade to the biome the camera is in. */
+  private biomeLooks: BiomeLooks | null = null;
   private readonly raft = new RaftView();
   private readonly cargo = new CargoView();
   private readonly standIn = new StandIn();
@@ -121,6 +124,7 @@ export class View {
     if (river === this.river) return;
     this.clearRiver();
     this.river = river;
+    this.biomeLooks = new BiomeLooks(river);
     this.water = new WaterView(river, this.sky.envCube.texture, this.waterTextures, this.quality, this.ripples);
     this.water.setDebug(this.waterDebug);
     this.terrain = new TerrainView(river, this.quality.terrainStep, this.quality.tier === 'phone' ? 128 : 256);
@@ -132,6 +136,8 @@ export class View {
   }
 
   private clearRiver(): void {
+    this.biomeLooks?.dispose();
+    this.biomeLooks = null;
     for (const part of [this.water, this.terrain, this.props]) {
       if (!part) continue;
       this.scene.remove(part.group);
@@ -246,6 +252,8 @@ export class View {
   draw(time: number, surface: number): void {
     const camera = this.rig.camera;
     camera.updateMatrixWorld();
+    // A new biome's water, air and grade: the sky re-reads the look when they change.
+    if (this.biomeLooks?.update(this.rig.focus)) this.sky.setTime(this.sky.hours);
     this.sky.follow(this.rig.focus, time);
     const water = this.water;
     water?.update(time, this.sky);

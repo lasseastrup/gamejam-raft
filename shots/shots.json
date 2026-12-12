@@ -178,6 +178,66 @@
       "camera": "falls",
       "ticks": 400,
       "note": "phone tier: the waterfall"
+    },
+    {
+      "name": "biome-pine",
+      "tier": "high",
+      "scenario": "drift",
+      "seed": 4,
+      "hours": 10,
+      "place": { "pos": [7.1, 6.8, -32.3], "target": [2.2, 0.1, -70.7], "fov": 55 },
+      "ticks": 60,
+      "note": "the pine gorge, the country round the post office: tall pines in clumps, birches by the water"
+    },
+    {
+      "name": "biome-meadow",
+      "tier": "high",
+      "scenario": "drift",
+      "seed": 1,
+      "hours": 10.5,
+      "place": { "pos": [1, 6.8, -41.9], "target": [-9.7, 0.1, -78.9], "fov": 55 },
+      "ticks": 60,
+      "note": "a birch meadow: low rolling hills, sunny yellow-green grass in flower, birches in open stands"
+    },
+    {
+      "name": "biome-marsh",
+      "tier": "high",
+      "scenario": "drift",
+      "seed": 1,
+      "hours": 15,
+      "place": { "pos": [-124, 5.2, -381.2], "target": [-156.8, -1.4, -401.1], "fov": 55 },
+      "ticks": 60,
+      "note": "the marsh: flat wet ground, reeds and dead trees, brown tannin water, low mist"
+    },
+    {
+      "name": "biome-mist",
+      "tier": "high",
+      "scenario": "drift",
+      "seed": 2,
+      "hours": 11,
+      "place": { "pos": [-197.2, -0.3, -577.8], "target": [-228.9, -6.9, -598.4], "fov": 55 },
+      "ticks": 60,
+      "note": "the misty canyon: steep wooded walls in the cloud, dark spruce, mossy rock"
+    },
+    {
+      "name": "biome-glacier",
+      "tier": "high",
+      "scenario": "drift",
+      "seed": 3,
+      "hours": 13,
+      "place": { "pos": [205.7, 4, -633.6], "target": [226.7, -2.7, -666.4], "fov": 55 },
+      "ticks": 60,
+      "note": "the glacier valley: grey-green turf, scree, snow on the tops, milky teal water"
+    },
+    {
+      "name": "biome-redrock",
+      "tier": "high",
+      "scenario": "drift",
+      "seed": 1,
+      "hours": 16,
+      "place": { "pos": [-161, 3.8, -670.4], "target": [-144.5, -2.8, -705.3], "fov": 55 },
+      "ticks": 60,
+      "note": "red rock canyon: red walls in ledges, red sand, squat junipers, silty water"
     }
   ]
 }

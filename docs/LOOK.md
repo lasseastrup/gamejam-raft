@@ -100,8 +100,8 @@ shadow chunks so it sits in the same light as everything else.
   across on high, 96 on medium, 1 m and 64 on phones.
 - **Depth colour.** Beer–Lambert along the view ray's path through the water (the scene copy's depth minus the
   surface's), with absorption 0.5, 0.13 and 0.26 per metre (red, green, blue) and the body's scatter 0.008, 0.032 and
-  0.026: a green-teal forest river. The light going down to the bed is absorbed too (`waterDown` 0.6). Biome
-  palettes come with biomes.
+  0.026: a green-teal forest river. The light going down to the bed is absorbed too (`waterDown` 0.6). Each biome
+  has its own (§4): brown in the marsh, milky teal in the glacier valley, silty in the red-rock canyon.
 - **Refraction.** The scene copy (half size on phones), bent by the surface's slope, more through thicker water (up
   to 2 m; `refract` 0.9). The bend saturates (slope / (1 + 1.5 |slope|)) so steep chop never tears the bed apart,
   and a depth test keeps anything above the water from bleeding in.
@@ -207,7 +207,7 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   `?debug=render` and `metrics().gpuMs`. On high at 1080p: opaque about 0.6 ms, ambient occlusion 0.8, the water
   0.6–1.0, everything else together 0.3 (see §7).
 - **Not built:** the moon and night, light shafts, weather (`setWeather`, `?weather`: skipped in M1; rain, overcast
-  and fog banks come with M5's biomes) and dynamic resolution (the budgets hold without it).
+  and fog banks come with M5's weather) and dynamic resolution (the budgets hold without it).
 
 ## 4. The world
 
@@ -261,6 +261,28 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   ridge, a few hundred sticks lie across it askew, peeled pale or barked dark, more lean on both faces (the pond's
   side packed with them), and mud and a few leafy twigs still green line the crest. One merged mesh in vertex
   colours. Gallery: `dam-noon` and `dam-pond`.
+- **Biomes** (M5, `src/render/biomes.ts`): each biome is a set of numbers for the land and for the look. The land:
+  the hills' height and steepness, ledges and ridges, the grass, soil and rock tints, how dry, earthy or bare the
+  banks are, the snow line, how many trees and which, the leaves' tint, the bushes, reeds, flowers and rocks. The
+  look: the water's absorption and scatter, the cloud, the mist, the haze and the grade. The terrain and the props
+  read the land blended across 50 m round each landing. The view writes the look numbers of the biome round the
+  camera as it goes, in 32 steps across a landing, so the grade's table and the sky are rebuilt a few dozen times a
+  crossing. Trees, bushes and rocks keep each biome's own density whatever else the river runs through, and the
+  budget a long river's sparse biomes leave goes to the rest, up to the density on the lab's river. A river all in
+  the pine gorge looks as it did before biomes.
+  - **Pine gorge:** as M1 to M4 built it.
+  - **Birch meadow:** low rolling hills, sunny yellow-green grass with white, yellow and violet flowers in the tufts,
+    birches in open groves and the odd pine; less cloud, a warmer and more saturated grade.
+  - **Marsh:** flat, olive and muddy, reeds along most of the water, grey dead snags among the trees and more bushes;
+    brown tannin water, low mist and more cloud.
+  - **Misty canyon:** high, steep, wooded walls, tall dark spruce, mossy tints; mist thick up the walls (three times
+    as thick at dawn), heavy cloud, a hazier sky and a cooler grade.
+  - **Glacier valley:** grey-green turf, ridges and bare scree, snow on open ground from 12 m above the river, a few
+    dark pines and nearly twice the rocks; milky teal water and a cool grade.
+  - **Red-rock canyon:** red walls in ledges, red sand, straw grass, squat junipers spread wide; silty water, a clear
+    sky and a warm, contrasty grade.
+
+  Gallery: `biome-pine`, `biome-meadow`, `biome-marsh`, `biome-mist`, `biome-glacier` and `biome-redrock`.
 - **Not built:** LODs and impostors (the budgets hold without them), Blender kits (the jetties are M4's code), life.
 
 ## 5. The bear and props on screen

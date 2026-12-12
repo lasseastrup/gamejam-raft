@@ -31,7 +31,7 @@ the most important document after the architecture. Commands marked with a miles
 | `npm run smoke` | Every page in Chrome, on a desktop viewport and an emulated phone: it loads, draws a frame that is not blank, logs no errors, replays a Node run to the same hash, and five restarts leak nothing. `--dist` checks the build, `--software` uses SwiftShader. |
 | `npm run replay -- <run.json>` | Plays a recorded run (a replay, a `tmp/runs` file or a playtest's `replay.json`) in Node and says where it diverges from its recorded hashes. `--browser`: Chrome must agree. `--headed`: watch it. |
 | `npm run check` | What every agent runs before calling work done: typecheck, checks, tests, `npm run balance -- --quick`, build, smoke on the build. About 50 s. `--software` for SwiftShader, `--no-smoke` without a browser (say so). |
-| `npm run shots [-- --compare]` | The look gallery: 12 fixed shots in about 20 s, one sheet, and before/after diffs against the approved shots ([§6](#6-the-look-gallery)) |
+| `npm run shots [-- --compare]` | The look gallery: 26 fixed shots in about 70 s, one sheet, and before/after diffs against the approved shots ([§6](#6-the-look-gallery)) |
 | `npm run perf` | The budgets: the game and the water lab on `high` at 1080p in a headed Chrome placed off-screen, three samples each, and the draw calls and triangles of `medium` and the emulated phone ([§4](#4-browser-playtests)) |
 | `npm run balance` | The bots on 1,000 generated rivers, spread over worker threads (about 8 minutes on 24 cores), and the river invariants on every one. It reports outcomes and where on the river failures happened, writes `tmp/balance/report.md`, and fails on a broken invariant or a missed done line. `--quick` (24 seeds, the helmsman twice for determinism, idle and chaos, invariants over 200 seeds, about 20 s) is what `npm run check` runs. `--seeds 1-200 --bots helmsman,chaos --scenario barrels` picks. |
 | `npm run art:bear` / `npm run verify:bear` | Build the bear (needs Blender 5.1 and the Featherless folder, `FEATHERLESS_DIR`), and check it: bones, clips, foot sliding at each gait's speed, soles, facing, and a contact sheet per clip in `tmp/bear/sheets/` ([BEAR §3](BEAR.md#3-the-retarget-pipeline)) |
@@ -161,8 +161,9 @@ yet built.
   `gallery.png`, every shot on one sheet with its caption. Each shot names a page (the water lab by default), a
   scenario, a tier, a time of day, a camera place from the lab (or an exact position), how many ticks the sim runs
   first (the last 240 are drawn, so wakes and spray have formed) and a note. The water's clock is frozen at the
-  same moment for every shot, so pictures repeat. 20 shots, three times of day, `phone` and `medium` included, take
-  about 20 s. `--only a,b` renders some; `--headed` shows the window.
+  same moment for every shot, so pictures repeat. 26 shots, three times of day, `phone` and `medium` included, take
+  about 70 s. The six `biome-` shots play the `drift` scenario on a generated river (seeds 1 to 4), one for each
+  biome. `--only a,b` renders some; `--headed` shows the window.
 - **`--compare`** compares each picture with its namesake in `shots/approved/`: the mean difference and the share of
   pixels that changed, against the tolerance in `shots.json` (GPUs are not bit-exact), and a side-by-side sheet in
   `tmp/shots/compare/sheet.png`.

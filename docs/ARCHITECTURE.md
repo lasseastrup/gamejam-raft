@@ -309,7 +309,12 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   - beaver dams (`ForkSpec.dam`, `RiverField.dams`, `DAMS`): a fork's slow channel closed at a share along its
     island. That channel keeps `seep` of the river and the fast one the rest, and above the parting the water on
     the dam's side leans toward the open channel (`damTurn`). Physics stands the dam as a fixed block (`buildDams`),
-    `lines.ts` treats its channel as shut from the island's head down, and `src/render/dams.ts` draws it.
+    `lines.ts` treats its channel as shut from the island's head down, and `src/render/dams.ts` draws it;
+  - biomes (`RiverSpec.biomes`, `RiverField.biomes`, `BIOMES` in `rules/biomes.ts`): spans of the river, each in
+    one biome, cut at the landings' middles; `river/biomes.ts` blends two across `BIOME_BLEND` m round each cut. The
+    generator picks one biome a tier from its own stream (`river:biomes`), and each stretch's biome weights its
+    segment kinds and its hazards' chances. A river without spans is all pine gorge. The renderer reads them for
+    the land and the look (`render/biomes.ts`).
 
   The boulders are also static cylinders in Rapier (`physics/banks.ts`), from the bed to above any deck.
   `river/lines.ts` finds the clear line a raft of a given width can take down a stretch: a grid search along and
@@ -408,7 +413,11 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   with the water.
 - **Props** (`render/props.ts`): trees, bushes, grass, reeds and rocks as instanced meshes, generated in code, with
   wind sway and a wet band patched into three's materials; the sim's boulders; `render/docks.ts` (M4) adds the
-  jetties as one merged mesh.
+  jetties as one merged mesh. Choices that the pine gorge does not make (snags, groves, flowers, thinning) come from
+  a hash of the place, not the props' stream, so a river all in the pine gorge is laid out as it always was.
+- **Biomes** (`render/biomes.ts`): each biome's land (read by the terrain and the props through `landAt`) and look
+  numbers; `BiomeLooks` writes the look numbers for the biome round the camera into `LOOK` and restores them
+  when the river goes.
 - **Effects** (`render/fx/spray.ts`): spray and mist particles simulated on the CPU with the renderer's own seeded
   random numbers (never the sim's streams), drawn as one instanced mesh on `LAYER_FX`, soft against the water and
   the scene's depth.

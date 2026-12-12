@@ -16,7 +16,8 @@ import { atan2, cos, exp, PI, sin } from '../core/dmath.ts';
 import { GRAVITY } from '../rules/world.ts';
 import { BENDS, BOULDERS, BRIDGES, DAMS, DOCKS, FALLS, STRAINERS, WAVES } from '../rules/river.ts';
 import type {
-  Boulder, Bridge, CentrePoint, Dam, Dock, Fall, Fork, Island, RiverField, RiverSample, Strainer, StrainerBough, Whirlpool,
+  BiomeSpan, Boulder, Bridge, CentrePoint, Dam, Dock, Fall, Fork, Island, RiverField, RiverSample, Strainer, StrainerBough,
+  Whirlpool,
 } from './field.ts';
 import { standingWaveSlope } from './waves.ts';
 
@@ -51,6 +52,8 @@ export interface RiverSpec {
   bridges?: readonly BridgeSpec[];
   /** Whirlpools, in order along the river; the field places their eyes. */
   whirlpools?: readonly WhirlpoolSpec[];
+  /** The biomes, in order from 0 (the last runs to the river's end). Without them the river is all pine gorge. */
+  biomes?: readonly BiomeSpan[];
 }
 
 /** A whirlpool as Whirlpool has it, but for its eye's place in the world, which the field works out. */
@@ -272,6 +275,7 @@ export class PolylineRiver implements RiverField {
   readonly bridges: readonly Bridge[];
   readonly whirlpools: readonly Whirlpool[];
   readonly dams: readonly Dam[];
+  readonly biomes: readonly BiomeSpan[];
   // What eddy() last found: the share of its speed the water keeps, and the outward flow it adds, as a share of that
   // speed. Fields rather than a returned pair, as sample() runs thousands of times a tick.
   private eddySlow = 1;
@@ -387,6 +391,8 @@ export class PolylineRiver implements RiverField {
       const c = this.centre(w.s);
       return { ...w, id, x: c.x - c.tz * w.d, z: c.z + c.tx * w.d };
     });
+    const biomes = spec.biomes ?? [{ id: 'pine', s0: 0, s1: this.length }];
+    this.biomes = biomes.map((b, k) => (k === biomes.length - 1 ? { ...b, s1: this.length } : b));
     this.dams = this.forkSpecs.filter((f) => f.dam !== undefined).map((f, id) => {
       const s = f.dam!, side: -1 | 1 = f.fast < 0 ? 1 : -1;
       const ch = side < 0 ? f.left : f.right;

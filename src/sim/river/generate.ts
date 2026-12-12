@@ -17,8 +17,11 @@ import {
   BOULDERS, BRIDGES, DAMS, DOCKS, DRIFTWOOD, FALLS, FOLLOWS, FORKS, RIVER, SEGMENTS, type SegmentKind, STRAINERS, STRETCHES,
   WHIRLPOOL_ABOVE, WHIRLPOOLS,
 } from '../rules/river.ts';
+import { BIOME_TIERS, type BiomeId, BIOMES } from '../rules/biomes.ts';
 import { GRAVITY } from '../rules/world.ts';
-import { type Boulder, emptySample, type Island, type RiverField, type Strainer, type Whirlpool } from './field.ts';
+import {
+  type BiomeSpan, type Boulder, emptySample, type Island, type RiverField, type Strainer, type Whirlpool,
+} from './field.ts';
 import { hasClearLine, passesStrainer, STARTER_CLEARANCE } from './lines.ts';
 import {
   type BridgeSpec, type DockSpec, type ForkChannel, type ForkSpec, placeStrainer, PolylineRiver, type Profile, type RiverSpec,
@@ -29,6 +32,8 @@ export interface Segment {
   kind: SegmentKind;
   /** The stretch it belongs to (0 for the first), or -1 for the post office's pool, a landing and the harbour. */
   stretch: number;
+  /** The biome it runs through: its stretch's (the post office's pool the first's, a landing the one above it). */
+  biome: BiomeId;
   /** m along the river where it starts, and how long it is. */
   s: number;
   length: number;
@@ -67,6 +72,7 @@ export interface Stretch {
   /** m along the river where it starts and ends. */
   s0: number;
   s1: number;
+  biome: BiomeId;
 }
 
 export interface GeneratedRiver {
@@ -90,7 +96,7 @@ export function generateRiver(seed: number): GeneratedRiver {
   const discharge = rng.range(RIVER.discharge[0], RIVER.discharge[1]);
   // The chain's own stream decides the segments; what a segment holds besides (a waterfall's drop) has its own, so
   // adding to one kind never reshuffles the rest of the river.
-  const segments = chain(rng, new Rng(seed, 'river:detail'), discharge);
+  const segments = chain(rng, new Rng(seed, 'river:detail'), discharge, chooseBiomes(new Rng(seed, 'river:biomes')));
   damForks(new Rng(seed, 'river:dams'), segments, discharge);
   const points = centreline(segments);
   // The spline through the points is a little shorter than the arcs it follows: scale the segments to fit it.
@@ -120,7 +126,7 @@ export function generateRiver(seed: number): GeneratedRiver {
     if (seg.stretch < 0) continue;
     const last = stretches[stretches.length - 1];
     if (last && last.index === seg.stretch) last.s1 = seg.s + seg.length;
-    else stretches.push({ index: seg.stretch, s0: seg.s, s1: seg.s + seg.length });
+    else stretches.push({ index: seg.stretch, s0: seg.s, s1: seg.s + seg.length, biome: seg.biome });
   }
   const harbour = segments[segments.length - 1].s;
   return { seed, discharge, segments, stretches, harbour, river, driftwood: driftwood(new Rng(seed, 'river:driftwood'), segments, river) };
@@ -136,8 +142,9 @@ function placeStrainers(rng: Rng, segments: readonly Segment[], river: PolylineR
   const out: StrainerSpec[] = [];
   const shapes: Strainer[] = [];
   for (const seg of segments) {
-    const chance = seg.kind === 'bend' ? STRAINERS.bend : seg.kind === 'rapids' ? STRAINERS.rapids : 0;
-    if (chance === 0) continue;
+    const kind = seg.kind === 'bend' ? STRAINERS.bend : seg.kind === 'rapids' ? STRAINERS.rapids : 0;
+    if (kind === 0) continue;
+    const chance = kind * BIOMES[seg.biome].strainers;
     const spans = seg.kind === 'bend' && seg.length >= STRAINERS.pair ? [STRAINERS.first, STRAINERS.at] : [STRAINERS.at];
     for (const span of spans) {
       // Every candidate draws all its numbers, so whether one tree falls never moves another.
@@ -185,7 +192,7 @@ function placeStrainers(rng: Rng, segments: readonly Segment[], river: PolylineR
 function withTrees(river: PolylineRiver, strainers: readonly Strainer[]): RiverField {
   return {
     name: river.name, length: river.length, boulders: river.boulders, falls: river.falls, forks: river.forks, docks: river.docks, strainers,
-    bridges: river.bridges, whirlpools: river.whirlpools, dams: river.dams,
+    bridges: river.bridges, whirlpools: river.whirlpools, dams: river.dams, biomes: river.biomes,
     sample: (x, z, out, hint) => river.sample(x, z, out, hint),
     centre: (s, out) => river.centre(s, out),
     halfWidth: (s) => river.halfWidth(s),
@@ -288,14 +295,30 @@ function near(s0: number, d0: number, s1: number, d1: number, gap: number): bool
 }
 
 /**
- * The run's segments, in order, each with its width, speed, depth and turn: the post office's pool, then each
- * stretch from a glide on as FOLLOWS allows (scaled by its ramp) until it is long enough, with a landing after it,
- * or the harbour after the last.
+ * The run's country: a biome of each tier (rules/biomes.ts), each drawn whether or not a stretch is in that tier, and
+ * then each stretch's by BIOME_TIERS.
  */
-function chain(rng: Rng, detail: Rng, discharge: number): Segment[] {
+function chooseBiomes(rng: Rng): BiomeId[] {
+  const ids = Object.keys(BIOMES) as BiomeId[];
+  const tiers = [...new Set(ids.map((id) => BIOMES[id].tier))].sort((a, b) => a - b);
+  const chosen = new Map<number, BiomeId>();
+  for (const tier of tiers) {
+    const options = ids.filter((id) => BIOMES[id].tier === tier);
+    chosen.set(tier, options[rng.int(0, options.length)]);
+  }
+  return Array.from({ length: STRETCHES.count }, (_, k) => chosen.get(BIOME_TIERS[Math.min(k, BIOME_TIERS.length - 1)])!);
+}
+
+/**
+ * The run's segments, in order, each with its width, speed, depth and turn: the post office's pool, then each
+ * stretch from a glide on as FOLLOWS allows (scaled by its ramp and its biome's leanings) until it is long enough,
+ * with a landing after it, or the harbour after the last.
+ */
+function chain(rng: Rng, detail: Rng, discharge: number, biomes: readonly BiomeId[]): Segment[] {
   const segments: Segment[] = [];
   let s = 0;
   let heading = 0;
+  let biome = biomes[0];
   const add = (kind: SegmentKind, stretch: number) => {
     const rule = SEGMENTS[kind];
     const length = rng.range(rule.length[0], rule.length[1]);
@@ -315,7 +338,7 @@ function chain(rng: Rng, detail: Rng, discharge: number): Segment[] {
     if (Math.abs(heading + turn) > RIVER.maxHeading) turn = Math.sign(turn) * (RIVER.maxHeading - Math.abs(heading));
     const radius = Math.max(RIVER.minRadius, RIVER.minRadiusWidths * width);
     if (Math.abs(turn) * radius > length) turn = (Math.sign(turn) * length) / radius;
-    const seg: Segment = { kind, stretch, s, length, width, depth, speed, turn };
+    const seg: Segment = { kind, stretch, biome, s, length, width, depth, speed, turn };
     if (kind === 'falls') {
       seg.fall = {
         lip: detail.range(FALLS.lip[0], FALLS.lip[1]),
@@ -333,13 +356,15 @@ function chain(rng: Rng, detail: Rng, discharge: number): Segment[] {
   for (let k = 0; k < STRETCHES.count; k++) {
     const end = s + rng.range(STRETCHES.length[0], STRETCHES.length[1]);
     const ramp = STRETCHES.ramp[Math.min(k, STRETCHES.ramp.length - 1)];
+    biome = biomes[k];
+    const lean = BIOMES[biome].kinds;
     let kind: SegmentKind = 'glide';
     let bends = 0;
     for (;;) {
       add(kind, k);
       if (kind === 'bend') bends++;
       if (s >= end) break;
-      kind = pick(rng, FOLLOWS[kind].map(([next, w]) => [next, w * (ramp[next] ?? 1)] as const));
+      kind = pick(rng, FOLLOWS[kind].map(([next, w]) => [next, w * (ramp[next] ?? 1) * (lean[next] ?? 1)] as const));
       // A fork is long: one starting near the stretch's end would carry it far past, so the water glides on instead.
       if (kind === 'fork' && s + SEGMENTS.fork.length[1] > end + STRETCHES.forkOver) kind = 'glide';
       // A stretch still owing a bend bends here if this could be its last segment.
@@ -374,7 +399,7 @@ function damForks(rng: Rng, segments: readonly Segment[], discharge: number): vo
   for (const seg of segments) {
     if (!seg.fork) continue;
     const roll = rng.next(), at = rng.range(DAMS.at[0], DAMS.at[1]);
-    if (roll >= DAMS.chance[Math.min(Math.max(0, seg.stretch), DAMS.chance.length - 1)]) continue;
+    if (roll >= DAMS.chance[Math.min(Math.max(0, seg.stretch), DAMS.chance.length - 1)] * BIOMES[seg.biome].dams) continue;
     const f = seg.fork;
     const quick = f.fast < 0 ? f.left : f.right, slow = f.fast < 0 ? f.right : f.left;
     const speed = (quick.share * discharge) / ((2 / 3) * quick.width * quick.depth);
@@ -463,7 +488,31 @@ function spec(
     strainers,
     bridges,
     whirlpools,
+    biomes: biomeSpans(segments),
   };
+}
+
+/**
+ * Where the river's country changes: each stretch's biome runs from the middle of the landing above it to the middle
+ * of the one below (the post office's pool goes with the first stretch, the harbour with the last). Stretches of the
+ * same biome share one span.
+ */
+function biomeSpans(segments: readonly Segment[]): BiomeSpan[] {
+  const spans: BiomeSpan[] = [];
+  let from = 0;
+  const close = (id: BiomeId, to: number) => {
+    const last = spans[spans.length - 1];
+    if (last && last.id === id) last.s1 = to;
+    else spans.push({ id, s0: from, s1: to });
+    from = to;
+  };
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    if (seg.kind === 'landing') close(seg.biome, seg.s + seg.length / 2);
+  }
+  const end = segments[segments.length - 1];
+  close(end.biome, end.s + end.length);
+  return spans;
 }
 
 /**
@@ -524,7 +573,8 @@ function placeWhirlpools(rng: Rng, segments: readonly Segment[], river: Polyline
     const across = rng.range(WHIRLPOOLS.across[0], WHIRLPOOLS.across[1]);
     const core = rng.range(WHIRLPOOLS.core[0], WHIRLPOOLS.core[1]);
     const spin = rng.range(WHIRLPOOLS.spin[0], WHIRLPOOLS.spin[1]);
-    if (roll >= WHIRLPOOLS.chance[Math.min(stretch, WHIRLPOOLS.chance.length - 1)]) continue;
+    const biome = segments.find((seg) => seg.stretch === stretch)!.biome;
+    if (roll >= WHIRLPOOLS.chance[Math.min(stretch, WHIRLPOOLS.chance.length - 1)] * BIOMES[biome].whirlpools) continue;
     const reach = core * WHIRLPOOLS.reach;
     const spots: { s: number; d: number }[] = [];
     for (let k = 1; k < segments.length; k++) {

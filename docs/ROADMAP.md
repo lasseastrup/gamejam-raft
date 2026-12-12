@@ -11,7 +11,7 @@ milestone starts or ends.
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
 | M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main. Still to do: the bear's model in the game, Grab and Use wired to building and the slipway's lever, streaming chunks and the river camera |
 | M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass (see below) |
-| M5 | Roguelike variety | started 2026-12-12: whirlpools and beaver dams, merged into main |
+| M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes, merged into main |
 | M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play (see below); a real phone still to check |
 
 After M0, M1, M2 and M3a can run at the same time, each in its own branch, because each owns its own folders:
@@ -402,6 +402,17 @@ to rest against the dam. The line finder treats a dammed channel as shut from th
 stretch 2 on 95 % and the helmsman reaches stretch 3 on 95 % (the harbour on 93 %); the invariants hold over 300.
 SIM_VERSION 15. Forks are still rare (two in 300 rivers, both dammed): a 160–240 m fork fits only near a stretch's
 start. Making them common comes with the five-stretch river.
+
+**Progress (2026-12-12): biomes.** Each stretch runs through one of six biomes, one a tier: the pine gorge or the
+birch meadow, then the marsh or the misty canyon, then the glacier valley or the red-rock canyon (GAME-DESIGN §5).
+A biome weights the chain's segment kinds and its hazards' chances, and has its own land, trees, water colour, air
+and grade, blended across 50 m round each landing (LOOK §4). The first version thinned a biome's trees only against
+the rest of its river, so the meadow looked as wooded as the gorge: the props now keep each biome's own density.
+It also let the idle bot through stretch 2 on 7 % of rivers, until the marsh and the misty canyon got more bends
+(and the canyon more rock gardens). Over 200 rivers the idle bot fails within stretch 2 on 95 % and the helmsman
+reaches stretch 3 on 95 % (the harbour on 93 %); the invariants hold. Six gallery shots, one a biome (26 in all),
+and four tests. SIM_VERSION 16. Still to come for M5: weather, five stretches and common forks, events, otters,
+boons, pieces and packages, postcards and the daily seed, and the balance over 300 rivers.
 
 ### M6: Polish
 

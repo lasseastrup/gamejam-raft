@@ -301,6 +301,23 @@ packages that are not netted).
   drifts into the pond comes to rest against it, and with nothing to carry it back up the stuck rule ends the run
   (`dam-pond`). No dock stands on a dammed channel. Forks are still rare (M5's longer river will make room for
   them), so dams are too: two in 300 rivers.
+- **Biomes** (`BIOMES` in `src/sim/rules/biomes.ts`, M5). Each stretch runs through one of six, one from each tier
+  in turn, chosen from the run's seed: the pine gorge or the birch meadow first, the marsh or the misty canyon
+  second, the glacier valley or the red-rock canyon third. A biome leans the chain toward its own country and makes
+  its hazards more or less common. Over 300 rivers:
+  - the **pine gorge** is the river as it was before biomes;
+  - the **birch meadow** glides and meanders: half its length is glide, few rapids and hardly a narrows;
+  - the **marsh** winds and braids: bends on 44 % of its length and twice the forks, few rapids or rocks, beaver dams
+    half as common again and fewer whirlpools;
+  - the **misty canyon** squeezes through narrows (7 % of its length) and over falls (5 %), with rock gardens, and
+    whirlpools a third more common;
+  - the **glacier valley** is strewn with boulders (rock gardens on 15 % of its length), with few fallen trees and no
+    dams;
+  - the **red-rock canyon** runs through narrows (8 %) and over ledges (5 %), with whirlpools half as common again
+    and hardly a tree to fall.
+
+  The biome changes at a landing's middle, and the land, the water's colour and the air blend across 50 m round it
+  (LOOK §4). The lab's and the scenarios' rivers are all pine gorge.
 - **What the dangers do** (200 rivers, the starter raft, the bear's controller aboard): the idle bot fails within
   stretch 2 on 95 % of them (nine in ten in bends, the rest in rock gardens), and the helmsman reaches stretch 3 on
   95 % and the harbour on 93 % (§10).
@@ -351,8 +368,8 @@ its speed for four reaches downstream: an eddy to moor in. Recipients, throwing 
 **Random in each run** (all from the run's seed):
 
 - the river: segment order, bends, forks, hazards, docks;
-- the biomes: 3 of 6 in M5 (pine gorge, birch meadow, misty canyon, marsh, red-rock canyon, glacier valley).
-  M1 to M4 use the pine gorge only;
+- the biomes: three of six, one from each tier (§5): the pine gorge or the birch meadow, then the marsh or the misty
+  canyon, then the glacier valley or the red-rock canyon;
 - the weather: rain squalls, fog banks, tail- and headwinds, a dusk storm;
 - the contracts on offer, the shop's stock and the boons offered;
 - events: a stranded otter wanting a lift (it pays), a rival courier bear racing you, a toll bridge, a floating
