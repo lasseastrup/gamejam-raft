@@ -37,6 +37,8 @@ export class Game {
   recorder: Recorder | null = null;
   /** Set by ?record: the end card offers the replay. */
   offerReplay = false;
+  /** The sim's rules as the debug menu has them, where they differ from the code (by path): a run on them is tuned. */
+  private tuning: Record<string, number | boolean> = {};
   private bot: Bot | null = null;
   private player: Player | null = null;
   private held: { input: InputFrame; ticks: number } | null = null;
@@ -88,6 +90,8 @@ export class Game {
     this.choices.length = 0;
     this.skyHour = -1;
     this.recorder = new Recorder(sim.seed, sim.scenario, [...sim.unlocks]);
+    this.recorder.tune(this.tuning);
+    this.hud.setTuned(this.recorder.isTuned);
     this.prev = this.next = sim.snapshot();
     this.afterEnd = 0;
     if (this.replayUrl) URL.revokeObjectURL(this.replayUrl);
@@ -96,6 +100,13 @@ export class Game {
     this.view.setRiver(sim.river);
     this.view.rig.setEvents(sim.events);
     this.view.rig.snap();
+  }
+
+  /** The debug menu changed the sim's rules: these differ from the code now. The run is tuned once any do. */
+  noteTuning(changes: Record<string, number | boolean>): void {
+    this.tuning = changes;
+    this.recorder?.tune(changes);
+    this.hud.setTuned(this.recorder?.isTuned ?? false);
   }
 
   /** A pick on the open board (sim/input.ts CHOICE), sent with the player's next InputFrame. */

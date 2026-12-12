@@ -9,7 +9,7 @@ import type { BearObservation, CargoObservation, RaftObservation } from '../sim/
 import type { PostSnapshot } from '../sim/post/post.ts';
 import type { RunSummary } from '../sim/post/stamps.ts';
 import { type Replay, replayIn, SIM_VERSION } from '../sim/replay.ts';
-import { SCENARIOS } from '../sim/scenarios/index.ts';
+import { DEFAULT_SCENARIO, SCENARIOS } from '../sim/scenarios/index.ts';
 import { capturedErrors, capturedWarnings } from './errors.ts';
 import type { Game } from './game.ts';
 
@@ -162,7 +162,7 @@ export function installTestApi(game: Game, restartSeed: () => number, ready: Pro
       const s = game.sim;
       await game.reset({
         seed: options.seed ?? restartSeed(),
-        scenario: options.scenario ?? s?.scenario ?? 'drift',
+        scenario: options.scenario ?? s?.scenario ?? DEFAULT_SCENARIO,
         bot: options.bot === undefined ? null : options.bot,
         unlocks: options.unlocks ?? [],
       });

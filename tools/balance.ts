@@ -1,10 +1,13 @@
 // The balance report: how the bots fare on many generated rivers, and whether the generator keeps its invariants.
 // Runs spread over worker threads, so a thousand seeds take a couple of minutes (docs/PLAYTESTING.md §3).
 //
-//   npm run balance                       1,000 seeds: river invariants, then the helmsman, idle and courier bots
+//   npm run balance                       1,000 seeds: river invariants, then the helmsman, idle and courier bots,
+//                                         each run from the post office (building the raft, then the river: scenario run)
 //   npm run balance -- --quick            what `npm run check` runs: 24 seeds, the helmsman twice (determinism),
 //                                         idle, the courier on 12 and chaos on 8, and river invariants over 200 seeds
 //   npm run balance -- --seeds 1-200 --bots helmsman,chaos --scenario barrels
+//   npm run balance -- --workers 4        how many worker threads (default: every core on a small machine, all but
+//                                         two on one with more than 8)
 //
 // Writes tmp/balance/report.json and report.md: each bot's outcomes, times, hits and cells lost, where on the river its
 // failures happened (which segment kind), which says what to tune, and for the courier its deliveries, pay and stamps.
@@ -20,7 +23,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { generatedRiver, generateRiver } from '../src/sim/river/generate.ts';
 import { riverProblems } from '../src/sim/river/invariants.ts';
 import { runHeadless } from '../src/sim/run.ts';
-import { SCENARIOS } from '../src/sim/scenarios/index.ts';
+import { DEFAULT_SCENARIO, SCENARIOS } from '../src/sim/scenarios/index.ts';
 import { args, ROOT } from './lib/args.ts';
 
 type Job =
@@ -79,7 +82,11 @@ async function main(): Promise<void> {
   const seeds = opts.range('seeds') ?? range(1, quick ? 24 : 1000);
   const riverSeeds = quick ? range(1, 200) : seeds;
   const bots = opts.string('bots', quick ? 'helmsman,idle,courier,chaos' : 'helmsman,idle,courier').split(',');
-  const scenario = opts.string('scenario', 'drift');
+  const scenario = opts.string('scenario', DEFAULT_SCENARIO);
+  // A hand-made river has no segments or stretches to say where a run failed.
+  const generated = !(SCENARIOS as Record<string, { river?: string }>)[scenario]?.river;
+  // The done lines judge a whole run as the game starts it (at the post office), or from the old start at rest.
+  const fullRun = scenario === DEFAULT_SCENARIO || scenario === 'drift';
   const started = performance.now();
 
   const jobs: Job[] = riverSeeds.map((seed) => ({ kind: 'river', seed }) as Job);
@@ -89,7 +96,10 @@ async function main(): Promise<void> {
     const botSeeds = quick && bot === 'chaos' ? seeds.slice(0, 8) : quick && bot === 'courier' ? seeds.slice(0, 12) : seeds;
     for (const seed of botSeeds) jobs.push({ kind: 'run', seed, bot, scenario, twice: quick && bot === 'helmsman' });
   }
-  const answers = await pool(jobs, Math.max(1, Math.min(jobs.length, availableParallelism() - 2, 16)));
+  // A big machine keeps two cores for the rest of the desk; a small one (4 cores in a cloud box) needs them all.
+  const cores = availableParallelism();
+  const workers = opts.number('workers', cores > 8 ? cores - 2 : cores);
+  const answers = await pool(jobs, Math.max(1, Math.min(jobs.length, workers, 16)));
 
   const problems: string[] = [];
   const riverAnswers = answers.filter((a): a is Extract<Answer, { kind: 'river' }> => a.kind === 'river');
@@ -115,7 +125,7 @@ async function main(): Promise<void> {
     // Where the failures were: the segment kind at the place each run ended.
     const where = new Map<string, number>();
     for (const r of runs) {
-      if (r.outcome === 'finished' || scenario !== 'drift') continue;
+      if (r.outcome === 'finished' || !generated) continue;
       const seg = generatedRiver(r.seed).segments.find((s) => r.distance >= s.s && r.distance < s.s + s.length);
       const kind = seg?.kind ?? 'end';
       where.set(kind, (where.get(kind) ?? 0) + 1);
@@ -144,7 +154,7 @@ async function main(): Promise<void> {
     }
     // How far into the run each got (docs/GAME-DESIGN.md §10's bot targets): a run reaches a stretch once past the
     // start of its first segment, and sinks within it if it ends, short of the harbour, before the next one.
-    if (!(SCENARIOS as Record<string, { river?: string }>)[scenario]?.river) {
+    if (generated) {
       const reached = (k: number) => runs.filter((r) => r.outcome === 'finished' || r.distance >= generatedRiver(r.seed).stretches[k]?.s0).length;
       const stretches = generatedRiver(runs[0]?.seed ?? 1).stretches.length;
       const parts: string[] = [];
@@ -153,7 +163,7 @@ async function main(): Promise<void> {
       say(`- reached ${parts.join(', ')}; sank within stretch 2 on ${pct(sankBy2 / runs.length)}`);
       // M4's lines (docs/ROADMAP.md): on a full run's many seeds, the idle bot sinks within stretch 2 and the
       // helmsman reaches stretch 3.
-      if (!quick && scenario === 'drift' && stretches >= 3) {
+      if (!quick && fullRun && stretches >= 3) {
         if (bot === 'idle' && sankBy2 / runs.length < 0.95) problems.push(`the idle bot sank within stretch 2 on ${pct(sankBy2 / runs.length)}, under 95 %`);
         if (bot === 'helmsman' && reached(2) / runs.length < 0.7) problems.push(`the helmsman reached stretch 3 on ${pct(reached(2) / runs.length)}, under 70 %`);
       }
@@ -167,7 +177,7 @@ async function main(): Promise<void> {
     const done = quick ? 0.75 : 0.8;
     if (bot === 'helmsman' && share < done) problems.push(`the helmsman got through on ${pct(share)} of seeds, under ${pct(done)}`);
     if (bot === 'idle' && !quick && share >= 0.8) problems.push(`the idle bot got through on ${pct(share)} of seeds: the river does not bite`);
-    if (bot === 'courier' && scenario === 'drift') {
+    if (bot === 'courier' && fullRun) {
       if (!quick && (share < 0.3 || share > 0.6)) problems.push(`the courier reached the harbour on ${pct(share)} of seeds, outside 30 to 60 %`);
       if (quick && (finished.length === 0 || delivering === 0)) problems.push('the courier never got through, or never delivered a thing');
     }

@@ -53,4 +53,16 @@ describe('replay', () => {
     for (const input of inputs) expect(player.next()).toEqual(quantize(input));
     expect(player.next()).toEqual({ mx: 0, my: 0, buttons: 0, aim: 0 });
   });
+
+  it('marks a run tuned once its rules differ from the code, and keeps the mark if they are put back', () => {
+    const plain = new Recorder(1, 'run');
+    plain.tune({});
+    expect(plain.isTuned).toBe(false);
+    expect(plain.replay().tuned).toBeUndefined();
+    const tuned = new Recorder(1, 'run');
+    tuned.tune({ 'BEAR.runSpeed': 5 });
+    tuned.tune({});
+    expect(tuned.isTuned).toBe(true);
+    expect(JSON.parse(JSON.stringify(tuned.replay())).tuned).toEqual({ 'BEAR.runSpeed': 5 });
+  });
 });

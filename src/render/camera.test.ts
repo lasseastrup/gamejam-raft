@@ -26,6 +26,11 @@ interface Seen {
   sightGap: number;
   frames: number;
   last: number[];
+  /** While the raft is held in the post office's slip: the bear's middle on screen, farthest from the middle (NDC). */
+  slipFrames: number;
+  bearDown: number;
+  bearUp: number;
+  bearSide: number;
 }
 
 /** Plays a seed with the helmsman, feeding the rig every tick (as a 50 Hz screen would) and checking every 5th. */
@@ -39,8 +44,13 @@ async function watch(seed: number, aspect: number, ticks: number, stride = 1): P
   const bot = createBot('helmsman', seed);
   const sample = emptySample();
   const target = new Vector3(), at = new Vector3(), dir = new Vector3();
-  const seen: Seen = { worstLow: 0, worstHigh: 1, worstSide: 0, yawGap: 0, clearance: Infinity, sightGap: 0, frames: 0, last: [] };
+  const seen: Seen = {
+    worstLow: 0, worstHigh: 1, worstSide: 0, yawGap: 0, clearance: Infinity, sightGap: 0, frames: 0, last: [],
+    slipFrames: 0, bearDown: -1, bearUp: 1, bearSide: 0,
+  };
   let prev: Snapshot = sim.snapshot();
+  // The river framing is judged from 3 s after the raft leaves the slip (the building view has eased out by then).
+  let river = sim.snapshot().slipway?.held ? Infinity : 100;
   for (let k = 0; k < ticks && !sim.outcome; k++) {
     sim.step(bot.next(sim.observe()));
     const next = sim.snapshot();
@@ -51,7 +61,18 @@ async function watch(seed: number, aspect: number, ticks: number, stride = 1): P
       rig.update(target, next.viewYaw, aspect, prev, next, 1);
       const camera = rig.camera;
       camera.updateMatrixWorld();
-      if (k > 100 && k % 5 === 0) {
+      if (next.slipway?.held) {
+        if (k > 50 && k % 5 === 0) {
+          at.set(next.bear.x, next.bear.y + 0.9, next.bear.z).project(camera);
+          seen.bearDown = Math.max(seen.bearDown, -at.y);
+          seen.bearUp = Math.min(seen.bearUp, -at.y);
+          seen.bearSide = Math.max(seen.bearSide, Math.abs(at.x));
+          seen.slipFrames++;
+        }
+      } else if (river === Infinity) {
+        river = k + 150;
+      }
+      if (k > river && k % 5 === 0) {
         at.copy(target).project(camera);
         const down = 0.5 - 0.5 * at.y, across = 0.5 + 0.5 * at.x;
         seen.worstLow = Math.max(seen.worstLow, down);
@@ -77,7 +98,7 @@ async function watch(seed: number, aspect: number, ticks: number, stride = 1): P
 
 describe('the river camera', () => {
   it('keeps the raft low on a landscape screen and the camera turned exactly with the view', async () => {
-    const seen = await watch(3, LANDSCAPE, 3000);
+    const seen = await watch(3, LANDSCAPE, 3600);
     expect(seen.frames).toBeGreaterThan(400);
     expect(seen.worstLow).toBeLessThan(RIVER_CAMERA.raftLow + 0.06);
     expect(seen.worstHigh).toBeGreaterThan(0.45);
@@ -87,8 +108,18 @@ describe('the river camera', () => {
     expect(seen.sightGap).toBeLessThan(1);
   });
 
+  it('keeps the bear in the picture while it builds in the slip, fetching from the far end of the pile', async () => {
+    for (const aspect of [LANDSCAPE, PORTRAIT]) {
+      const seen = await watch(4, aspect, 1400);
+      expect(seen.slipFrames).toBeGreaterThan(150);
+      expect(seen.bearDown).toBeLessThan(0.75);
+      expect(seen.bearUp).toBeGreaterThan(-0.75);
+      expect(seen.bearSide).toBeLessThan(0.75);
+    }
+  });
+
   it('keeps the raft above the thumbs on a phone held upright', async () => {
-    const seen = await watch(3, PORTRAIT, 3000);
+    const seen = await watch(3, PORTRAIT, 3600);
     expect(seen.worstLow).toBeLessThan(RIVER_CAMERA.raftLowPortrait + 0.06);
     expect(seen.worstHigh).toBeGreaterThan(0.35);
     expect(seen.worstSide).toBeLessThan(0.3);

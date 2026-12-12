@@ -112,10 +112,54 @@ export class Registry {
   }
 }
 
+/** The menu's look, for any page that mounts it: a panel down the right side, shown with toggle(). */
+const STYLE = `
+.debug-menu { position: fixed; right: 0; top: 0; bottom: 0; width: 330px; overflow-y: auto; z-index: 50;
+  background: rgba(12, 29, 32, 0.92); color: #f1ecdf; font: 13px/1.4 system-ui, sans-serif; padding: 10px 12px 40px;
+  box-sizing: border-box; transform: translateX(100%); transition: transform 0.15s; }
+.debug-menu.open { transform: none; }
+.debug-menu button, .debug-menu input[type=text] { font: inherit; color: #f1ecdf; background: #1d3d42; border: 0;
+  border-radius: 6px; padding: 4px 10px; }
+.debug-menu button { cursor: pointer; color: #f2b544; }
+.debug-menu button:hover { background: #26525a; }
+.debug-menu .file { font-size: 11px; color: #7f9a95; margin: 16px 0 0; }
+.debug-menu h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #b9c9c4; margin: 4px 0 6px;
+  cursor: pointer; }
+.debug-menu .tools input[type=text] { width: 110px; }
+.debug-menu .row { display: grid; grid-template-columns: 10px 1fr 90px 52px; gap: 6px; align-items: center; margin: 2px 0; }
+.debug-menu .row label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.debug-menu .row input[type=range] { width: 90px; }
+.debug-menu .row input[type=number] { width: 52px; font: inherit; color: #f1ecdf; background: #0c1d20;
+  border: 1px solid #36585c; border-radius: 4px; padding: 1px 3px; }
+.debug-menu .dot { width: 8px; height: 8px; border-radius: 50%; }
+.debug-menu .changed .dot { background: #f2b544; }
+.debug-menu .tools { display: flex; gap: 6px; flex-wrap: wrap; position: sticky; top: -10px;
+  background: rgba(12, 29, 32, 0.98); padding: 6px 0; }
+.debug-menu textarea { width: 100%; height: 120px; font: 11px ui-monospace, Consolas, monospace; background: #0c1d20;
+  color: #e7dcc2; border: 1px solid #36585c; }
+`;
+
+function addStyle(): void {
+  if (document.getElementById('debug-menu-style')) return;
+  const style = document.createElement('style');
+  style.id = 'debug-menu-style';
+  style.textContent = STYLE;
+  document.head.appendChild(style);
+}
+
+/** What the tunables from src/sim/rules hold that differs from the code, by path: what makes a run tuned. */
+export function simChanges(changes: Changes): Record<string, number | boolean> {
+  const out: Record<string, number | boolean> = {};
+  for (const [file, values] of Object.entries(changes)) if (file.startsWith('src/sim/rules/')) Object.assign(out, values);
+  return out;
+}
+
 /** The menu: a panel of rows, one per tunable, grouped by file and object. */
 export class DebugMenu {
   readonly registry: Registry;
   onChange: (t: Tunable) => void = () => {};
+  /** After Reset all: every value is the code's again. */
+  onReset: () => void = () => {};
   private readonly root: HTMLElement;
   private readonly rows = new Map<Tunable, { row: HTMLElement; range: HTMLInputElement; box: HTMLInputElement }>();
   private readonly out: HTMLTextAreaElement;
@@ -123,6 +167,8 @@ export class DebugMenu {
   constructor(root: HTMLElement, groups: readonly TunableGroup[]) {
     this.root = root;
     this.registry = new Registry(groups);
+    addStyle();
+    root.classList.add('debug-menu');
     root.textContent = '';
     const tools = document.createElement('div');
     tools.className = 'tools';
@@ -134,6 +180,7 @@ export class DebugMenu {
     const reset = button('Reset all', () => {
       this.registry.resetAll();
       for (const t of this.registry.tunables) this.refresh(t, true);
+      this.onReset();
     });
     tools.append(filter, copy, reset);
     root.append(tools);
@@ -179,6 +226,7 @@ export class DebugMenu {
     dot.addEventListener('click', () => {
       t.set(t.initial);
       this.refresh(t, true);
+      this.onChange(t);
     });
     const label = document.createElement('label');
     label.textContent = t.path.slice(t.group.name.length + 1);

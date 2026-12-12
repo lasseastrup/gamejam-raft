@@ -3,7 +3,7 @@
 import { decode, encode, type InputFrame, NEUTRAL } from './input.ts';
 
 /** Bump when a change to the simulation makes old replays play out differently on purpose. */
-export const SIM_VERSION = 20;
+export const SIM_VERSION = 21;
 
 export interface Replay {
   format: 'rapid-post-replay';
@@ -17,6 +17,11 @@ export interface Replay {
   inputs: number[][];
   /** The state hash every 50 ticks, to find where a replay goes its own way. */
   hashes?: string[];
+  /**
+   * A tuned run: its rules were changed with the debug menu (docs/PLAYTESTING.md §8). By rule path ('BEAR.runSpeed'),
+   * the last value each was given away from the code's. Played on the code's rules, it need not keep to its hashes.
+   */
+  tuned?: Record<string, number | boolean>;
 }
 
 export class Recorder {
@@ -26,6 +31,8 @@ export class Recorder {
   readonly seed: number;
   readonly scenario: string;
   readonly unlocks: readonly string[];
+  /** The rules changed during the run (Replay.tuned), or null for a run on the code's rules. */
+  private tuned: Record<string, number | boolean> | null = null;
 
   constructor(seed: number, scenario: string, unlocks: readonly string[] = []) {
     this.seed = seed;
@@ -41,6 +48,16 @@ export class Recorder {
     this.ticks++;
   }
 
+  /** Notes rules changed from the code: the run is tuned from now on, whatever is changed back later. */
+  tune(changes: Record<string, number | boolean>): void {
+    if (Object.keys(changes).length === 0) return;
+    this.tuned = { ...this.tuned, ...changes };
+  }
+
+  get isTuned(): boolean {
+    return this.tuned !== null;
+  }
+
   replay(): Replay {
     return {
       format: 'rapid-post-replay',
@@ -51,6 +68,7 @@ export class Recorder {
       ...(this.unlocks.length ? { unlocks: this.unlocks.slice() } : {}),
       inputs: this.runs.map((r) => r.slice()),
       hashes: this.hashes.slice(),
+      ...(this.tuned ? { tuned: { ...this.tuned } } : {}),
     };
   }
 }
