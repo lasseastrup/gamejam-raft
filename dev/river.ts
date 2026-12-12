@@ -160,8 +160,57 @@ function draw(g: GeneratedRiver): void {
     ctx.fillText(`tree ${st.out.toFixed(0)} m`, px(st.tipX) + 3, py(st.tipZ) - 3);
   }
 
-  // Boulders.
+  // Low bridges: the deck from bank to bank, its piers on it.
+  for (const br of river.bridges) {
+    const half = br.halfWidth + br.abutment;
+    ctx.strokeStyle = '#8a6a44';
+    ctx.lineWidth = Math.max(3, br.wide * k);
+    ctx.beginPath();
+    ctx.moveTo(px(br.x + br.tz * half), py(br.z - br.tx * half));
+    ctx.lineTo(px(br.x - br.tz * half), py(br.z + br.tx * half));
+    ctx.stroke();
+    ctx.fillStyle = '#3a2a1a';
+    for (const d of br.piers) {
+      ctx.beginPath();
+      ctx.arc(px(br.x - br.tz * d), py(br.z + br.tx * d), Math.max(2, br.pierRadius * k), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffe6b0';
+    ctx.fillText(`bridge ${(br.under - river.centre(br.s).y).toFixed(1)} m`, px(br.x + br.tz * (half + 2)) + 3, py(br.z - br.tx * (half + 2)));
+  }
+
+  // Beaver dams: across the channel they close.
+  for (const m of river.dams) {
+    const half = m.half + 0.8;
+    ctx.strokeStyle = '#6b4a2a';
+    ctx.lineWidth = Math.max(3, m.thick * k);
+    ctx.beginPath();
+    ctx.moveTo(px(m.x + m.tz * half), py(m.z - m.tx * half));
+    ctx.lineTo(px(m.x - m.tz * half), py(m.z + m.tx * half));
+    ctx.stroke();
+    ctx.fillStyle = '#e8d2b0';
+    ctx.fillText('beaver dam', px(m.x - m.tz * (half + 2)) + 3, py(m.z + m.tx * (half + 2)));
+  }
+
+  // Whirlpools: the core and, dashed, the reach.
+  for (const w of river.whirlpools) {
+    ctx.strokeStyle = '#9fe3ff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(px(w.x), py(w.z), Math.max(3, w.core * k), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.arc(px(w.x), py(w.z), Math.max(5, w.reach * k), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#d8f4ff';
+    ctx.fillText(`whirlpool ${w.speed.toFixed(1)} m/s`, px(w.x) + Math.max(5, w.reach * k) + 3, py(w.z) + 3);
+  }
+
+  // Boulders (a bridge's piers are on it).
   for (const b of river.boulders) {
+    if (b.bridge !== undefined) continue;
     ctx.fillStyle = '#4a4540';
     ctx.strokeStyle = '#1b1814';
     ctx.lineWidth = 1;

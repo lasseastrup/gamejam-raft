@@ -74,6 +74,11 @@ export interface BearWorld {
   throwTarget: ((from: Vec3, v: Vec3, own: Vec3) => Vec3 | null) | null;
   /** The boons' factors on the bear; none if absent. The sim's object, which changes as boons are picked. */
   readonly mods?: BearMods;
+  /**
+   * What is overhead where it stands: the low bridge whose deck the capsule from feet (x, y, z) up `height` m and
+   * `radius` m thick reaches into from below, with the river's heading (tx, tz) there, or null.
+   */
+  overhead?: ((x: number, y: number, z: number, height: number, radius: number) => { tx: number; tz: number } | null) | null;
 }
 
 /** The ground under the feet: a collider's top, or the river's bed in the shallows. */
@@ -229,6 +234,7 @@ export class Bear {
     const turn = this.body.follow();
     if (turn !== 0) turnY(this.rel, turn);
     this.readGround();
+    this.bonk();
     this.stateTime += DT;
     this.coyote = Math.max(0, this.coyote - DT);
     this.buffer = Math.max(0, this.buffer - DT);
@@ -322,6 +328,26 @@ export class Bear {
       this.jolt.z = j.z;
       this.jolt.magnitude = j.magnitude;
     }
+  }
+
+  /**
+   * Its head in a low bridge's deck as what it stands on carries it on (BearWorld.overhead): the bridge holds it back,
+   * a jolt of JOLT.bonk the way it is going, which knocks it off a station and over on the deck, thrown back the way
+   * it came. In the air the deck stops it as any ceiling does.
+   */
+  private bonk(): void {
+    if (!this.w.overhead || !this.grounded) return;
+    const feet = this.body.feet;
+    const hit = this.w.overhead(feet.x, feet.y, feet.z, BEAR.height + BEAR.skin, BEAR.radius);
+    if (!hit) return;
+    const v = this.velocity(tmp2);
+    const speed = Math.sqrt(v.x * v.x + v.z * v.z);
+    const ux = speed > 0.3 ? v.x / speed : hit.tx, uz = speed > 0.3 ? v.z / speed : hit.tz;
+    const j = this.joltNow;
+    j.x = ux * JOLT.bonk;
+    j.y = 0;
+    j.z = uz * JOLT.bonk;
+    j.magnitude = JOLT.bonk;
   }
 
   /** Keeps the ground's motion at the feet after this tick's own impulses, to read its jolt from next tick. */

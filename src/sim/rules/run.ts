@@ -14,7 +14,7 @@ export const RUN = {
   pastPier: 8,
   harbourIn: 20,
   finishMargin: 15,
-  /** A raft slower than this (m/s) for `stuckSeconds` is stuck. */
+  /** A raft slower than this (m/s) for `stuckSeconds` is stuck, unless the slipway or a whirlpool holds it. */
   stuckSpeed: 0.15,
   stuckSeconds: 20,
   /** m beyond the bank line that means the raft has left the river: an invariant, never a normal outcome. */

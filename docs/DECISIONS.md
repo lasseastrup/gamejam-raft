@@ -67,6 +67,30 @@ superseded, in [archive/](archive/). Where they disagreed, the choice and the re
   last bit of `Math.sin`, and a replay must give the same result on a phone's Safari as on a desktop's Chrome.
 - **`window.__game`** is the test API's name, as in Triband-gamejam.
 
+## Interface, sound and installing (2026-12-12, M4 and M6)
+
+- **Every sound is made in code** for the first pass: no recordings to find, license or download, and the whole
+  bank costs about 90 ms of synthesis on a desktop (320 ms on a CPU slowed four times), spread over frames after
+  the first input. A CC0 recording can
+  replace any sound later by its name.
+- **Web Audio directly, not three's `AudioListener`.** The river is not one point in space, and the sounds that
+  matter sit near the raft, so stereo panning by the camera's right does the job. A plain `AudioContext` made on
+  the first input suits phones, which keep sound locked until then.
+- **No web fonts.** The system's rounded face where there is one: nothing to download before the title shows, and
+  no font file to clear for publishing.
+- **The title shows only for a player.** Any address that drives the page (`?seed`, `?scenario`, `?bot`,
+  `?paused`, `?replay`, `?ghost`, `?speed`) skips it, and a call to the test API (`pause`, `step`, `reset`...)
+  takes the page over from the title and menus, so every tool works as before. `?title` forces it, `?title=0`
+  skips it.
+- **Only the player's runs count** for records and the end card's Best: a bot's, a replay's or a tool's do not.
+- **Quality changes apply on reload.** Building the view again in place would mean disposing and rebuilding every
+  pass and shader; a reload is simple and sure. Settings offers the button.
+- **Offline play by a service worker written at build time** (in `vite.config.ts`, no plugin dependency): it caches
+  the game page's own bundle graph and `public/`, serves files cache first and the page network first, and takes a
+  new version as soon as a build changes any file. Dev pages are left out, and it registers only in a build.
+- **Settings keep in one versioned save** (`src/game/save.ts`) with records, stamps and unlocks, so one migration
+  path covers everything a player keeps.
+
 ## Assumptions (say if any is wrong)
 
 - **Title.** "Rapid Post" is a working title.

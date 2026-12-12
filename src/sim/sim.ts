@@ -12,7 +12,7 @@ import { Rng } from './core/rng.ts';
 import { DT, secondsFor, ticksFor } from './core/time.ts';
 import { choiceOf, type InputFrame, quantize } from './input.ts';
 import type { Observation } from './observe.ts';
-import { buildBanks, buildBoulders, buildDocks, buildIslands, buildStrainers } from './physics/banks.ts';
+import { buildBanks, buildBoulders, buildBridges, buildDams, buildDocks, buildIslands, buildStrainers } from './physics/banks.ts';
 import { Post, type PostSnapshot } from './post/post.ts';
 import { type RunSummary, unlockSet } from './post/stamps.ts';
 import { initPhysics, RAPIER, type World } from './physics/rapier.ts';
@@ -35,6 +35,7 @@ import { type Dock, emptySample, type RiverField } from './river/field.ts';
 import { type Driftwood, generatedRiver, luckyDriftwood } from './river/generate.ts';
 import { HAND_MADE } from './river/sample.ts';
 import { DEFAULT_SCENARIO, scenario as findScenario, type ScenarioDriftwood, type ScriptStep } from './scenarios/index.ts';
+import { deckOverhead } from './structures/bridges.ts';
 import { Slipway, type SlipwaySnapshot } from './structures/slipway.ts';
 
 export type Outcome = 'finished' | 'timeout' | 'stuck' | 'sunk' | 'capsized' | 'wrecked' | 'outside' | 'broken';
@@ -192,6 +193,8 @@ export class Sim {
     buildIslands(this.world, this.river);
     buildDocks(this.world, this.river);
     buildStrainers(this.world, this.river);
+    buildBridges(this.world, this.river);
+    buildDams(this.world, this.river);
     // Big Pile: more on the slipway's starter pile.
     const pile = def.slipway ? [...def.slipway.pile, ...(unlocks.has('pile') ? PILE.map((piece) => ({ piece })) : [])] : [];
     this.slipway = def.slipway ? new Slipway(this.world, this.river, def.slipway, pile) : null;
@@ -265,6 +268,7 @@ export class Sim {
       placePiece: null,
       throwTarget: (from, v, own) => this.post.aim(from, v, own),
       mods: this.post.bearMods,
+      overhead: (x, y, z, height, radius) => deckOverhead(this.river, x, y, z, height, radius),
     }, spot.x, spot.z, swimming);
     this.viewYaw = heading;
     this.raftS = s0;
@@ -476,8 +480,13 @@ export class Sim {
     if (this.tippedTicks >= ticksFor(RUN.capsizeSeconds)) return this.end('capsized');
     if (sample.s >= this.finishS || this.post.arrived) return this.end('finished');
     const speed = Math.sqrt(v.x * v.x + v.z * v.z);
-    // Held in the slipway, or tied up at a dock, it lies still on purpose.
-    const held = (this.slipway !== null && this.slipway.held) || this.post.held;
+    // Held in the slipway, or tied up at a dock, it lies still on purpose; held in a whirlpool it goes round until the
+    // river carries it on (or the bear rows it out), so none of them is stuck.
+    const held = (this.slipway !== null && this.slipway.held) || this.post.held ||
+      this.river.whirlpools.some((wp) => {
+        const dx = middle.x - wp.x, dz = middle.z - wp.z;
+        return dx * dx + dz * dz < wp.reach * wp.reach;
+      });
     this.slowTicks = speed < RUN.stuckSpeed && !held ? this.slowTicks + 1 : 0;
     if (this.slowTicks >= ticksFor(RUN.stuckSeconds)) return this.end('stuck');
     if (this.tick >= ticksFor(RUN.maxSeconds)) return this.end('timeout');

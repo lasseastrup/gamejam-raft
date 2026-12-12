@@ -18,7 +18,17 @@ export interface Params {
   replay: string | null;
   /** A piece (?ghost=log) whose ghost the sim shows from a fixed spot on the deck, to look at the build ghost. */
   ghost: string | null;
+  /**
+   * The address drives the page (a tool, or a link to a seed): any of ?seed, ?scenario, ?bot, ?paused, ?replay,
+   * ?ghost or ?speed. The title screen is skipped then, so tools start straight in the run.
+   */
+  driven: boolean;
+  /** ?title shows the title screen even so, ?title=0 skips it; null decides by `driven`. */
+  title: boolean | null;
 }
+
+/** The parameters that start the page in a given state, which skip the title (docs/PLAYTESTING.md §8). */
+export const DRIVING_PARAMS: readonly string[] = ['seed', 'scenario', 'bot', 'paused', 'replay', 'ghost', 'speed'];
 
 export function readParams(search: string): Params {
   const q = new URLSearchParams(search);
@@ -44,5 +54,7 @@ export function readParams(search: string): Params {
     record: flag('record'),
     replay: q.get('replay') || null,
     ghost: q.get('ghost') || null,
+    driven: DRIVING_PARAMS.some((name) => q.has(name)),
+    title: q.has('title') ? flag('title') : null,
   };
 }

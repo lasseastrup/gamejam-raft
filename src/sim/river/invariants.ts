@@ -2,7 +2,9 @@
 // `npm run balance` over a thousand (the M3a done line). Each check returns what is wrong, so a report can say which
 // seed broke which rule.
 import { hypot } from '../core/dmath.ts';
-import { BOULDERS, DOCKS, DRIFTWOOD, FALLS, FOLLOWS, FORKS, RIVER, SEGMENTS, STRAINERS, STRETCHES } from '../rules/river.ts';
+import {
+  BOULDERS, BRIDGES, DAMS, DOCKS, DRIFTWOOD, FALLS, FOLLOWS, FORKS, RIVER, SEGMENTS, STRAINERS, STRETCHES, WHIRLPOOL_ABOVE, WHIRLPOOLS,
+} from '../rules/river.ts';
 import { emptySample, type Island } from './field.ts';
 import { type GeneratedRiver, PIECE_REACH } from './generate.ts';
 import { findLine, hasClearLine, passesStrainer, STARTER_CLEARANCE } from './lines.ts';
@@ -49,9 +51,10 @@ export function riverProblems(g: GeneratedRiver): string[] {
     // A waterfall's speed is its approach's, above the brink; the lip and the pool run as their sections say.
     const mid = seg.fall ? seg.s + RIVER.blend + 2 : seg.s + seg.length / 2;
     const c = river.centre(mid);
-    // Mid-channel the water runs 35/32 of the section's mean speed (the profile in polyline.ts), unless a boulder is near.
+    // Mid-channel the water runs 35/32 of the section's mean speed (the profile in polyline.ts), unless a boulder is near
+    // or a whirlpool turns it.
     river.sample(c.x, c.z, probe);
-    const nearRock = river.boulders.some((b) => Math.abs(b.s - mid) < 12);
+    const nearRock = river.boulders.some((b) => Math.abs(b.s - mid) < 12) || river.whirlpools.some((w) => hypot(w.x - c.x, w.z - c.z) < w.reach);
     const speed = hypot(probe.flowX, probe.flowZ) / (35 / 32);
     if (!nearRock && Math.abs(speed / seg.speed - 1) > 0.12) say(`${seg.kind} at ${Math.round(mid)} m runs ${speed.toFixed(2)} m/s, not ${seg.speed.toFixed(2)}`);
   }
@@ -154,6 +157,70 @@ export function riverProblems(g: GeneratedRiver): string[] {
     if (river.docks.some((k) => k.s > st.s0 - STRAINERS.spacing && k.s < st.s1 + STRAINERS.spacing)) say(`a jetty crowds the strainer at ${Math.round(st.s)} m`);
     if (!passesStrainer(river, st)) say(`no clear line past the strainer at ${Math.round(st.s)} m`);
   }
+  // Low bridges: in a stretch's glide or narrows, clear of everything else, with no gap between piers (or a pier and
+  // a bank) narrower than BRIDGES.narrowest, each pier among the boulders, the deck clear of the surface everywhere
+  // across, and a line through.
+  for (let i = 0; i < river.bridges.length; i++) {
+    const br = river.bridges[i];
+    const where = `the bridge at ${Math.round(br.s)} m`;
+    if (i > 0 && river.bridges[i - 1].s > br.s) say('bridges out of order');
+    if (br.id !== i) say(`bridge ${i} has id ${br.id}`);
+    const seg = segments.find((x) => br.s >= x.s && br.s < x.s + x.length);
+    if (!seg || !BRIDGES.segments.includes(seg.kind) || seg.stretch !== br.stretch) say(`${where} is in a ${seg?.kind}`);
+    const edges = [-br.halfWidth, ...br.piers, br.halfWidth];
+    for (let k = 1; k < edges.length; k++) {
+      if (edges[k] - edges[k - 1] < BRIDGES.narrowest - 1e-6) say(`${where} leaves a ${(edges[k] - edges[k - 1]).toFixed(1)} m gap`);
+    }
+    for (const d of br.piers) {
+      if (!river.boulders.some((b) => b.bridge === br.id && Math.abs(b.d - d) < 1e-6 && Math.abs(b.s - br.s) < 1e-6)) say(`${where} has a pier that is no boulder`);
+    }
+    if (river.boulders.some((b) => b.bridge === undefined && Math.abs(b.s - br.s) < BRIDGES.clear - 1e-6)) say(`a boulder crowds ${where}`);
+    if (river.docks.some((k) => Math.abs(k.s - br.s) < BRIDGES.clear + k.length / 2 - 1e-6)) say(`a jetty crowds ${where}`);
+    if (river.strainers.some((st) => br.s > st.s0 - BRIDGES.clear + 1e-6 && br.s < st.s1 + BRIDGES.clear - 1e-6)) say(`a strainer crowds ${where}`);
+    const c = river.centre(br.s);
+    let top = -Infinity;
+    for (let d = -br.halfWidth; d <= br.halfWidth; d += 0.5) top = Math.max(top, river.sample(c.x - c.tz * d, c.z + c.tx * d, probe).surfaceY);
+    if (br.under - top < BRIDGES.clearance[0] - 0.15) say(`${where} stands ${(br.under - top).toFixed(2)} m over the water`);
+    if (!hasClearLine(river, br.s - 15, br.s + 15, STARTER_CLEARANCE, 0.3)) say(`no clear line under ${where}`);
+  }
+  // Whirlpools: in a glide or bend just below fast water, their cores in the channel, clear of everything else, turning
+  // their side toward the centreline downstream, and a line past.
+  for (let i = 0; i < river.whirlpools.length; i++) {
+    const w = river.whirlpools[i];
+    const where = `the whirlpool at ${Math.round(w.s)} m`;
+    if (i > 0 && river.whirlpools[i - 1].s > w.s) say('whirlpools out of order');
+    if (w.id !== i) say(`whirlpool ${i} has id ${w.id}`);
+    const k = segments.findIndex((x) => w.s >= x.s && w.s < x.s + x.length);
+    const seg = segments[k];
+    if (!seg || (seg.kind !== 'glide' && seg.kind !== 'bend') || seg.stretch !== w.stretch || !WHIRLPOOL_ABOVE.includes(segments[k - 1]?.kind)) {
+      say(`${where} is in a ${seg?.kind} below a ${segments[k - 1]?.kind}`);
+    }
+    if (Math.abs(w.d) + w.core > river.halfWidth(w.s)) say(`${where} has its core on the bank`);
+    if (w.sense !== (w.d > 0 ? 1 : -1)) say(`${where} turns against the current beside it`);
+    if (river.boulders.some((b) => hypot(b.s - w.s, b.d - w.d) < w.reach + b.r + WHIRLPOOLS.rocks - 1e-6)) say(`a boulder crowds ${where}`);
+    if (river.docks.some((dk) => Math.abs(dk.s - w.s) < WHIRLPOOLS.clear + dk.length / 2 - 1e-6)) say(`a jetty crowds ${where}`);
+    if (river.strainers.some((st) => w.s > st.s0 - WHIRLPOOLS.clear + 1e-6 && w.s < st.s1 + WHIRLPOOLS.clear - 1e-6)) say(`a strainer crowds ${where}`);
+    if (river.bridges.some((b) => Math.abs(b.s - w.s) < WHIRLPOOLS.clear + w.reach - 1e-6)) say(`a bridge crowds ${where}`);
+    if (!hasClearLine(river, Math.max(0, w.s - 20), Math.min(river.length, w.s + 20), STARTER_CLEARANCE, 0.3)) say(`no clear line past ${where}`);
+  }
+  // Beaver dams: across a fork's slow channel, between its island's head and tail, the pond behind letting through only
+  // DAMS.seep of the river, and no jetty in it.
+  for (let i = 0; i < river.dams.length; i++) {
+    const m = river.dams[i];
+    const where = `the dam at ${Math.round(m.s)} m`;
+    if (i > 0 && river.dams[i - 1].s > m.s) say('dams out of order');
+    if (m.id !== i) say(`dam ${i} has id ${m.id}`);
+    const f = river.forks.find((x) => m.s > x.head && m.s < x.tail);
+    const seg = segments.find((x) => x.fork && m.s > x.s && m.s < x.s + x.length);
+    if (!f || !seg) {
+      say(`${where} is in no fork`);
+      continue;
+    }
+    if (m.side !== -f.fast) say(`${where} closes the fast channel`);
+    const slow = m.side < 0 ? seg.fork!.left : seg.fork!.right;
+    if (Math.abs(slow.share - DAMS.seep) > 1e-9) say(`${where} lets through ${slow.share.toFixed(2)} of the river`);
+    if (river.docks.some((k) => k.s > f.s0 && k.s < f.s1 && k.side === m.side)) say(`a jetty in the pond behind ${where}`);
+  }
   // Bends: three quarters of the way round, the water runs faster halfway out to the outside bank than halfway in.
   for (const seg of segments) {
     if (seg.kind !== 'bend') continue;
@@ -194,7 +261,8 @@ export function riverProblems(g: GeneratedRiver): string[] {
   for (let k = 0; k < river.boulders.length; k++) {
     const b = river.boulders[k];
     if (k > 0 && b.s < river.boulders[k - 1].s) say('boulders out of order');
-    if (!fields.some((seg) => b.s >= seg.s && b.s <= seg.s + seg.length)) say(`a boulder at ${b.s.toFixed(0)} m outside any boulder field`);
+    // A bridge's piers stand where the bridge does: its own check covers them.
+    if (b.bridge === undefined && !fields.some((seg) => b.s >= seg.s && b.s <= seg.s + seg.length)) say(`a boulder at ${b.s.toFixed(0)} m outside any boulder field`);
     if (Math.abs(b.d) + b.r > river.halfWidth(b.s) - BOULDERS.bankClear + 1e-6) say(`a boulder at ${b.s.toFixed(0)} m touches the bank`);
     for (let m = k + 1; m < river.boulders.length && river.boulders[m].s < b.s + 6; m++) {
       const o = river.boulders[m];

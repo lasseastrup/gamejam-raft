@@ -12,7 +12,7 @@ import type { Quality } from '../quality.ts';
 import { FallsView, syncFalls } from './falls.ts';
 import { bakeField, type FieldBake } from './field.ts';
 import { ribbonLayout } from './layout.ts';
-import { WATER_DEBUG, type WaterDebug, waterMaterial } from './material.ts';
+import { MAX_WHIRLPOOLS, WATER_DEBUG, type WaterDebug, waterMaterial } from './material.ts';
 import { chunkGeometry } from './mesh.ts';
 import { RIPPLE_SIZE, type RippleSim, type RippleSource } from './ripples.ts';
 import { causticsTexture, foamTexture, waterNormalTexture } from './textures.ts';
@@ -71,6 +71,13 @@ export class WaterView {
     u.uCaustics.value = textures.caustics;
     u.uField.value = this.bake.texture;
     u.uDetail.value = quality.waterDetail ? 1 : 0;
+    // The whirlpools never move: hand them over once.
+    const whirls = river.whirlpools.slice(0, MAX_WHIRLPOOLS);
+    whirls.forEach((w, i) => {
+      (u.uWhirlA.value as Vector4[])[i].set(w.x, w.z, w.core, w.reach);
+      (u.uWhirlB.value as Vector4[])[i].set(w.dip, w.speed, w.sense, 0);
+    });
+    u.uWhirls.value = whirls.length;
     for (let i = 0; i < layout.chunks; i++) {
       const fineStep = quality.tier === 'phone' ? 1 : 0.6;
       const mesh = new Mesh(chunkGeometry(river, this.bake, i, { step: 2, fineStep, cols: 20 }), this.material);
