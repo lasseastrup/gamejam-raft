@@ -8,7 +8,7 @@ milestone starts or ends.
 | M0 | Foundation and harness | done 2026-12-12; CI passes on GitHub, and the Pages deploy waits for Pages to be switched on |
 | M1 | The water lab | not started |
 | M2 | The bear | not started |
-| M3a | River and raft sim | started 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking (see below) |
+| M3a | River and raft sim | started 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood (see below) |
 | M3b | The raft on the river | not started |
 | M4 | The first playable loop | not started |
 | M5 | Roguelike variety | not started |
@@ -171,10 +171,20 @@ instead of ending the run as `stuck`. On 1,000 seeds:
 - the helmsman gets through on 99.7 %; it lost a cell on 71 runs, and 2 were wrecked;
 - the idle bot gets through on 61 %. It is stuck in slow water on 26 % and wrecked on 13 %.
 
+**Progress (2026-12-12): driftwood.** The generator lays driftwood in the calm water, about 7 pieces a river (log
+bundles, plank decks and the odd barrel, worn to 50–100 % of their HP), clear of the banks, the boulders and each
+other; the river invariants check it over every seed, and `dev/river.html` marks it. The sim sets a piece afloat as
+the raft comes within 120 m, holds it where it lies (a snag in the slack water) until the raft comes within 25 m, and
+then lets it float free: carried by the same water from the start, it would keep ahead of the raft for good.
+Everything afloat now meets the raft: driftwood from the start, and a piece broken off once the two are clear of each
+other. Bumping into it costs nothing; a raft held against a piece that rock holds strains as it would on the rock, so
+driftwood caught on a boulder cannot hold a raft for good. The observation lists what is afloat (`afloat`), and the
+`flotsam` scenario lays a log beside the raft and a barrel ahead. On 1,000 seeds the helmsman gets through on
+99.7 % and the idle bot on 65 %. Fishing pieces out and building them in is M3b's.
+
 Still to do in M3a:
 - waterfalls and forks, the last segment types of §5;
-- cargo with nets;
-- driftwood.
+- cargo with nets.
 
 ### M3b: The raft on the river
 

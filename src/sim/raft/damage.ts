@@ -3,7 +3,8 @@
 // took it HP by the speed at which that point of the raft was closing on the rock before the step. A raft held against
 // rock harder than its lashings take, as when the current pins it on a boulder, strains them: the cells pressed share
 // the wear by how hard each is pressed, for as long as it lasts, so a pin wears the raft down however its load
-// spreads. Contacts with things that move (loose pieces) do no damage.
+// spreads. Bumping into something afloat (driftwood, a piece broken off) costs nothing, but a raft held against one,
+// as when driftwood caught on a boulder lies between them, strains just as it would on the rock itself.
 import { DT, ticksFor } from '../core/time.ts';
 import type { Collider, ContactManifold, RigidBody, World } from '../physics/rapier.ts';
 import { DAMAGE } from '../rules/raft.ts';
@@ -75,6 +76,8 @@ export class Wear {
   readonly touching: Int32Array;
   private readonly closing: Float64Array;
   private readonly pressed: Float64Array;
+  /** Per slot: the force from things afloat pressing on it this step (N); it only ever strains. */
+  private readonly pushed: Float64Array;
   private readonly touched: Uint8Array;
   // The collider being read and the motion it had, for the callbacks below (made once, not per tick).
   private world: World | null = null;
@@ -88,6 +91,7 @@ export class Wear {
     this.touching = new Int32Array(slots);
     this.closing = new Float64Array(slots);
     this.pressed = new Float64Array(slots);
+    this.pushed = new Float64Array(slots);
     this.touched = new Uint8Array(slots);
   }
 
@@ -98,6 +102,7 @@ export class Wear {
   read(world: World, colliders: readonly SlotCollider[], before: Motion, hp: Float64Array, knocks: Knock[]): void {
     this.closing.fill(0);
     this.pressed.fill(0);
+    this.pushed.fill(0);
     this.touched.fill(0);
     this.world = world;
     this.before = before;
@@ -127,8 +132,9 @@ export class Wear {
       }
       // Strain is a steady press, so neither a knock (whose step's impulses read as an enormous force) nor the
       // first moments after one count toward it.
-      if (this.touching[s] >= SETTLE && v <= DAMAGE.knockSpeed) held += this.pressed[s];
-      else this.pressed[s] = 0;
+      const steady = this.touching[s] >= SETTLE;
+      this.pressed[s] = (steady && v <= DAMAGE.knockSpeed ? this.pressed[s] : 0) + (steady ? this.pushed[s] : 0);
+      held += this.pressed[s];
     }
     const over = held - DAMAGE.strainForce;
     if (over <= 0) return;
@@ -138,11 +144,19 @@ export class Wear {
     }
   }
 
-  /** One collider the raft's collider may touch: only rock and banks (no body, or a fixed one) do damage. */
+  /** One collider the raft's collider may touch: rock and banks (no body, or a fixed one), or something afloat. */
   private readonly visit = (other: Collider): void => {
     const parent = other.parent();
-    if (parent && !parent.isFixed()) return;
-    this.world!.contactPair(this.collider!, other, this.manifold);
+    this.world!.contactPair(this.collider!, other, parent && !parent.isFixed() ? this.push : this.manifold);
+  };
+
+  /** One contact manifold with something afloat: only how hard it pressed on the cell over the step. */
+  private readonly push = (m: ContactManifold): void => {
+    let impulse = 0;
+    for (let k = 0; k < m.numContacts(); k++) impulse += m.contactImpulse(k);
+    if (!(impulse > 0)) return;
+    this.touched[this.slot] = 1;
+    this.pushed[this.slot] += impulse / DT;
   };
 
   /**

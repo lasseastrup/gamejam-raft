@@ -145,20 +145,25 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
 - **Rocks and banks.** Static colliders built from the field (`physics/banks.ts`): a pillar for each boulder, from
   below the bed to above any deck, and boxes every 3 m along both banks.
 - **Damage** (`raft/damage.ts`, numbers in `DAMAGE`, [GAME-DESIGN §4](GAME-DESIGN.md#4-the-raft-health-cargo-bay-and-speed-in-one-grid)).
-  After each step it reads the contacts of every raft collider with a static collider (`contactPairsWith`, then
-  `contactPair`'s manifolds). A **knock** costs the cell 4 × (v − 1)² HP, v the fastest closing speed at the
+  After each step it reads the contacts of every raft collider (`contactPairsWith`, then `contactPair`'s
+  manifolds). Only rock and banks (static colliders) knock; something afloat only ever strains. A **knock** costs the cell 4 × (v − 1)² HP, v the fastest closing speed at the
   manifold's solver contact points, from the raft's motion before the step; a cell is charged once per contact, at
-  its hardest, since the solver can take two steps over one knock. **Strain**: the force the rocks hold the raft back
-  with (the contacts' impulses over the step, on cells pressed for 0.3 s and not being knocked) wears the cells
+  its hardest, since the solver can take two steps over one knock. **Strain**: the force the raft is held with (the
+  contacts' impulses over the step, by rock or by something afloat, as when driftwood caught on a boulder lies
+  between them; on cells pressed for 0.3 s and not being knocked) wears the cells
   pressed, shared by how hard each is pressed, beyond what the lashings take. A cell at 0 HP breaks off with
   whatever no longer holds to the tiller's cell (`raft/breakup.ts`), and fewer than 4 cells left is `wrecked`.
-- **Loose pieces** (`raft/loose.ts`). What breaks off floats on as its own body, with its own hull and
-  `HullWater`, starting where it was and moving as that part of the raft moved. Collision groups let loose pieces
-  pass through the raft (a piece knocked loose against a rock would otherwise wedge the raft there for good); they
-  meet rock, banks and each other. The sim lets go of one that drifts 150 m from the raft, or of the oldest beyond 24.
+- **Pieces afloat** (`raft/loose.ts`): what breaks off the raft, and driftwood. Each is its own body, with its own
+  hull and `HullWater`. A piece that breaks off starts where it was, moving as that part of the raft moved, and
+  passes through the raft (collision groups, `GROUPS` in `raft/raft.ts`) until the two are clear of each other: a
+  piece knocked loose against a rock would otherwise wedge the raft there for good. After that it meets the raft as
+  everything afloat does. Driftwood comes from the generator (`Driftwood` in `river/generate.ts`): the sim sets
+  each piece afloat when the raft comes within 120 m along the river, level at its rest draft, and holds it where it
+  lies with a soft damped spring (`Loose.hold`, a snag in the slack water) until the raft comes within 25 m; then it
+  floats free. The sim lets go of a piece 150 m from the raft, or of the oldest beyond 24.
 - **Packages.** Dynamic boxes with friction on the deck. Nets hold them with fixed joints, and CCD is on while
   they are thrown.
-- **Everything afloat** (loose pieces today; driftwood and lost packages to come) uses the same buoyancy and drag,
+- **Everything afloat** (loose pieces and driftwood today; lost packages to come) uses the same buoyancy and drag,
   so it drifts the way the river says.
 - **The bear** is a kinematic capsule that rides whatever it stands on in that body's frame, and presses the deck
   with its weight ([BEAR §4](BEAR.md#4-the-controller)).

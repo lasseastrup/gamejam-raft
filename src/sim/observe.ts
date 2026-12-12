@@ -55,6 +55,22 @@ export interface RiderObservation {
   nearTiller: boolean;
 }
 
+/** A piece afloat besides the raft: driftwood, or cells broken off it. */
+export interface AfloatObservation {
+  id: number;
+  /** The middle of its cells, in the world, and how far that is from the raft's middle (m). */
+  x: number;
+  z: number;
+  distance: number;
+  cells: number;
+  /** Its first cell's piece: log, barrel or deck. */
+  kind: string;
+  /** Broken off the raft, or driftwood. */
+  from: 'raft' | 'river';
+  /** Driftwood still waiting in the slack water for the raft to draw near. */
+  snagged: boolean;
+}
+
 /** The tiller: where its grip is (raft frame), and the water's push on its blade last tick (N, raft frame). */
 export interface TillerObservation {
   x: number;
@@ -70,6 +86,8 @@ export interface Observation {
   raft: RaftObservation;
   rider: RiderObservation;
   tiller: TillerObservation;
+  /** Everything afloat the sim keeps besides the raft (within LOOSE.range of it), nearest first. */
+  afloat: AfloatObservation[];
   /** The view's yaw: the stick's "up" points this way. */
   viewYaw: number;
   /** The river, for looking ahead (read-only). */

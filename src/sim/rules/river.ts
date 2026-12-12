@@ -2,6 +2,7 @@
 // Real rivers keep their discharge along their length, so a run picks one discharge, each segment picks a width and
 // the speed it is known for, and its depth follows (discharge = 2/3 × width × depth × speed over a rounded bed):
 // narrows run fast because they are narrow, and the same water idles across a wide landing.
+import type { PieceName } from './pieces.ts';
 
 export type SegmentKind = 'glide' | 'bend' | 'rocks' | 'rapids' | 'narrows' | 'landing';
 
@@ -76,4 +77,26 @@ export const BOULDERS = {
   /** How far behind a boulder its wake slows the water (in radii), and by how much at most. */
   wakeLength: 8,
   wakeStrength: 0.8,
+} as const;
+
+/**
+ * Driftwood: pieces adrift for the bear to fish out and build in (M3b). They lie in calm water, where a raft can get
+ * alongside them: each segment holds up to `most` of them for its kind, and they keep `startClear` m from the
+ * start, `bankClear` m from the banks, `boulderClear` m from a boulder's edge and `spacing` m from each other.
+ * Logs drift most often (`pieces`, by weight), and each has been in the water a while (`hp`, a share of its
+ * piece's). A piece is set afloat when the raft comes within `ahead` m along the river, and waits where it lies,
+ * caught in the slack water (`snag`: a soft spring, N/m, and its damping, N·s/m), until the raft comes within
+ * `release` m: drifting from the start it would keep ahead of a raft carried by the same water.
+ */
+export const DRIFTWOOD = {
+  most: { glide: 2, bend: 1, rocks: 0, rapids: 0, narrows: 0, landing: 2 } as Readonly<Record<SegmentKind, number>>,
+  pieces: [['log', 0.7], ['deck', 0.2], ['barrel', 0.1]] as readonly (readonly [PieceName, number])[],
+  hp: [0.5, 1],
+  startClear: 40,
+  bankClear: 2.5,
+  boulderClear: 2,
+  spacing: 4,
+  ahead: 120,
+  release: 25,
+  snag: { stiffness: 400, damping: 400 },
 } as const;

@@ -4,6 +4,7 @@
 // Most start at the top of the run's own river, generated from its seed; the few set at a place of a hand-made river
 // (the sample river's first bend and narrows, the rock river's boulder) run on that river whatever the seed.
 import type { Ballast } from '../raft/raft.ts';
+import type { PieceName } from '../rules/pieces.ts';
 import { STARTER } from '../rules/raft.ts';
 
 export interface ScenarioStart {
@@ -19,12 +20,23 @@ export interface ScenarioStart {
   carried: number;
 }
 
+/** A piece of driftwood a scenario lays in the river: along (s) and across (d) it, which way it lies, its HP share. */
+export interface ScenarioDriftwood {
+  s: number;
+  d: number;
+  yaw: number;
+  piece: PieceName;
+  hp?: number;
+}
+
 export interface Scenario {
   name: string;
   description: string;
   /** A hand-made river (river/sample.ts) to run on; by default the run's river is generated from its seed. */
   river?: 'sample' | 'rock';
   start: ScenarioStart;
+  /** Driftwood in place of the river's own. */
+  driftwood?: readonly ScenarioDriftwood[];
 }
 
 const at = (s: number, d = 0, yawOffset = 0) => ({ s, d, yawOffset });
@@ -66,6 +78,12 @@ export const SCENARIOS: Record<string, Scenario> = {
     name: 'big',
     description: 'A 5 × 6 log raft, 30 cells and nearly four tonnes: the same oar turns it far more slowly.',
     start: { raft: at(14), layout: ['LLLLL', 'LLLLL', 'LLLLL', 'LLLLL', 'LLLLL', 'LLLLL'], carried: 0 },
+  },
+  flotsam: {
+    name: 'flotsam',
+    description: 'Driftwood in the first glide: a log bundle beside the raft drifts with it, and a barrel 50 m on waits by the bank until the raft draws near.',
+    start: { raft: at(14), layout: STARTER, carried: 0 },
+    driftwood: [{ s: 14, d: 4.5, yaw: 0.4, piece: 'log', hp: 0.8 }, { s: 64, d: -6, yaw: 1.2, piece: 'barrel' }],
   },
   ram: {
     name: 'ram',

@@ -19,13 +19,14 @@ import { Rider, riderStart } from './rider.ts';
 import { BEAR } from './rules/bear.ts';
 import { PIECES } from './rules/pieces.ts';
 import { CELL, DAMAGE, LOOSE, TILLER } from './rules/raft.ts';
+import { DRIFTWOOD } from './rules/river.ts';
 import { RUN } from './rules/run.ts';
 import { VIEW } from './rules/view.ts';
 import { GRAVITY, WATER_DENSITY } from './rules/world.ts';
 import { emptySample, type RiverField } from './river/field.ts';
-import { generatedRiver } from './river/generate.ts';
+import { type Driftwood, generatedRiver } from './river/generate.ts';
 import { rockRiver, sampleRiver } from './river/sample.ts';
-import { DEFAULT_SCENARIO, scenario as findScenario } from './scenarios/index.ts';
+import { DEFAULT_SCENARIO, scenario as findScenario, type ScenarioDriftwood } from './scenarios/index.ts';
 
 export type Outcome = 'finished' | 'timeout' | 'stuck' | 'sunk' | 'capsized' | 'wrecked' | 'outside' | 'broken';
 
@@ -62,6 +63,7 @@ export interface Snapshot {
 const sample = emptySample();
 const under = emptySample();
 const at = { x: 0, y: 0, z: 0 };
+const where = { x: 0, z: 0 };
 const tmp = { x: 0, y: 0, z: 0 };
 /** The deck's up axis tipped past the capsize limit has a smaller upward part than this. */
 const CAPSIZE_UP = cos((RUN.capsizeDegrees * PI) / 180);
@@ -82,6 +84,11 @@ export class Sim {
   private readonly knocks: Knock[] = [];
   private readonly loose: Loose[] = [];
   private looseIds = 0;
+  /** The river's driftwood in order along it, and the next piece not yet set afloat. */
+  private readonly driftwood: readonly Driftwood[];
+  private nextDrift = 0;
+  /** m along the river of the raft's middle, as of the last outcome check. */
+  private raftS = 0;
   private cellsLost = 0;
   /** The last hit, which knocks within DAMAGE.hitMerge of it join. */
   private hitEvent: SimEvent | null = null;
@@ -109,7 +116,9 @@ export class Sim {
     const def = findScenario(this.scenario);
     const start = def.start;
     this.rng = new Rng(this.seed, 'sim');
-    this.river = def.river === 'sample' ? sampleRiver() : def.river === 'rock' ? rockRiver() : generatedRiver(this.seed).river;
+    const generated = def.river ? null : generatedRiver(this.seed);
+    this.river = def.river === 'sample' ? sampleRiver() : def.river === 'rock' ? rockRiver() : generated!.river;
+    this.driftwood = def.driftwood ? placeDriftwood(this.river, def.driftwood) : generated?.driftwood ?? [];
     this.world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
     this.world.timestep = DT;
     buildBanks(this.world, this.river);
@@ -132,6 +141,8 @@ export class Sim {
       this.raft.body.setLinvel({ x: sample.flowX * start.carried, y: 0, z: sample.flowZ * start.carried }, true);
     }
     this.viewYaw = heading;
+    this.raftS = start.raft.s;
+    this.tendAfloat();
     this.events.push({ tick: 0, type: 'start', scenario: this.scenario, seed: this.seed });
   }
 
@@ -149,7 +160,10 @@ export class Sim {
     const body = this.raft.body;
     this.rider.step(input, pressed, this.viewYaw, this.raft);
     this.raft.water.apply(body, this.river);
-    for (const l of this.loose) l.water.apply(l.body, this.river);
+    for (const l of this.loose) {
+      l.water.apply(l.body, this.river);
+      l.hold();
+    }
     // At the oar the stick works it in the raft's own frame: right turns the raft right (the stern pushed left), up
     // rows ahead, down back-rows.
     this.raft.tiller.work(body, this.river, this.rider.atTiller(this.raft), -input.mx, -input.my);
@@ -160,6 +174,7 @@ export class Sim {
     this.cullLoose();
     this.turnView();
     this.checkOutcome();
+    if (!this.outcome) this.tendAfloat();
   }
 
   /** What rock did to the raft in the step just taken (raft/damage.ts), and the cells it broke. */
@@ -201,7 +216,7 @@ export class Sim {
     }
     let lost = 0;
     for (const f of fragments) {
-      this.loose.push(new Loose(this.world, this.looseIds++, f, raft.body, motion, raft.water.segment));
+      this.loose.push(Loose.brokenOff(this.world, this.looseIds++, f, raft.body, motion, raft.water.segment));
       lost += f.hp.length;
     }
     this.cellsLost += lost;
@@ -221,6 +236,33 @@ export class Sim {
       raft.carry(BEAR.mass, rider.x, rider.z, BEAR.inertiaAlong);
     }
     this.events.push({ tick: this.tick, type: 'break', cells, lost, left: raft.hull.cells.length });
+  }
+
+  /**
+   * Sets driftwood afloat as the raft draws near (DRIFTWOOD.ahead along the river), frees what it comes close to, and
+   * lets a piece broken off it meet it once the two are clear of each other.
+   */
+  private tendAfloat(): void {
+    const raft = this.raft;
+    const middle = this.deck();
+    const mx = middle.x, mz = middle.z;
+    const release = DRIFTWOOD.release * DRIFTWOOD.release;
+    while (this.nextDrift < this.driftwood.length && this.driftwood[this.nextDrift].s <= this.raftS + DRIFTWOOD.ahead) {
+      const d = this.driftwood[this.nextDrift++];
+      // Already behind the raft (a scenario may start it past some): nothing to wait for.
+      if (d.s < this.raftS - DRIFTWOOD.release) continue;
+      this.river.sample(d.x, d.z, sample);
+      const near = (d.x - mx) * (d.x - mx) + (d.z - mz) * (d.z - mz) < release;
+      this.loose.push(Loose.driftwood(this.world, this.looseIds++, d, sample, !near));
+    }
+    for (const l of this.loose) {
+      if (l.solid && !l.snag) continue;
+      const p = l.middle(where);
+      const far = (p.x - mx) * (p.x - mx) + (p.z - mz) * (p.z - mz);
+      if (l.snag && far < release) l.snag = null;
+      const clear = raft.centre.reach + l.centre.reach + LOOSE.clear;
+      if (!l.solid && far > clear * clear) l.harden();
+    }
   }
 
   /** Lets go of loose pieces that drifted out of range, and the oldest beyond the most kept. */
@@ -270,6 +312,7 @@ export class Sim {
     }
     const middle = this.deck();
     this.river.sample(middle.x, middle.z, sample, this.raft.water.segment);
+    this.raftS = sample.s;
     if (Math.abs(sample.d) > sample.halfWidth + RUN.outsideMargin) return this.end('outside');
     if (this.wrecked || this.raft.hull.cells.length < DAMAGE.minCells) return this.end('wrecked');
     // The deck's middle well under the surface: the hull cannot hold up what is aboard.
@@ -378,10 +421,31 @@ export class Sim {
         nearTiller: this.rider.toGrip(raft.tiller.grip) <= TILLER.reachToUse,
       },
       tiller: { x: raft.tiller.grip.x, z: raft.tiller.grip.z, fx: raft.tiller.fx, fz: raft.tiller.fz },
+      afloat: this.afloatNear(mx, mz),
       viewYaw: this.viewYaw,
       river: this.river,
       outcome: this.outcome,
     };
+  }
+
+  /** Everything afloat besides the raft, nearest its middle (mx, mz) first. */
+  private afloatNear(mx: number, mz: number): Observation['afloat'] {
+    const out: Observation['afloat'] = [];
+    for (const l of this.loose) {
+      const p = l.middle(where);
+      const dx = p.x - mx, dz = p.z - mz;
+      out.push({
+        id: l.id,
+        x: p.x,
+        z: p.z,
+        distance: Math.sqrt(dx * dx + dz * dz),
+        cells: l.hull.cells.length,
+        kind: l.hull.cells[0].kind,
+        from: l.from,
+        snagged: l.snag !== null,
+      });
+    }
+    return out.sort((a, b) => a.distance - b.distance);
   }
 
   /** Every number the future depends on, hashed. */
@@ -397,8 +461,12 @@ export class Sim {
       .nums(this.raft.hp)
       .nums(this.wear.charged)
       .nums(this.wear.apart)
-      .nums([this.cellsLost, this.looseIds, this.loose.length]);
-    for (const l of this.loose) body(l.body);
+      .nums(this.wear.touching)
+      .nums([this.cellsLost, this.looseIds, this.loose.length, this.nextDrift]);
+    for (const l of this.loose) {
+      body(l.body);
+      h.nums([l.solid ? 1 : 0, l.snag ? 1 : 0]);
+    }
     return h.nums(this.rng.state()).str(this.outcome ?? '').digest();
   }
 
@@ -415,6 +483,14 @@ export class Sim {
     this.disposed = true;
     this.world.free();
   }
+}
+
+/** A scenario's own driftwood, placed on its river and in order along it. */
+function placeDriftwood(river: RiverField, list: readonly ScenarioDriftwood[]): Driftwood[] {
+  return list.map((d) => {
+    const c = river.centre(d.s);
+    return { s: d.s, d: d.d, x: c.x - c.tz * d.d, z: c.z + c.tx * d.d, yaw: d.yaw, piece: d.piece, hp: d.hp ?? 1 };
+  }).sort((a, b) => a.s - b.s);
 }
 
 /** HP as a share of its piece's, from 0 (broken) to 1 (unhurt). */

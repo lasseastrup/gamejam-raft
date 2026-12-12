@@ -89,8 +89,11 @@ export const DAMAGE = {
   minCells: 4,
 } as const;
 
-/** Loose pieces adrift: the most kept at once (the oldest goes first), and how far (m) one may drift from the raft. */
-export const LOOSE = { most: 24, range: 150 } as const;
+/**
+ * Pieces afloat besides the raft: the most kept at once (the oldest goes first), how far (m) one may drift from the
+ * raft, and the gap (m) between their reaches at which a piece broken off is clear of the raft and meets it again.
+ */
+export const LOOSE = { most: 24, range: 150, clear: 0.2 } as const;
 
 /** m: the side of a ballast crate (a dead weight on the deck, for trying loads until M3 brings cargo). */
 export const BALLAST = { size: 0.6 } as const;

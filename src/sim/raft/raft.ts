@@ -40,16 +40,18 @@ export interface Fragment {
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
 
 /**
- * Collision groups (Rapier: what a collider is in the high 16 bits, what it meets in the low 16). Loose pieces pass
- * through the raft: a cell knocked loose against a rock would otherwise stay wedged between the raft and the rock and
- * hold the raft there for good, and the bear can reach for pieces from the edge (M3b). They still meet rock, the
- * banks and each other.
+ * Collision groups (Rapier: what a collider is in the high 16 bits, what it meets in the low 16). A piece just broken
+ * off passes through the raft (`loose`): a cell knocked loose against a rock would otherwise stay wedged between the
+ * raft and the rock and hold the raft there for good. Once clear of the raft it meets it like anything else afloat
+ * (`afloat`, as driftwood is from the start). Everything meets rock, the banks and everything else afloat.
  */
 const RAFT_GROUP = 0x0001;
 const LOOSE_GROUP = 0x0002;
+const AFLOAT_GROUP = 0x0004;
 export const GROUPS = {
   raft: (RAFT_GROUP << 16) | (0xffff & ~LOOSE_GROUP),
   loose: (LOOSE_GROUP << 16) | (0xffff & ~RAFT_GROUP),
+  afloat: (AFLOAT_GROUP << 16) | 0xffff,
 } as const;
 
 /** How a raft part, or a loose piece (`groups`), grips and bounces off rock. */
@@ -97,14 +99,18 @@ export function layoutOf(cols: number, rows: number, pieces: readonly (PieceName
   return out;
 }
 
-/** The middle of a hull's cells. */
-function middleOf(hull: Hull): { x: number; z: number } {
+/** The middle of a hull's cells, and how far from it they reach (m, to a cell's far corner). */
+export function middleOf(hull: Hull): { x: number; z: number; reach: number } {
   let x = 0, z = 0;
   for (const c of hull.cells) {
     x += c.x;
     z += c.z;
   }
-  return { x: x / hull.cells.length, z: z / hull.cells.length };
+  x /= hull.cells.length;
+  z /= hull.cells.length;
+  let far = 0;
+  for (const c of hull.cells) far = Math.max(far, (c.x - x) * (c.x - x) + (c.z - z) * (c.z - z));
+  return { x, z, reach: Math.sqrt(far) + CELL.size * Math.SQRT1_2 };
 }
 
 export class Raft {
@@ -117,8 +123,11 @@ export class Raft {
   /** Per slot: HP left. */
   readonly hp: Float64Array;
   hull: Hull;
-  /** The middle of the cells it has, on the deck, in its frame: where it is, as far as the river and the run go. */
-  centre = { x: 0, z: 0 };
+  /**
+   * The middle of the cells it has, on the deck, in its frame: where it is, as far as the river and the run go. Its
+   * cells reach `reach` m from it.
+   */
+  centre = { x: 0, z: 0, reach: 0 };
   water: HullWater;
   tiller: Tiller;
   ballast: Ballast[];

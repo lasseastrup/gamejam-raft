@@ -204,6 +204,13 @@ packages that are not netted).
   the channel. It crosses no faster than a raft ferrying at 0.3 m/s can follow while the water carries it, so in
   rapids it weaves gently. Off the line a raft can be pinned between two boulders, and the current then wears it
   down until it breaks free or is wrecked.
+- **Driftwood.** Pieces lie in the calm water, up to 2 in a glide or landing and 1 in a bend, never in the first
+  40 m, 2.5 m off the banks and clear of boulders: about 7 a river, 70 % log bundles, 20 % plank decks and 10 %
+  barrels, each with 50–100 % of its HP. A piece waits where it lies, caught in the slack water, until the raft comes
+  within 25 m; then it floats free. Carried by the same water from the start, it would keep ahead of the raft for
+  good. Bumping into driftwood costs the raft nothing; pinned against a piece that is itself caught on rock, it
+  strains as it would on the rock. A lone barrel rolls onto its side: its deck frame is top-heavy. Fishing pieces
+  out and building them in comes with M3b.
 - **Ferrying.** Measured on the starter raft in a 1.5 m/s glide, held 45° to the current: rowing ahead crosses at
   0.44 m/s, and back-rowing crosses at 0.53 m/s while drifting a quarter as far down the river. In fast water only
   back-ferrying works, as rafters know: where the river speeds up into rapids the raft lags the water, and rowing

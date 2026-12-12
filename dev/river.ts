@@ -109,13 +109,27 @@ function draw(g: GeneratedRiver): void {
     ctx.fill();
     ctx.stroke();
   }
+
+  // Driftwood, as pale wood squares turned the way each piece lies.
+  for (const d of g.driftwood) {
+    const size = Math.max(3, k);
+    ctx.save();
+    ctx.translate(px(d.x), py(d.z));
+    ctx.rotate(-d.yaw);
+    ctx.fillStyle = d.piece === 'barrel' ? '#b98a52' : d.piece === 'deck' ? '#e2c48e' : '#d6a868';
+    ctx.strokeStyle = '#5a3d1c';
+    ctx.lineWidth = 1;
+    ctx.fillRect(-size / 2, -size / 2, size, size);
+    ctx.strokeRect(-size / 2, -size / 2, size, size);
+    ctx.restore();
+  }
 }
 
 function describe(g: GeneratedRiver): void {
   const fastest = Math.max(...g.segments.map((s) => s.speed));
   document.getElementById('stats')!.textContent =
     `${Math.round(g.river.length)} m, ${g.segments.length} segments, ${g.discharge.toFixed(0)} m³/s, ` +
-    `${g.river.boulders.length} boulders, fastest ${fastest.toFixed(1)} m/s`;
+    `${g.river.boulders.length} boulders, ${g.driftwood.length} pieces of driftwood, fastest ${fastest.toFixed(1)} m/s`;
   document.getElementById('legend')!.innerHTML = (Object.keys(COLOURS) as SegmentKind[])
     .map((kind) => `<span><span class="swatch" style="background:${COLOURS[kind]}"></span>${kind}</span>`).join('');
   const rows = g.segments.map((s) => `<tr><td><span class="swatch" style="background:${COLOURS[s.kind]}"></span>${s.kind}</td>` +

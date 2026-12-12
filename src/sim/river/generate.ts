@@ -2,11 +2,14 @@
 // then bends, rock gardens, rapids, narrows and glides as FOLLOWS allows, and a landing to end) and turns the
 // centreline through them without ever heading back upstream. It picks one discharge for the whole river, so each
 // segment's depth follows from its width and speed, and scatters boulders through rock gardens and rapids, always
-// leaving a line through them. The result is a RiverSpec like the hand-made sample's, so everything that reads a river
-// reads this one. Every number is in rules/river.ts; the dev page dev/river.html draws any seed's river as a map.
-import { cos, sin } from '../core/dmath.ts';
+// leaving a line through them, and driftwood through the calm water. The result is a RiverSpec like the hand-made
+// sample's, so everything that reads a river reads this one. Every number is in rules/river.ts; the dev page
+// dev/river.html draws any seed's river as a map.
+import { cos, PI, sin } from '../core/dmath.ts';
 import { Rng } from '../core/rng.ts';
-import { BOULDERS, FOLLOWS, RIVER, SEGMENTS, type SegmentKind } from '../rules/river.ts';
+import type { PieceName } from '../rules/pieces.ts';
+import { CELL } from '../rules/raft.ts';
+import { BOULDERS, DRIFTWOOD, FOLLOWS, RIVER, SEGMENTS, type SegmentKind } from '../rules/river.ts';
 import type { Boulder } from './field.ts';
 import { PolylineRiver, type Profile, type RiverSpec } from './polyline.ts';
 
@@ -24,12 +27,27 @@ export interface Segment {
   turn: number;
 }
 
+/** A piece adrift where the river is calm, set afloat as the raft draws near (rules/river.ts, DRIFTWOOD). */
+export interface Driftwood {
+  s: number;
+  d: number;
+  x: number;
+  z: number;
+  /** Which way it lies. */
+  yaw: number;
+  piece: PieceName;
+  /** Its HP as a share of its piece's. */
+  hp: number;
+}
+
 export interface GeneratedRiver {
   seed: number;
   /** m³/s through every section. */
   discharge: number;
   segments: Segment[];
   river: PolylineRiver;
+  /** In order along the river. */
+  driftwood: Driftwood[];
 }
 
 /** Where every generated river starts, as the sample does. */
@@ -49,7 +67,49 @@ export function generateRiver(seed: number): GeneratedRiver {
   }
   const bare = new PolylineRiver(spec(seed, points, segments, discharge, []));
   const boulders = scatter(rng, segments, bare);
-  return { seed, discharge, segments, river: new PolylineRiver(spec(seed, points, segments, discharge, boulders)) };
+  const river = new PolylineRiver(spec(seed, points, segments, discharge, boulders));
+  // Its own stream, so the driftwood never moves the river or its boulders.
+  return { seed, discharge, segments, river, driftwood: driftwood(new Rng(seed, 'river:driftwood'), segments, river) };
+}
+
+/** m from a piece's middle to its corners. */
+export const PIECE_REACH = CELL.size * Math.SQRT1_2;
+
+/** Pieces adrift through the calm segments: off the banks, clear of boulders and of each other. */
+function driftwood(rng: Rng, segments: readonly Segment[], river: PolylineRiver): Driftwood[] {
+  const out: Driftwood[] = [];
+  const total = DRIFTWOOD.pieces.reduce((sum, [, w]) => sum + w, 0);
+  for (const seg of segments) {
+    const count = rng.int(0, DRIFTWOOD.most[seg.kind] + 1);
+    for (let placed = 0, tries = 0; placed < count && tries < 20; tries++) {
+      const s = rng.range(Math.max(seg.s, DRIFTWOOD.startClear), seg.s + seg.length);
+      const room = river.halfWidth(s) - DRIFTWOOD.bankClear;
+      const d = rng.range(-1, 1) * room;
+      const yaw = rng.range(0, 2 * PI);
+      let pick = rng.range(0, total);
+      let piece: PieceName = DRIFTWOOD.pieces[0][0];
+      for (const [name, w] of DRIFTWOOD.pieces) {
+        if (pick < w) {
+          piece = name;
+          break;
+        }
+        pick -= w;
+      }
+      const hp = rng.range(DRIFTWOOD.hp[0], DRIFTWOOD.hp[1]);
+      if (room <= 0 || s >= seg.s + seg.length) continue;
+      if (river.boulders.some((b) => near(b.s, b.d, s, d, b.r + DRIFTWOOD.boulderClear + PIECE_REACH))) continue;
+      if (out.some((o) => near(o.s, o.d, s, d, DRIFTWOOD.spacing))) continue;
+      const c = river.centre(s);
+      out.push({ s, d, x: c.x - c.tz * d, z: c.z + c.tx * d, yaw, piece, hp });
+      placed++;
+    }
+  }
+  return out.sort((a, b) => a.s - b.s);
+}
+
+function near(s0: number, d0: number, s1: number, d1: number, gap: number): boolean {
+  const ds = s1 - s0, dd = d1 - d0;
+  return ds * ds + dd * dd < gap * gap;
 }
 
 /** The run's segments, in order, each with its width, speed, depth and turn. */

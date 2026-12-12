@@ -2,9 +2,9 @@
 // `npm run balance` over a thousand (the M3a done line). Each check returns what is wrong, so a report can say which
 // seed broke which rule.
 import { hypot } from '../core/dmath.ts';
-import { BOULDERS, FOLLOWS, RIVER, SEGMENTS } from '../rules/river.ts';
+import { BOULDERS, DRIFTWOOD, FOLLOWS, RIVER, SEGMENTS } from '../rules/river.ts';
 import { emptySample } from './field.ts';
-import type { GeneratedRiver } from './generate.ts';
+import { type GeneratedRiver, PIECE_REACH } from './generate.ts';
 import { findLine } from './lines.ts';
 
 /** The starter raft's half width (m), with a margin: every boulder field must have a line this clear. */
@@ -82,6 +82,25 @@ export function riverProblems(g: GeneratedRiver): string[] {
   for (const seg of fields) {
     // From above the field to its end: past it the channel may narrow into the next segment, where the banks guide.
     if (!hasLine(g, seg.s - 10, seg.s + seg.length, seg.speed)) say(`no clear line through the ${seg.kind} at ${Math.round(seg.s)} m`);
+  }
+
+  // Driftwood: in order, in calm segments that may hold it, clear of the start, the banks, boulders and each other.
+  const drift = g.driftwood;
+  for (let k = 0; k < drift.length; k++) {
+    const d = drift[k];
+    const where = `driftwood at ${d.s.toFixed(0)} m`;
+    if (k > 0 && d.s < drift[k - 1].s) say('driftwood out of order');
+    const seg = segments.find((sg) => d.s >= sg.s && d.s <= sg.s + sg.length);
+    if (!seg || DRIFTWOOD.most[seg.kind] === 0) say(`${where} in ${seg?.kind ?? 'no segment'}`);
+    if (d.s < DRIFTWOOD.startClear - 1e-6) say(`${where}, too near the start`);
+    if (Math.abs(d.d) > river.halfWidth(d.s) - DRIFTWOOD.bankClear + 1e-6) say(`${where} by the bank`);
+    if (d.hp < DRIFTWOOD.hp[0] || d.hp > DRIFTWOOD.hp[1]) say(`${where} with ${d.hp.toFixed(2)} of its HP`);
+    for (const b of river.boulders) {
+      if (hypot(b.s - d.s, b.d - d.d) < b.r + DRIFTWOOD.boulderClear + PIECE_REACH - 1e-6) say(`${where} on a boulder`);
+    }
+    for (let m = k + 1; m < drift.length && drift[m].s < d.s + DRIFTWOOD.spacing; m++) {
+      if (hypot(drift[m].s - d.s, drift[m].d - d.d) < DRIFTWOOD.spacing - 1e-6) say(`${where} crowds the next`);
+    }
   }
   return problems;
 }
