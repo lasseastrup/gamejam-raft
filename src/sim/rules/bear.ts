@@ -33,8 +33,11 @@ export const BEAR = {
   /**
    * Rapier's character controller: the gap it keeps from everything (m), the steps it climbs (m high, with at least
    * `stepWidth` m of room on top), how far down it keeps to the ground (m), and the steepest slope it stands on (°).
+   * The capsule rides `hover` m higher than the skin over the ground under its feet, so on a level walk the ground
+   * never comes inside the skin: Rapier's controller stops dead at a seam between two of a raft's cells it touches.
    */
   skin: 0.01,
+  hover: 0.01,
   stepHeight: 0.3,
   stepWidth: 0.1,
   snap: 0.2,
@@ -105,7 +108,9 @@ export const DIVE = {
  * passing an edge's top within `grabReach` m of its middle catches it; it cannot catch again for `regrab` s after
  * letting go. Hanging, it shimmies along at `shimmySpeed` m/s. It climbs out of the water onto an edge whose top is
  * `climbRise` m above its feet and whose face is within `climbReach` m of its middle. After a climb it steps
- * `stepIn` m further in, and the climb eases from where it started onto the clip's path over `climbBlend` s.
+ * `stepIn` m further in, and the climb eases from where it started onto the clip's path over `climbBlend` s. A gap
+ * narrower than `crack` m with ground beyond it (the water between the slipway's jetty and the raft in its slip) is
+ * no drop: it walks over it.
  */
 export const EDGE = {
   teeterSpeed: 1.5,
@@ -120,6 +125,7 @@ export const EDGE = {
   climbReach: 1,
   stepIn: 0.32,
   climbBlend: 0.35,
+  crack: 0.3,
 } as const;
 
 /**
@@ -147,8 +153,9 @@ export const SWIM = {
  * Carrying. Heavy packages take both paws: `heavySpeed` of its pace and no jumping. Anything else jumps `lightJump`
  * as high, with no long jump or dive. It reaches a package within `reach` m of its middle (to the package's side), a
  * piece afloat within `pieceReach` m from where it stands (the raft's edge) or `swimReach` m while swimming, and lifts
- * pieces of at most `pieceCells` cells, taking what lies within `ahead` degrees of its facing before anything else
- * in reach. Where it holds things, in its own frame (m right, up, forward): a light
+ * pieces of at most `pieceCells` cells, and a piece on the slipway's pile within `pileReach` m of its middle (to the
+ * piece's side), taking what lies within `ahead` degrees of its facing before anything else in reach (Use, too,
+ * works what it faces before what is nearer). Where it holds things, in its own frame (m right, up, forward): a light
  * package `low` in one paw, a piece or a heavy package `high` in both (the carry styles of bear/types.ts).
  */
 export const CARRY = {
@@ -158,6 +165,7 @@ export const CARRY = {
   pieceReach: 1.5,
   swimReach: 1,
   pieceCells: 1,
+  pileReach: 0.8,
   ahead: 60,
   low: [0.32, 0.55, 0.3],
   high: [0, 1.75, 0.05],

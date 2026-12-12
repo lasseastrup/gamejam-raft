@@ -1,10 +1,14 @@
 // Bots press the same InputFrame a person does, deciding from the Observation alone. Headless runs, browser
-// playtests and the balance report all play through them (docs/PLAYTESTING.md §3).
-import { cos, sin, wrapAngle } from '../core/dmath.ts';
+// playtests and the balance report all play through them (docs/PLAYTESTING.md §3). Every bot starts a run that starts
+// in the slipway the same way (postOffice): it builds the pile into the raft and pulls the lever, then plays its own
+// way.
+import { cos, hypot, sin, wrapAngle } from '../core/dmath.ts';
 import { worldToStick } from '../core/frames.ts';
 import { Rng } from '../core/rng.ts';
 import { BTN, type InputFrame, NEUTRAL } from '../input.ts';
 import { boulderWindow, findLine, type Line, lineAt } from '../river/lines.ts';
+import { BUILD } from '../rules/build.ts';
+import { isFloatPiece } from '../rules/pieces.ts';
 import type { Observation } from '../observe.ts';
 
 export interface Bot {
@@ -12,9 +16,13 @@ export interface Bot {
   next(obs: Observation): InputFrame;
 }
 
-/** Does nothing: the baseline. Once the river has hazards (M3a) it should fail on its own, which proves they bite. */
+/**
+ * Does nothing on the river: the baseline, which should fail on its own, which proves the hazards bite. At the post
+ * office it builds and launches like any bot: idle means it never steers, not that it never leaves.
+ */
 function idle(): Bot {
-  return { name: 'idle', next: () => ({ ...NEUTRAL }) };
+  const office = postOffice();
+  return { name: 'idle', next: (obs) => office.next(obs) ?? { ...NEUTRAL } };
 }
 
 /**
@@ -28,6 +36,7 @@ function idle(): Bot {
  * itself: everything goes through the oar (raft/tiller.ts).
  */
 function helmsman(): Bot {
+  const office = postOffice();
   let line: Line | null = null;
   let planned = -Infinity;
   let slowSince = -1;
@@ -35,6 +44,8 @@ function helmsman(): Bot {
   return {
     name: 'helmsman',
     next(obs) {
+      const building = office.next(obs);
+      if (building) return building;
       const r = obs.raft, bear = obs.bear;
       if (!bear.steering) return toTiller(obs);
       const river = obs.river;
@@ -107,6 +118,17 @@ const HELM = {
 function toTiller(obs: Observation): InputFrame {
   const bear = obs.bear;
   const tap = obs.tick % 2 === 0;
+  const back = recover(obs);
+  if (back) return back;
+  if (!bear.onRaft) return walkTo(obs, 0, 0, 0);
+  if (bear.nearTiller) return { ...NEUTRAL, buttons: tap ? BTN.USE : 0 };
+  return walkTo(obs, obs.tiller.x, obs.tiller.z, HELM.slowWithin);
+}
+
+/** What a bear does that is not where it should be: waits out a fall or a climb, climbs up, swims back aboard. */
+function recover(obs: Observation): InputFrame | null {
+  const bear = obs.bear;
+  const tap = obs.tick % 2 === 0;
   switch (bear.state) {
     case 'stunned':
     case 'climb':
@@ -117,10 +139,142 @@ function toTiller(obs: Observation): InputFrame {
       if (bear.canClimb) return { ...NEUTRAL, buttons: tap ? BTN.JUMP : 0 };
       return walkTo(obs, 0, 0, 0);
   }
-  if (!bear.onRaft) return walkTo(obs, 0, 0, 0);
-  if (bear.nearTiller) return { ...NEUTRAL, buttons: tap ? BTN.USE : 0 };
-  return walkTo(obs, obs.tiller.x, obs.tiller.z, HELM.slowWithin);
+  return null;
 }
+
+/**
+ * The post office's routine, the same for every bot (docs/GAME-DESIGN.md §2). While the slip holds the raft it builds
+ * the pile's float pieces into it, row by row toward the bow and as wide as the raft's stern row: it walks to the
+ * nearest piece on the pile and Grabs it, walks onto the raft to stand astern of the next empty cell facing the bow,
+ * and Grabs again once the ghost shows that cell green. With the pile done (or after OFFICE.giveUp s), it walks to the
+ * raft's corner by the lever and pulls it with Use. Once the raft floats free, next() returns null and the bot plays
+ * its own way.
+ */
+function postOffice(): { next(obs: Observation): InputFrame | null } {
+  let started = -1;
+  /** The tick it reached its spot by the cell it builds, and the cells it gave up on. */
+  let at = -1;
+  const skipped = new Set<string>();
+  return {
+    next(obs) {
+      const b = obs.build;
+      if (!b.held || b.scripted) return null;
+      if (started < 0) started = obs.tick;
+      const back = recover(obs);
+      if (back) return back;
+      const bear = obs.bear, tap = obs.tick % 2 === 0;
+      const late = obs.tick - started > OFFICE.giveUp * TICKS;
+      const carrying = bear.carrying !== null && bear.carrying.kind !== 'package';
+      const target = late ? null : nextCell(b.cells, skipped);
+      if (carrying && target) {
+        const stand = { x: target.x, z: target.z + OFFICE.stand };
+        // Come at it from astern, so the bear faces the bow when it stops.
+        const lined = Math.abs(bear.x - stand.x) < OFFICE.lined && bear.z > stand.z - 0.05;
+        if (!lined) {
+          at = -1;
+          return go(obs, stand.x, stand.z + OFFICE.approach, OFFICE.slow);
+        }
+        if (hypot(bear.x - stand.x, bear.z - stand.z) > OFFICE.there) {
+          at = -1;
+          return walkTo(obs, stand.x, stand.z, OFFICE.slow);
+        }
+        if (at < 0) at = obs.tick;
+        const g = b.ghost;
+        const onTarget = g !== null && g.valid && Math.abs(g.x - target.x) < 0.3 && Math.abs(g.z - target.z) < 0.3;
+        const waited = obs.tick - at;
+        if (onTarget || (g?.valid && waited > OFFICE.patience * TICKS)) return { ...NEUTRAL, buttons: tap ? BTN.GRAB : 0 };
+        if (waited > 2 * OFFICE.patience * TICKS) {
+          // That cell will not take it from here: try the next.
+          skipped.add(`${target.x},${target.z}`);
+          at = -1;
+        }
+        return { ...NEUTRAL };
+      }
+      if (carrying) {
+        // Nothing left to build: back on the pile with it.
+        const pile = bear.grabbables.find((g) => g.kind === 'pile');
+        if (pile && pile.distance > OFFICE.pileBy) return goWorld(obs, pile.x, pile.z, 0);
+        return { ...NEUTRAL, buttons: tap ? BTN.GRAB : 0 };
+      }
+      const piece = target ? bear.grabbables.find((g) => g.kind === 'pile' && g.piece !== null && isFloatPiece(g.piece)) : undefined;
+      if (piece) {
+        if (piece.inReach && piece.ahead) return { ...NEUTRAL, buttons: tap ? BTN.GRAB : 0 };
+        return goWorld(obs, piece.x, piece.z, OFFICE.slow);
+      }
+      // The pile is built in: the lever, from the raft's corner nearest it.
+      if (!b.lever) return { ...NEUTRAL };
+      if (bear.nearUsable === 'lever') return { ...NEUTRAL, buttons: tap ? BTN.USE : 0 };
+      const xs = b.cells.map((c) => c.x), zs = b.cells.map((c) => c.z);
+      const inset = 0.5 - OFFICE.corner;
+      const cx = Math.max(Math.min(...xs) - inset, Math.min(Math.max(...xs) + inset, b.lever.rx));
+      const cz = Math.max(Math.min(...zs) - inset, Math.min(Math.max(...zs) + inset, b.lever.rz));
+      if (hypot(bear.x - cx, bear.z - cz) > OFFICE.there) return go(obs, cx, cz, OFFICE.slow);
+      // There, but turned away from it: a little stick toward the lever turns it.
+      return walkTo(obs, b.lever.rx, b.lever.rz, 8);
+    },
+  };
+}
+
+/**
+ * Walks toward a spot in the raft's frame, crossing between the jetty and the raft in the slip square to the raft's side
+ * and within its length: never round its ends, where there is only water.
+ */
+function go(obs: Observation, x: number, z: number, slow: number): InputFrame {
+  const b = obs.build, bear = obs.bear;
+  const side = b.jetty;
+  if (!side) return walkTo(obs, x, z, slow);
+  const xs = b.cells.map((c) => c.x), zs = b.cells.map((c) => c.z);
+  const edge = side < 0 ? Math.min(...xs) - 0.5 : Math.max(...xs) + 0.5;
+  const ashore = (px: number) => (px - edge) * side > 0;
+  if (ashore(bear.x) === ashore(x)) return walkTo(obs, x, z, slow);
+  const lo = Math.min(...zs) - 0.5 + OFFICE.cross, hi = Math.max(...zs) + 0.5 - OFFICE.cross;
+  const zc = Math.max(lo, Math.min(hi, bear.z));
+  // Its own side of the gap beside the raft, then straight across to well inside the other.
+  if (Math.abs(bear.z - zc) > 0.1 || Math.abs(bear.x - edge) > OFFICE.cross + 0.3) {
+    return walkTo(obs, edge + (ashore(bear.x) ? side : -side) * OFFICE.cross, zc, 0);
+  }
+  return walkTo(obs, edge + (ashore(x) ? side : -side) * 2 * OFFICE.cross, zc, 0);
+}
+
+/** go() toward a point in the world. */
+function goWorld(obs: Observation, x: number, z: number, slow: number): InputFrame {
+  const c = cos(obs.raft.yaw), s = sin(obs.raft.yaw);
+  const dx = x - obs.bear.wx, dz = z - obs.bear.wz;
+  return go(obs, obs.bear.x + dx * c - dz * s, obs.bear.z + dx * s + dz * c, slow);
+}
+
+/**
+ * The next cell to build in: the raft grows toward the bow a row at a time, as wide as its stern row, each row filled
+ * before the next, to BUILD.maxRows rows.
+ */
+function nextCell(cells: Observation['build']['cells'], skipped: ReadonlySet<string>): { x: number; z: number } | null {
+  const maxZ = Math.max(...cells.map((c) => c.z));
+  const columns = cells.filter((c) => Math.abs(c.z - maxZ) < 0.01).map((c) => c.x).sort((a, b) => a - b);
+  for (let row = 0; row < BUILD.maxRows; row++) {
+    const z = maxZ - row;
+    for (const x of columns) {
+      if (cells.some((c) => Math.abs(c.x - x) < 0.01 && Math.abs(c.z - z) < 0.01)) continue;
+      if (skipped.has(`${x},${z}`)) continue;
+      return { x, z };
+    }
+  }
+  return null;
+}
+
+/**
+ * The post office routine's numbers. It stands `stand` m astern of the middle of the cell it builds (0.4 m inside the
+ * deck's edge), coming at it from `approach` m further astern and lined up within `lined` m, easing off the stick
+ * within `slow` m; within `there` m it is there. With the ghost on another slot it waits `patience` s before building
+ * there anyway, and twice that before trying the next cell. A piece it has no cell for goes back on the pile from
+ * within `pileBy` m of it. It pulls the lever from `corner` m inside the raft's corner, and gives up building after
+ * `giveUp` s. Between the jetty and the raft it crosses from `cross` m either side of the gap, at least that far
+ * inside the raft's ends.
+ */
+const OFFICE = {
+  stand: 0.9, approach: 0.7, lined: 0.15, slow: 0.5, there: 0.08, patience: 1, pileBy: 0.5, corner: 0.1, giveUp: 150,
+  cross: 0.6,
+} as const;
+const TICKS = 50;
 
 /**
  * Walks (or swims) the bear toward a spot in the raft's frame, with the stick relative to the view as a person's
@@ -140,14 +294,17 @@ function clamp1(v: number): number {
   return v > 1 ? 1 : v < -1 ? -1 : v;
 }
 
-/** Random inputs from its own stream, to find crashes and stuck states. */
+/** Random inputs from its own stream, to find crashes and stuck states, once the post office routine launched it. */
 function chaos(seed: number): Bot {
   const rng = new Rng(seed, 'bot:chaos');
+  const office = postOffice();
   let current: InputFrame = { ...NEUTRAL };
   let hold = 0;
   return {
     name: 'chaos',
-    next() {
+    next(obs) {
+      const building = office.next(obs);
+      if (building) return building;
       if (hold-- <= 0) {
         hold = rng.int(5, 60);
         current = { mx: rng.range(-1, 1), my: rng.range(-1, 1), buttons: rng.int(0, 32), aim: rng.next() };

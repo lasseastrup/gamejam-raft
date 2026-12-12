@@ -1,9 +1,11 @@
 // Things the bear uses with Use: each has a point in some body's frame (or the world), a reach, and what using it
 // does. A station (the tiller) takes the bear: it steps to the point and works it until Use or Jump lets go. The
-// slipway's lever and the mooring posts plug in here as they come.
+// slipway's lever acts once: it launches the raft. The mooring posts plug in here as they come.
 import type { RigidBody } from '../physics/rapier.ts';
 import type { Raft } from '../raft/raft.ts';
+import { SLIPWAY } from '../rules/build.ts';
 import { TILLER } from '../rules/raft.ts';
+import type { Slipway } from '../structures/slipway.ts';
 import type { Vec3 } from './types.ts';
 
 export interface Usable {
@@ -38,5 +40,21 @@ export function tillerUsable(raft: Raft): Usable {
     reach: TILLER.reachToUse,
     station: true,
     facing: 0,
+  };
+}
+
+/**
+ * The slipway's lever: pulled (Use within SLIPWAY.lever.reach of its foot, from the jetty or from the raft's corner by
+ * it), it launches the held raft. Its point is its foot on the deck, so the reach is measured at the bear's feet.
+ */
+export function leverUsable(slipway: Slipway, pull: () => void): Usable {
+  return {
+    name: 'lever',
+    body: () => null,
+    point: (out) => slipway.leverFoot(out),
+    reach: SLIPWAY.lever.reach,
+    station: false,
+    act: pull,
+    ready: () => slipway.held,
   };
 }

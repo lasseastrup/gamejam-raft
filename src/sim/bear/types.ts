@@ -22,16 +22,18 @@ export const BEAR_STATES: readonly BearState[] = [
   'ground', 'air', 'longJump', 'pound', 'dive', 'slide', 'hang', 'climb', 'swim', 'station', 'stunned', 'teeter',
 ];
 
-/** How it holds what it carries: one paw low, both paws (a heavy package), or nothing. */
 /**
  * How it carries what it holds (docs/BEAR.md §5): a light package low in one paw, a piece held high in both, a heavy
  * package held high in both on slow legs.
  */
 export type CarryStyle = 'none' | 'low' | 'high' | 'heavy';
 
-/** Something the bear can hold: a package (cargo/cargo.ts) or a piece afloat (raft/loose.ts), by its id. */
+/**
+ * Something the bear can hold: a package (cargo/cargo.ts) by its id, a piece afloat (raft/loose.ts) by its id, or a
+ * piece on the slipway's pile (structures/slipway.ts) by its spot.
+ */
 export interface ItemRef {
-  kind: 'package' | 'piece';
+  kind: 'package' | 'piece' | 'pile';
   id: number;
 }
 
@@ -95,9 +97,11 @@ export interface BearSnapshot {
   wantX: number;
   wantZ: number;
   carry: CarryStyle;
-  /** The item held, or -1, and whether it is a package or a piece. */
+  /** The item held, or -1, and what it was when picked up: a package, a piece afloat, or a piece off the pile. */
   carried: number;
   carriedKind: ItemRef['kind'] | null;
+  /** A piece in its paws to build in (the renderer draws it there): what it is, and its HP as a share (1 unhurt). */
+  carriedPiece: { piece: string; hp: number } | null;
   /** The throw's aim, 0 to 1, while Throw is held or a throw is under way. */
   aim: number;
   /** The edge while hanging, climbing or teetering: a point on its top at its face, and the yaw facing it. */
@@ -117,6 +121,8 @@ export interface GrabbableObservation extends ItemRef {
   x: number;
   z: number;
   distance: number;
+  /** A piece's kind (log, barrel, deck, net, ...); null for a package. */
+  piece: string | null;
   /** Grab could pick it up now. */
   inReach: boolean;
   /**

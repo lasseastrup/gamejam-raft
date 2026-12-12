@@ -1,5 +1,6 @@
 // URL parameters (docs/PLAYTESTING.md §8): how agents and the owner start the page in a given state.
 import { isQualityTier, type QualityTier } from '../render/quality.ts';
+import { DEFAULT_SCENARIO } from '../sim/scenarios/index.ts';
 
 export interface Params {
   /** null: a fresh random seed for every run. */
@@ -33,7 +34,7 @@ export function readParams(search: string): Params {
   const seed = num('seed');
   return {
     seed: seed === null ? null : Math.floor(seed) >>> 0,
-    scenario: q.get('scenario') || 'drift',
+    scenario: q.get('scenario') || DEFAULT_SCENARIO,
     bot: q.get('bot') || null,
     quality: isQualityTier(tier) ? tier : null,
     paused: flag('paused'),

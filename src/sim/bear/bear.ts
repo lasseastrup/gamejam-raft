@@ -14,17 +14,19 @@
 // impulse on that ground at its feet, the other way, so the bear and the raft keep their shared centre of mass.
 import { cos, PI, sin, wrapAngle } from '../core/dmath.ts';
 import type { EventLog } from '../core/events.ts';
-import { forwardOf, quatOfYaw, rightOf, rotate, stickToWorld, yawOf } from '../core/frames.ts';
+import { forwardOf, rightOf, rotate, stickToWorld, yawOf } from '../core/frames.ts';
 import type { Hasher } from '../core/hash.ts';
 import { Rng } from '../core/rng.ts';
 import { DT, ticksFor } from '../core/time.ts';
 import type { Cargo, Package } from '../cargo/cargo.ts';
 import { BTN, type InputFrame } from '../input.ts';
 import type { RigidBody, World } from '../physics/rapier.ts';
+import type { Carried } from '../raft/build.ts';
 import { canStand } from '../raft/hull.ts';
 import type { Loose } from '../raft/loose.ts';
 import type { Raft } from '../raft/raft.ts';
 import { BEAR, CARRY, DIVE, EDGE, JOLT, RESCUE, SWIM, THROW } from '../rules/bear.ts';
+import { type BuildPiece, fullHp, massOf } from '../rules/pieces.ts';
 import { TILLER } from '../rules/raft.ts';
 import type { RiverField } from '../river/field.ts';
 import { BearBody } from './body.ts';
@@ -54,14 +56,33 @@ export interface BearWorld {
   readonly seed: number;
   /** The sim's tick, for the event log. */
   tick(): number;
-  /**
-   * Building, when the build code is wired in (src/sim/raft/build.ts: findSlot, then place): Grab with a piece in
-   * paw asks this first, and it returns true if it put the piece into the raft. Until then it is null and Grab sets
-   * the piece down.
-   */
-  placePiece: ((piece: Loose, bear: Bear) => boolean) | null;
+  /** Building (src/sim/raft/build.ts), wired in by the sim: the pile, taking pieces up and building them in. */
+  build: Builder | null;
   /** A throw's velocity bent to land in a basket (later), or null to leave it as thrown. */
   throwTarget: ((from: Vec3, v: Vec3) => Vec3 | null) | null;
+}
+
+/**
+ * What the sim does with pieces for the bear (src/sim/sim.ts): a piece in its paws has no body of its own, so taking
+ * one up, building it in, laying it back on the pile, and setting it down (or letting go of it) all go through here,
+ * and the sim logs each.
+ */
+export interface Builder {
+  /** The pieces on the slipway's pile, where they lie in the world (none without a slipway). */
+  pile(): readonly { spot: number; piece: BuildPiece; x: number; y: number; z: number; half: number }[];
+  /** Takes the piece on pile spot `spot` into the paws; null if there is none. */
+  takeFromPile(spot: number): Carried | null;
+  /** Takes the single-cell loose piece `id` out of the river (or off the deck) into the paws; null if it cannot. */
+  takeAfloat(id: number): Carried | null;
+  /** Grab with a piece in paw, standing: builds it into the raft where its ghost shows, if it may go there. */
+  build(piece: Carried, bear: Bear): boolean;
+  /** Lays it back on the pile, if the bear stands by it with room there. */
+  putBack(piece: Carried, bear: Bear): boolean;
+  /**
+   * A float piece set down or let go of: a loose piece again, its deck's top at `at`, turned `yaw`, moving at `v`.
+   * False for a fitting, which has no body of its own.
+   */
+  drop(piece: Carried, at: Vec3, yaw: number, v: Vec3): boolean;
 }
 
 /** The ground under the feet: a collider's top, or the river's bed in the shallows. */
@@ -73,13 +94,13 @@ export interface Ground {
   bed: boolean;
 }
 
-/** What the bear holds. */
+/** What the bear holds: a package, or a piece to build in (which has no body while it is in its paws). */
 export interface Held {
   ref: ItemRef;
   /** kg, which ride on the deck with the bear. */
   kg: number;
   pkg: Package | null;
-  piece: Loose | null;
+  piece: Carried | null;
 }
 
 /** What a state's tick noticed, for the transitions after it. */
@@ -171,12 +192,20 @@ export class Bear {
   private readonly heron: Rng;
   private readonly ctxNow: Ctx = { input: { mx: 0, my: 0, buttons: 0, aim: 0 }, pressed: 0, released: 0, stickX: 0, stickZ: 0, stick: 0 };
 
-  /** A bear standing on the raft's deck at (x, z) in its frame, or in the water there (`swimming`). */
-  constructor(w: BearWorld, x: number, z: number, swimming = false) {
+  /**
+   * A bear standing on the raft's deck at (x, z) in its frame, or in the water there (`swimming`); or, given `ashore`,
+   * standing there on fixed ground (the slipway's jetty), its feet at (x, y, z) in the world, facing `yaw`.
+   */
+  constructor(w: BearWorld, x: number, z: number, swimming = false, ashore: { x: number; y: number; z: number; yaw: number } | null = null) {
     this.w = w;
     this.water = new WaterProbe(w.river);
     this.heron = new Rng(w.seed, 'heron');
     const raft = w.raft.body;
+    if (ashore) {
+      this.body = new BearBody(w.world, ashore, wrapAngle(ashore.yaw));
+      this.body.keep();
+      return;
+    }
     const t = raft.translation();
     rotate(raft.rotation(), x, 0, z, tmp);
     const yaw = wrapAngle(yawOfBody(raft));
@@ -354,6 +383,15 @@ export class Bear {
     return null;
   }
 
+  /**
+   * Whether walking on from its feet at (fx, fz) along (ux, uz) drops off: BEAR.edgeMargin ahead, and again past a
+   * crack's width beyond that, so a narrow gap with ground beyond it is no drop.
+   */
+  dropAhead(fx: number, fz: number, ux: number, uz: number, fromY: number): boolean {
+    const m = BEAR.edgeMargin;
+    return this.dropAt(fx + ux * m, fz + uz * m, fromY) && this.dropAt(fx + ux * (m + EDGE.crack), fz + uz * (m + EDGE.crack), fromY);
+  }
+
   /** Whether the way to (x, z) drops off: no ground within EDGE.drop below `fromY`, or water where it stands dry. */
   dropAt(x: number, z: number, fromY: number): boolean {
     const g = this.groundAt(x, z, fromY + BEAR.stepHeight, fromY - EDGE.drop);
@@ -417,7 +455,7 @@ export class Bear {
       const len = Math.sqrt(moved.x * moved.x + moved.z * moved.z);
       if (!slide && speed < EDGE.teeterSpeed && len > 1e-9) {
         const ux = moved.x / len, uz = moved.z / len;
-        if (this.dropAt(feet.x + ux * BEAR.edgeMargin, feet.z + uz * BEAR.edgeMargin, fy)) {
+        if (this.dropAhead(feet.x, feet.z, ux, uz, fy)) {
           // At the edge: it stops there, but may still go along it.
           body.place(fx, fy, fz);
           moved.x = moved.y = moved.z = 0;
@@ -428,7 +466,7 @@ export class Bear {
             if (Math.abs(k) < 1e-6) continue;
             body.move(a.x * k, 0, a.z * k, true, tmp);
             const l2 = Math.sqrt(tmp.x * tmp.x + tmp.z * tmp.z);
-            if (l2 > 1e-9 && !this.dropAt(feet.x + (tmp.x / l2) * BEAR.edgeMargin, feet.z + (tmp.z / l2) * BEAR.edgeMargin, fy)) {
+            if (l2 > 1e-9 && !this.dropAhead(feet.x, feet.z, tmp.x / l2, tmp.z / l2, fy)) {
               moved.x = tmp.x;
               moved.z = tmp.z;
               break;
@@ -445,7 +483,15 @@ export class Bear {
         this.rel.z = az / DT;
       }
     }
-    const g = this.groundAt(feet.x, feet.z, fy + BEAR.stepHeight, fy - BEAR.snap);
+    let g = this.groundAt(feet.x, feet.z, fy + BEAR.stepHeight, fy - BEAR.snap);
+    if (!g && !slide) {
+      // Over a crack (the water between the jetty and the raft in its slip) it stands on the ground either side.
+      const len = Math.sqrt(moved.x * moved.x + moved.z * moved.z);
+      const ux = len > 1e-9 ? moved.x / len : 0, uz = len > 1e-9 ? moved.z / len : 0;
+      const k = EDGE.crack / 2;
+      g = this.groundAt(feet.x + ux * k, feet.z + uz * k, fy + BEAR.stepHeight, fy - BEAR.snap) ??
+        this.groundAt(feet.x - ux * k, feet.z - uz * k, fy + BEAR.stepHeight, fy - BEAR.snap);
+    }
     if (!g) {
       this.facts.lostGround = true;
       return;
@@ -654,17 +700,27 @@ export class Bear {
     return this.item.pkg && this.item.pkg.kind === 'heavy' ? 'heavy' : 'low';
   }
 
-  /** The usable nearest its feet within its reach, if any. */
+  /**
+   * The usable Use works now: of those within reach of its feet, the nearest it faces (within CARRY.ahead degrees, or
+   * standing on its point), else the nearest. At the raft's stern corner by the slipway's lever, the tiller's spot may
+   * be nearer, so the one the bear turns to wins.
+   */
   nearestUsable(): Usable | null {
-    let best: Usable | null = null, bestD = Infinity;
+    let best: Usable | null = null, bestD = Infinity, bestAhead = false;
+    const f = forwardOf(this.body.yaw);
+    const ahead = cos((CARRY.ahead * PI) / 180);
     for (const u of this.w.usables) {
       if (u.ready && !u.ready()) continue;
       const p = usablePoint(u, tmp);
       const dx = p.x - this.body.feet.x, dy = p.y - this.body.feet.y, dz = p.z - this.body.feet.z;
       const d = Math.sqrt(dx * dx + dz * dz);
-      if (d > u.reach || Math.abs(dy) > 1 || d >= bestD) continue;
+      if (d > u.reach || Math.abs(dy) > 1) continue;
+      const faced = d < 0.3 || (dx * f.x + dz * f.z) / d >= ahead;
+      if (bestAhead && !faced) continue;
+      if (faced === bestAhead && d >= bestD) continue;
       best = u;
       bestD = d;
+      bestAhead = faced;
     }
     return best;
   }
@@ -722,7 +778,7 @@ export class Bear {
     return out;
   }
 
-  /** Picks `g` up: a package off the deck or out of the water, or a piece afloat. */
+  /** Picks `g` up: a package off the deck or out of the water, a piece afloat, or a piece off the slipway's pile. */
   pickUp(g: GrabbableObservation, why: 'pickedUp' | 'caught'): void {
     const ref: ItemRef = { kind: g.kind, id: g.id };
     if (g.kind === 'package') {
@@ -730,27 +786,24 @@ export class Bear {
       if (!p) return;
       this.item = { ref, kg: p.spec.mass, pkg: p, piece: null };
     } else {
-      const piece = this.w.loose.find((l) => l.id === g.id);
-      if (!piece || piece.held) return;
-      piece.lift();
-      this.item = { ref, kg: piece.hull.mass, pkg: null, piece };
+      const b = this.w.build;
+      const piece = !b ? null : g.kind === 'pile' ? b.takeFromPile(g.id) : b.takeAfloat(g.id);
+      if (!piece) return;
+      this.item = { ref, kg: massOf(piece.piece), pkg: null, piece };
     }
     this.events.push({ type: why, item: ref });
     this.holdItem();
   }
 
   /**
-   * Grab with something in paw, standing: a piece goes into the raft if the build code takes it (BearWorld.placePiece),
-   * and is set down otherwise; a package is set down in front, in a net if the cell there has one with room.
+   * Grab with something in paw, standing. A piece goes into the raft where its ghost shows if it may go there (the sim's
+   * building, BearWorld.build), else back on the pile if the bear stands by it, else down in front of it as a loose
+   * piece; a fitting with nowhere to go stays in its paws. A package is set down in front, in a net if the cell there
+   * has one with room.
    */
   private putDown(): void {
     const item = this.item;
     if (!item) return;
-    if (item.piece && this.w.placePiece && this.w.placePiece(item.piece, this)) {
-      this.item = null;
-      this.events.push({ type: 'putDown', item: item.ref });
-      return;
-    }
     const f = forwardOf(this.body.yaw), feet = this.body.feet;
     const ahead = item.piece ? CARRY.putDownPiece : CARRY.putDown;
     const half = item.pkg ? item.pkg.half.y : 0;
@@ -761,19 +814,27 @@ export class Bear {
       this.w.cargo.carryTo(item.pkg, x, y, z, this.body.yaw);
       this.w.cargo.letGo(item.pkg, { x: v.x, y: 0, z: v.z }, true, this.w.tick(), this.w.events);
     } else if (item.piece) {
-      item.piece.carryTo(x, y, z, quatOfYaw(this.body.yaw));
-      item.piece.setDown({ x: v.x, y: 0, z: v.z });
+      const b = this.w.build;
+      if (!b) return;
+      const done = b.build(item.piece, this) || b.putBack(item.piece, this) || b.drop(item.piece, { x, y, z }, this.body.yaw, { x: v.x, y: 0, z: v.z });
+      if (!done) return;
     }
     this.item = null;
     this.events.push({ type: 'putDown', item: item.ref });
   }
 
-  /** Lets go of what it holds where its paws are, moving at (vx, vy, vz). */
+  /** Lets go of what it holds where its paws are, moving at (vx, vy, vz). A fitting let go of is lost in the river. */
   letGo(vx: number, vy: number, vz: number): void {
     const item = this.item;
     if (!item) return;
     if (item.pkg) this.w.cargo.letGo(item.pkg, { x: vx, y: vy, z: vz }, false, this.w.tick(), this.wet ? null : this.w.events);
-    else if (item.piece) item.piece.setDown({ x: vx, y: vy, z: vz });
+    else if (item.piece) {
+      const at = this.pawsAt(tmp2);
+      const v = { x: vx, y: vy, z: vz };
+      if (!this.w.build?.drop(item.piece, at, this.body.yaw, v)) {
+        this.w.events.push({ tick: this.w.tick(), type: 'lost', piece: item.piece.piece, from: 'paws' });
+      }
+    }
     this.item = null;
     this.winding = false;
     this.throwT = -1;
@@ -797,18 +858,23 @@ export class Bear {
     this.events.push({ type: 'threw', item: item.ref, aim: this.aim });
   }
 
-  /** Puts what it carries in its paws. */
+  /** Puts a package it carries in its paws (a piece has no body while carried). */
   private holdItem(): void {
     const item = this.item;
-    if (!item) return;
+    if (!item?.pkg) return;
+    const p = this.pawsAt(tmp2);
+    this.w.cargo.carryTo(item.pkg, p.x, p.y, p.z, this.body.yaw);
+  }
+
+  /** Where it holds what it carries, in the world (CARRY.low or CARRY.high in its own frame). */
+  pawsAt(out: Vec3): Vec3 {
     const yaw = this.body.yaw, feet = this.body.feet;
     const f = forwardOf(yaw), r = rightOf(yaw);
     const at = this.carry === 'low' ? CARRY.low : CARRY.high;
-    const x = feet.x + r.x * at[0] + f.x * at[2];
-    const y = feet.y + at[1];
-    const z = feet.z + r.z * at[0] + f.z * at[2];
-    if (item.pkg) this.w.cargo.carryTo(item.pkg, x, y, z, yaw);
-    else if (item.piece) item.piece.carryTo(x, y, z, quatOfYaw(yaw));
+    out.x = feet.x + r.x * at[0] + f.x * at[2];
+    out.y = feet.y + at[1];
+    out.z = feet.z + r.z * at[0] + f.z * at[2];
+    return out;
   }
 
   /**
@@ -839,10 +905,10 @@ export class Bear {
         reach = side <= CARRY.reach && t.y > feet.y - 0.6 && t.y < feet.y + 1.6;
       }
       const front = flat < 1e-6 || (dx * f.x + dz * f.z) / flat >= ahead;
-      out.push({ kind: 'package', id: p.id, x: t.x, z: t.z, distance: side, inReach: reach, ahead: front });
+      out.push({ kind: 'package', id: p.id, x: t.x, z: t.z, distance: side, inReach: reach, ahead: front, piece: null });
     }
     for (const l of this.w.loose) {
-      if (l.held || l.hull.cells.length > CARRY.pieceCells) continue;
+      if (l.hull.cells.length > CARRY.pieceCells) continue;
       const m = l.middle(tmp);
       const y = l.body.translation().y;
       const dx = m.x - feet.x, dz = m.z - feet.z;
@@ -854,9 +920,19 @@ export class Bear {
       else if (swim) reach = side <= CARRY.swimReach;
       else reach = side <= CARRY.pieceReach && y > feet.y - 1.5 && y < feet.y + 1;
       const front = flat < 1e-6 || (dx * f.x + dz * f.z) / flat >= ahead;
-      out.push({ kind: 'piece', id: l.id, x: m.x, z: m.z, distance: side, inReach: reach, ahead: front });
+      out.push({ kind: 'piece', id: l.id, x: m.x, z: m.z, distance: side, inReach: reach, ahead: front, piece: l.hull.cells[0].kind });
     }
-    return out.sort((a, b) => a.distance - b.distance || (a.kind < b.kind ? -1 : 1) || a.id - b.id);
+    // The slipway's pile: what lies on the jetty, reached standing beside it.
+    for (const p of this.w.build?.pile() ?? []) {
+      const dx = p.x - feet.x, dz = p.z - feet.z;
+      const flat = Math.sqrt(dx * dx + dz * dz);
+      if (flat > 10) continue;
+      const side = Math.max(0, flat - p.half);
+      const reach = !diving && !swim && side <= CARRY.pileReach && p.y > feet.y - 0.6 && p.y < feet.y + 1.6;
+      const front = flat < 1e-6 || (dx * f.x + dz * f.z) / flat >= ahead;
+      out.push({ kind: 'pile', id: p.spot, x: p.x, z: p.z, distance: side, inReach: reach, ahead: front, piece: p.piece });
+    }
+    return out.sort((a, b) => a.distance - b.distance || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0) || a.id - b.id);
   }
 
   // ---- Weight and the heron ----
@@ -991,6 +1067,7 @@ export class Bear {
       carry: this.carry,
       carried: item ? item.ref.id : -1,
       carriedKind: item ? item.ref.kind : null,
+      carriedPiece: item?.piece ? { piece: item.piece.piece, hp: Math.max(0, Math.min(1, item.piece.hp / fullHp(item.piece.piece))) } : null,
       aim: this.winding || this.throwT >= 0 ? this.aim : 0,
       edge,
       station,
@@ -1039,10 +1116,11 @@ export class Bear {
     h.nums([BEAR_STATES.indexOf(this.state), this.stateTime, b.feet.x, b.feet.y, b.feet.z, b.yaw, b.local.x, b.local.y, b.local.z, b.localYaw])
       .nums([this.rel.x, this.rel.y, this.rel.z, this.base.x, this.base.y, this.base.z, this.grounded ? 1 : 0])
       .nums([this.coyote, this.buffer, this.build, this.regrab, this.pushing, this.lock, this.jumpHeld ? 1 : 0, this.away])
-      .nums([this.aim, this.winding ? 1 : 0, this.throwT, this.item ? this.item.ref.id : -1, this.item?.piece ? 1 : 0])
+      .nums([this.aim, this.winding ? 1 : 0, this.throwT, this.item ? this.item.ref.id : -1, this.item?.piece ? this.item.piece.hp : -1])
       .nums(this.ring)
       .nums([this.ringAt, this.ringCount, this.joltPrev.x, this.joltPrev.y, this.joltPrev.z])
       .nums(this.heron.state());
+    if (this.item) h.str(this.item.ref.kind).str(this.item.piece ? this.item.piece.piece : '');
     if (this.edge) h.nums([this.edge.x, this.edge.y, this.edge.z, this.edge.yaw]);
     if (this.forced) h.nums([this.forced.x, this.forced.z, this.forced.time]);
     if (this.stunned) h.nums([this.stunned.down ? 1 : 0, this.stunned.airborne ? 1 : 0, this.stunned.t]);

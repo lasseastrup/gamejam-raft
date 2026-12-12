@@ -1,7 +1,8 @@
 // The balance report: how the bots fare on many generated rivers, and whether the generator keeps its invariants.
 // Runs spread over worker threads, so a thousand seeds take a couple of minutes (docs/PLAYTESTING.md §3).
 //
-//   npm run balance                       1,000 seeds: river invariants, then the helmsman and idle bots
+//   npm run balance                       1,000 seeds: river invariants, then the helmsman and idle bots, each run
+//                                         from the post office (building the raft, then the river: scenario run)
 //   npm run balance -- --quick            what `npm run check` runs: 24 seeds, the helmsman twice (determinism),
 //                                         idle and chaos, and river invariants over 200 seeds
 //   npm run balance -- --seeds 1-200 --bots helmsman,chaos --scenario barrels
@@ -17,7 +18,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { generatedRiver, generateRiver } from '../src/sim/river/generate.ts';
 import { riverProblems } from '../src/sim/river/invariants.ts';
 import { runHeadless } from '../src/sim/run.ts';
-import { SCENARIOS } from '../src/sim/scenarios/index.ts';
+import { DEFAULT_SCENARIO, SCENARIOS } from '../src/sim/scenarios/index.ts';
 import { args, ROOT } from './lib/args.ts';
 
 type Job =
@@ -70,7 +71,9 @@ async function main(): Promise<void> {
   const seeds = opts.range('seeds') ?? range(1, quick ? 24 : 1000);
   const riverSeeds = quick ? range(1, 200) : seeds;
   const bots = opts.string('bots', quick ? 'helmsman,idle,chaos' : 'helmsman,idle').split(',');
-  const scenario = opts.string('scenario', 'drift');
+  const scenario = opts.string('scenario', DEFAULT_SCENARIO);
+  // A hand-made river has no segments or stretches to say where a run failed.
+  const generated = !(SCENARIOS as Record<string, { river?: string }>)[scenario]?.river;
   const started = performance.now();
 
   const jobs: Job[] = riverSeeds.map((seed) => ({ kind: 'river', seed }) as Job);
@@ -105,7 +108,7 @@ async function main(): Promise<void> {
     // Where the failures were: the segment kind at the place each run ended.
     const where = new Map<string, number>();
     for (const r of runs) {
-      if (r.outcome === 'finished' || scenario !== 'drift') continue;
+      if (r.outcome === 'finished' || !generated) continue;
       const seg = generatedRiver(r.seed).segments.find((s) => r.distance >= s.s && r.distance < s.s + s.length);
       const kind = seg?.kind ?? 'end';
       where.set(kind, (where.get(kind) ?? 0) + 1);
@@ -127,7 +130,7 @@ async function main(): Promise<void> {
     if (where.size) say(`- failures ended in: ${[...where.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ')}`);
     // How far into the run each got (docs/GAME-DESIGN.md §10's bot targets): a run reaches a stretch once past the
     // start of its first segment, and sinks within it if it ends, short of the harbour, before the next one.
-    if (!(SCENARIOS as Record<string, { river?: string }>)[scenario]?.river) {
+    if (generated) {
       const reached = (k: number) => runs.filter((r) => r.outcome === 'finished' || r.distance >= generatedRiver(r.seed).stretches[k]?.s0).length;
       const stretches = generatedRiver(runs[0]?.seed ?? 1).stretches.length;
       const parts: string[] = [];

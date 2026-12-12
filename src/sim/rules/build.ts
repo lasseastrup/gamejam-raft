@@ -27,9 +27,10 @@ export const SLIPWAY = {
   /**
    * The jetty: from and to along the river, how far it reaches out over the water and back into the bank, its deck
    * above the water and its deck's thickness, and a pile under its outer side every `pileEvery` m. Its block (the
-   * collider) goes `depth` m under the deck, below any bed it stands in.
+   * collider) goes `depth` m under the deck, below any bed it stands in. Its deck is level with a log raft's in the
+   * slip (0.17 m above the water), so the bear walks on and off the raft over the gap without a step.
    */
-  jetty: { from: -7, to: 9, reach: 2.6, back: 1, deck: 0.55, thickness: 0.12, pileEvery: 2, depth: 3.6 },
+  jetty: { from: -7, to: 9, reach: 2.6, back: 1, deck: 0.16, thickness: 0.12, pileEvery: 2, depth: 3.6 },
   /** m of water between the jetty's side and the raft in the slip. */
   gap: 0.15,
   /** The lever: its foot on the jetty (along, out), its handle's height, and how near the bear must be to pull it. */
@@ -40,4 +41,18 @@ export const SLIPWAY = {
   settle: 3,
   /** m/s: the shove the bear gives it at the launch, downstream and out toward the channel. */
   launch: { along: 0.8, out: 0.3 },
+  /** Where the bear starts a run that starts here: on the jetty between the pile and the slip, facing downstream. */
+  bear: { along: -1.2, out: 1.1 },
+} as const;
+
+/**
+ * A run's start (docs/GAME-DESIGN.md §2): the slipway at the head of the run's river (its slip's head `s` m along it,
+ * on the left bank), the raft its slip holds when the bear arrives, and the pile the post office hands it. Built on,
+ * the two make the starter raft (rules/raft.ts STARTER): 3 × 4 log bundles.
+ */
+export const POST_OFFICE = {
+  s: 12,
+  side: -1,
+  raft: ['LLL', 'LLL'],
+  pile: ['log', 'log', 'log', 'log', 'log', 'log'],
 } as const;

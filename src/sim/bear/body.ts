@@ -60,7 +60,7 @@ export class BearBody {
     this.yaw = yaw;
     const half = BEAR.height / 2 - BEAR.radius;
     this.collider = world.createCollider(RAPIER.ColliderDesc.capsule(half, BEAR.radius)
-      .setTranslation(feet.x, feet.y + BEAR.height / 2 + BEAR.skin, feet.z)
+      .setTranslation(feet.x, feet.y + BEAR.height / 2 + BEAR.skin + BEAR.hover, feet.z)
       .setCollisionGroups(BEAR_GROUP << 16));
     const c = world.createCharacterController(BEAR.skin);
     c.setUp({ x: 0, y: 1, z: 0 });
@@ -82,7 +82,7 @@ export class BearBody {
   /** Puts the capsule over the feet. */
   sync(): void {
     tmp.x = this.feet.x;
-    tmp.y = this.feet.y + BEAR.height / 2 + BEAR.skin;
+    tmp.y = this.feet.y + BEAR.height / 2 + BEAR.skin + BEAR.hover;
     tmp.z = this.feet.z;
     this.collider.setTranslation(tmp);
   }
@@ -162,7 +162,7 @@ export class BearBody {
       let moved = false;
       for (const up of [r, BEAR.height / 2, BEAR.height - r]) {
         probe.x = this.feet.x;
-        probe.y = this.feet.y + BEAR.skin + up;
+        probe.y = this.feet.y + BEAR.skin + BEAR.hover + up;
         probe.z = this.feet.z;
         // The nearest point on the nearest surface, and whether the capsule's axis is inside that collider.
         const hit = this.world.projectPoint(probe, false, undefined, BEAR_MEETS, undefined, undefined, this.skip);

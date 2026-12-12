@@ -3,12 +3,14 @@
 // pieces do on the water: logs float low and steady, barrels lift a light raft high, and a plank deck only weighs.
 // Most start at the top of the run's own river, generated from its seed; the few set at a place of a hand-made river
 // (the sample river's first bend and narrows, the rock river's boulder, the falls river's waterfall, the lab river,
-// the slipway river's post office) run on that river whatever the seed. The slipway scenarios start in the post
-// office's slipway (structures/slipway.ts) with the raft held in its slip and the starter pile on its jetty.
+// the slipway river's post office) run on that river whatever the seed. The run itself (`run`, the default) and the
+// slipway scenarios start in the post office's slipway (structures/slipway.ts) with the raft held in its slip and a
+// pile on its jetty; `drift` starts the finished starter raft adrift at the top of the river instead.
 import type { Load } from '../cargo/cargo.ts';
 import type { Side } from '../raft/build.ts';
 import type { Ballast } from '../raft/raft.ts';
 import type { HandMadeRiver } from '../river/sample.ts';
+import { POST_OFFICE } from '../rules/build.ts';
 import type { BuildPiece, PieceName } from '../rules/pieces.ts';
 import { STARTER } from '../rules/raft.ts';
 
@@ -21,7 +23,7 @@ export interface ScenarioStart {
   ballast?: readonly Ballast[];
   /**
    * Where the bear starts, in the raft's frame (x right, z toward the stern): on the deck there, or swimming in the
-   * water there. The tiller's grip by default.
+   * water there. By default at the tiller's grip, or, with a slipway, on its jetty by the pile.
    */
   bear?: { x: number; z: number; swimming?: boolean };
   /** The raft's speed as a fraction of the water's at the start. */
@@ -91,9 +93,15 @@ const PILE = [
 const SLIPWAY_AT = { s: 12, side: -1, pile: PILE } as const;
 
 export const SCENARIOS: Record<string, Scenario> = {
+  run: {
+    name: 'run',
+    description: 'The whole run: the post office\'s slipway in the head pool of the run\'s river, a 3 × 2 log raft held in its slip and six log bundles on its jetty. The bear builds the starter raft, pulls the lever, and the river takes it.',
+    slipway: { s: POST_OFFICE.s, side: POST_OFFICE.side, pile: POST_OFFICE.pile.map((piece) => ({ piece })) },
+    start: { raft: at(14), layout: POST_OFFICE.raft, carried: 0 },
+  },
   drift: {
     name: 'drift',
-    description: 'The starter log raft at the top of the run\'s river, at rest: the whole run.',
+    description: 'The starter log raft at the top of the run\'s river, at rest, the bear at its tiller: the run without the building.',
     start: { raft: at(14), layout: STARTER, carried: 0 },
   },
   bend: {
@@ -149,7 +157,9 @@ export const SCENARIOS: Record<string, Scenario> = {
     name: 'knock',
     description: 'The laden raft moving with 3.5 m/s water straight at the rock river\'s boulder: the loose cargo slides on and the chickens go over the bow, while the netted jam jars take the jolt and break.',
     river: 'rock',
-    start: { raft: at(40), layout: STARTER, carried: 1, nets: [[1, 1]], cargo: LOAD },
+    // The bear stands where it stood when this was tuned (on the stern's middle): pinned on the rock, which cells give
+    // way, and when, turns on where its weight is.
+    start: { raft: at(40), layout: STARTER, carried: 1, nets: [[1, 1]], cargo: LOAD, bear: { x: 0, z: 1.35 } },
   },
   falls: {
     name: 'falls',
@@ -213,16 +223,17 @@ export const SCENARIOS: Record<string, Scenario> = {
     river: 'slipway',
     slipway: SLIPWAY_AT,
     start: { raft: at(14), layout: ['LL', 'LL'], carried: 0, bear: { x: 0, z: -0.4 } },
+    // The jetty is on the raft's left: it grows to the right, toward the channel, and forward.
     script: [
       { t: 2, build: 'log', at: [2, 0] },
       { t: 4, build: 'log', at: [2, 1] },
-      { t: 6, build: 'barrel', at: [-1, 0] },
-      { t: 8, build: 'barrel', at: [-1, 1] },
+      { t: 6, build: 'barrel', at: [3, 0] },
+      { t: 8, build: 'barrel', at: [3, 1] },
       { t: 10, build: 'deck', at: [0, -1] },
       { t: 12, build: 'log', at: [1, -1] },
       { t: 14, build: 'net', at: [1, 0] },
-      { t: 16, build: 'bumper', at: [2, 0], side: 'right' },
-      { t: 18, build: 'lantern', at: [-1, 0] },
+      { t: 16, build: 'bumper', at: [3, 0], side: 'right' },
+      { t: 18, build: 'lantern', at: [3, 1] },
       { t: 21, launch: true },
     ],
   },
@@ -275,7 +286,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
 };
 
-export const DEFAULT_SCENARIO = 'drift';
+export const DEFAULT_SCENARIO = 'run';
 
 export function scenario(name: string): Scenario {
   const s = SCENARIOS[name];

@@ -38,6 +38,17 @@ export interface RaftPlan {
   fittings: readonly { kind: Fixture; i: number; j: number; side: Side | null }[];
   /** The cell whose stern edge the tiller stands on, or null for a raft without one. */
   tiller: { i: number; j: number } | null;
+  /**
+   * The raft's side (-1 its left, 1 its right) that lies against the slipway's jetty while the slip holds it: it may
+   * not grow that way, into the jetty. Absent or null on the river.
+   */
+  jetty?: -1 | 1 | null;
+}
+
+/** A piece the bear has in its paws, to build in: what it is and the HP it has left. */
+export interface Carried {
+  piece: BuildPiece;
+  hp: number;
 }
 
 /** A place to build: a lattice cell, and for the tiller and edge pieces which of its sides. */
@@ -58,6 +69,7 @@ export type Problem =
   | 'tiller' // the tiller's place: its cell's deck and stern side, or the oar cannot go back for the new cell
   | 'one tiller' // the raft has its tiller
   | 'bumper' // a bumper hangs into the cell and cannot move out
+  | 'jetty' // beyond the side that lies against the slipway's jetty
   | 'wrong slot'; // a cell for an edge piece, or a side for a float or top piece
 
 export interface Slot extends SlotRef {
@@ -115,6 +127,8 @@ export function check(plan: RaftPlan, piece: BuildPiece, ref: SlotRef): { reason
       jMax = Math.max(jMax, c.j);
     }
     if (iMax - iMin + 1 > BUILD.maxCols || jMax - jMin + 1 > BUILD.maxRows) return no('too big');
+    // In the slip the raft lies against the jetty: a new column on that side would be inside it.
+    if (plan.jetty && plan.cells.every((c) => (i - c.i) * plan.jetty! > 0)) return no('jetty');
     // A bumper hanging into the new cell from a neighbour moves out to the new cell's side facing the same way.
     let blocked = false;
     plan.fittings.forEach((f, index) => {
