@@ -36,6 +36,8 @@ export class MenuNav {
   private readonly input: Input;
   private readonly stack: Screen[] = [];
   private readonly adjusters = new WeakMap<HTMLElement, (dir: -1 | 1) => void>();
+  /** Per screen with another open over it: the control to focus again when that one closes. */
+  private readonly returnTo = new WeakMap<Screen, HTMLElement>();
   private focused: HTMLElement | null = null;
   private padPrev = 0;
   private held: Dir | null = null;
@@ -74,6 +76,9 @@ export class MenuNav {
   open(screen: Screen): void {
     const at = this.stack.indexOf(screen);
     if (at >= 0) this.stack.splice(at, 1);
+    // The control that opened it gets the focus back when it closes (Settings returns to Settings, not to Play).
+    const below = this.top;
+    if (below && below !== screen && this.focused && below.root.contains(this.focused)) this.returnTo.set(below, this.focused);
     this.stack.push(screen);
     if (!screen.root.dataset.navClicks) {
       screen.root.dataset.navClicks = '1';
@@ -99,7 +104,12 @@ export class MenuNav {
     if (this.focused && screen.root.contains(this.focused)) this.clearFocus();
     const top = this.top;
     if (top) {
-      if (at === this.stack.length) this.focusFirst(top);
+      if (at === this.stack.length) {
+        const back = this.returnTo.get(top);
+        this.returnTo.delete(top);
+        if (back && top.root.contains(back) && this.usable(back)) this.setFocus(back, true);
+        else this.focusFirst(top);
+      }
     } else {
       document.body.classList.remove('menu-open');
       this.input.swallow();
