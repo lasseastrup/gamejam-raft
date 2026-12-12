@@ -26,7 +26,7 @@ const num = (key: string, fallback: number) => {
 const gpu = gpuName();
 const tierParam = q.get('quality');
 const tier = isQualityTier(tierParam) ? tierParam : detectTier(gpu);
-const scenario = q.get('scenario') ?? 'bend';
+const scenario = q.get('scenario') ?? 'lab';
 const seed = num('seed', 1);
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -85,6 +85,28 @@ function at(river: RiverField, s: number, d: number, h: number): Vector3 {
   return new Vector3(f.x + f.nx * d, f.y + h, f.z + f.nz * d);
 }
 
+/** Where the river's standing waves start and end (m along it), or its fastest stretch if it has none. */
+function waveTrain(): [number, number] {
+  const r = sim.river;
+  let first = -1, last = -1;
+  for (let s = 4; s < r.length - 4; s += 2) {
+    const c = r.centre(s);
+    if (r.sample(c.x, c.z, sample, -1).waveAmp > 0.1) {
+      if (first < 0) first = s;
+      last = s;
+    } else if (first >= 0) break;
+  }
+  if (first >= 0) return [first, last];
+  let best = 0, fast = 0;
+  for (let s = 4; s < r.length - 4; s += 2) {
+    const c = r.centre(s);
+    r.sample(c.x, c.z, sample, -1);
+    const v = Math.hypot(sample.flowX, sample.flowZ);
+    if (v > fast) { fast = v; best = s; }
+  }
+  return [best - 20, best + 20];
+}
+
 function raftS(): number {
   const p = next.raft.p;
   sim.river.sample(p[0], p[2], sample, -1);
@@ -117,7 +139,7 @@ const PLACES: Record<string, { note: string; place: () => Place }> = {
       const s = raftS(), r = sim.river;
       const p = next.raft.p;
       const f = frameAt(r, s + 10);
-      return { pos: at(r, s + 10, -(f.hw + 5), 2.6), target: new Vector3(p[0], f.y + 0.3, p[2]), fov: 45 };
+      return { pos: at(r, s + 10, -(f.hw + 4), 3.6), target: new Vector3(p[0], f.y + 0.3, p[2]), fov: 45 };
     },
   },
   ahead: {
@@ -143,6 +165,58 @@ const PLACES: Record<string, { note: string; place: () => Place }> = {
       const s = argmax(r, (x) => r.halfWidth(x));
       const hw = r.halfWidth(s);
       return { pos: at(r, s - 22, -hw * 0.55, 1.2), target: at(r, s + 18, hw * 0.25, 0.3), fov: 48 };
+    },
+  },
+  falls: {
+    note: 'In the pool below the waterfall, looking up at the curtain',
+    place: () => {
+      const r = sim.river;
+      const fall = r.falls[0];
+      if (!fall) return PLACES.pool.place();
+      return { pos: at(r, fall.s + 24, -fall.halfWidth * 0.5, 2.2), target: at(r, fall.s + 1, 0, -0.6), fov: 50 };
+    },
+  },
+  lip: {
+    note: 'Above the waterfall\'s lip, looking over it into the pool',
+    place: () => {
+      const r = sim.river;
+      const fall = r.falls[0];
+      if (!fall) return PLACES.fast.place();
+      return { pos: at(r, fall.s - 16, fall.halfWidth * 0.55, 3.2), target: at(r, fall.s + 14, -2, -fall.drop), fov: 50 };
+    },
+  },
+  waves: {
+    note: 'From the bank beside the rapids, looking up the train of standing waves',
+    place: () => {
+      const [first, last] = waveTrain();
+      const r = sim.river, mid = (first + last) / 2, hw = r.halfWidth(mid);
+      return { pos: at(r, mid + 12, hw + 2, 3.2), target: at(r, mid - 14, -hw * 0.2, 0), fov: 50 };
+    },
+  },
+  rapids: {
+    note: 'High over the rapids, looking down the train of standing waves',
+    place: () => {
+      const [first, last] = waveTrain();
+      const r = sim.river;
+      return { pos: at(r, first - 12, 0, 16), target: at(r, (first + last) / 2 + 6, 0, 0), fov: 50 };
+    },
+  },
+  rocks: {
+    note: 'Over the rock garden, looking downstream through the boulders',
+    place: () => {
+      const r = sim.river;
+      if (!r.boulders.length) return PLACES.aerial.place();
+      const first = r.boulders[0].s, mid = r.boulders[Math.floor(r.boulders.length / 3)].s;
+      return { pos: at(r, first - 18, -3, 5.5), target: at(r, mid + 8, 2, 0), fov: 50 };
+    },
+  },
+  island: {
+    note: 'Above a fork, looking down the island between its two channels',
+    place: () => {
+      const r = sim.river;
+      const fork = r.forks[0];
+      if (!fork) return PLACES.aerial.place();
+      return { pos: at(r, fork.head - 30, fork.d, 9), target: at(r, (fork.head + fork.tail) / 2, fork.d, 0), fov: 55 };
     },
   },
   aerial: {
@@ -319,7 +393,7 @@ function buildPanel(): void {
   const parityOut = el('div', { id: 'parity' });
   parityBtn.addEventListener('click', () => {
     const r = view.parity();
-    parityOut.textContent = r ? `${r.pass ? 'pass' : 'FAIL'}: height ±${r.maxHeightError} m, flow ±${r.maxFlowError} m/s, ${r.missing} missing` : 'no river';
+    parityOut.textContent = r ? `${r.pass ? 'pass' : 'FAIL'}: height ±${r.maxHeightError} m, waves ±${r.maxWaveError} m (${r.onWaves} on waves), flow ±${r.maxFlowError} m/s (${r.rough} rough), ${r.missing} missing` : 'no river';
   });
   controlsRoot.append(el('div', { className: 'row' }, dbg, parityBtn), parityOut);
 

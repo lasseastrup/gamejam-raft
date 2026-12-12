@@ -68,10 +68,12 @@ export function bakeField(river: RiverField, layout: RibbonLayout, opts: FieldOp
       grid[o + 2] = wet ? sample.turbulence : 0;
       along[k] = fx * c.tx + fz * c.tz;
       across[k] = fx * -c.tz + fz * c.tx;
-      // Where white water starts: churned water by rocks and in rapids, and a fringe where fast water runs thin.
+      // Where white water starts: churned water by rocks, below falls and in rapids, and a fringe where fast water
+      // runs thin. Plain fast water stays mostly clear: rapids whiten on their waves' crests (the shader's), not all over.
       const speed = Math.hypot(fx, fz);
-      const churn = smooth(0.22, 0.75, sample.turbulence);
-      const thin = wet ? (1 - smooth(0.05, 0.35, sample.depth)) * smooth(0.6, 2.2, speed) * 0.55 : 0;
+      // On standing waves the shader whitens the crests itself (the troughs stay green), so the field adds less there.
+      const churn = smooth(0.55, 1, sample.turbulence) * 0.8 * (sample.waveAmp > 0.05 ? 0.3 : 1);
+      const thin = wet ? (1 - smooth(0.05, 0.35, sample.depth)) * smooth(0.6, 2.2, speed) * 0.5 : 0;
       grid[o + 3] = wet ? Math.max(churn, thin) : 0;
     }
     // Carry the row above's foam down along the flow: from where the water that is here now was one row ago.
@@ -91,7 +93,8 @@ export function bakeField(river: RiverField, layout: RibbonLayout, opts: FieldOp
       const dt = ds / va;
       const kept = carried * Math.exp(-dt / FOAM_LIFE);
       const src = grid[o + 3];
-      const foam = grid[o] === 0 && grid[o + 1] === 0 ? 0 : src + kept * (1 - src);
+      // White water carried down fades; it does not pile up where more is made, or every long rapid turns white.
+      const foam = grid[o] === 0 && grid[o + 1] === 0 ? 0 : Math.max(src, kept);
       foamNext[k] = foam;
       grid[o + 3] = foam;
     }

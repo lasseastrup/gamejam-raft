@@ -6,24 +6,35 @@
 // one. The output is linear HDR; fog, tone mapping and grading happen in the post pipeline. Alpha is 0, which tells
 // the composite pass this pixel is water (no ambient occlusion on it).
 import { Color, Matrix4, ShaderMaterial, UniformsLib, UniformsUtils, Vector2, Vector3, Vector4 } from 'three';
+import { STANDING_WAVE_GLSL } from './waveGlsl.ts';
 
-export const WATER_DEBUG = ['off', 'flow', 'thickness', 'foam', 'reflection', 'normals', 'caustics', 'ripples'] as const;
+export const WATER_DEBUG = ['off', 'flow', 'thickness', 'foam', 'reflection', 'normals', 'caustics', 'ripples', 'waves'] as const;
 export type WaterDebug = (typeof WATER_DEBUG)[number];
 
 const vertexShader = /* glsl */ `
 attribute vec3 aField;
 attribute vec2 aRiver;
+attribute vec4 aWave;
+attribute vec3 aFrame;
 varying vec3 vWorld;
 varying vec3 vField;
 varying vec2 vRiver;
+varying vec4 vWave;
+varying vec3 vFrame;
 varying float vViewZ;
 #include <common>
 #include <shadowmap_pars_vertex>
+${STANDING_WAVE_GLSL}
 void main() {
-  vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+  vec3 p = position;
+  // The standing waves, from the sim's own formula: the vertex holds the mean surface.
+  p.y += standingWave(aWave.x, aWave.y, clamp(aWave.z, -1.0, 1.0));
+  vec4 worldPosition = modelMatrix * vec4(p, 1.0);
   vWorld = worldPosition.xyz;
   vField = aField;
   vRiver = aRiver;
+  vWave = aWave;
+  vFrame = aFrame;
   vec4 mvPosition = viewMatrix * worldPosition;
   vViewZ = -mvPosition.z;
   gl_Position = projectionMatrix * mvPosition;
@@ -103,6 +114,7 @@ uniform float uFoamAlbedo;
 uniform float uFoamAmount;
 uniform float uFoamScale;
 uniform float uCaustic;
+uniform float uCausticLayers;
 uniform float uShoreFade;
 uniform float uSSR;
 uniform float uSSRSteps;
@@ -113,12 +125,15 @@ uniform int uDebug;
 varying vec3 vWorld;
 varying vec3 vField;
 varying vec2 vRiver;
+varying vec4 vWave;
+varying vec3 vFrame;
 varying float vViewZ;
 
 #include <common>
 #include <packing>
 #include <shadowmap_pars_fragment>
 ${SHADOW_AT}
+${STANDING_WAVE_GLSL}
 
 // Two-phase flow mapping: two copies of a texture slide along the flow, each fading out as it resets, so the pattern
 // moves at the water's speed forever without stretching.
@@ -193,13 +208,28 @@ void main() {
   vec2 flow = field.xy;
   float speed = length(flow);
   float turb = field.z;
+  // The standing waves: how high this point stands on its wave (crests are where the water turns white and lets
+  // light through).
+  float amp = vWave.x;
+  float rise = amp > 0.0 ? standingWave(amp, vWave.y, clamp(vWave.z, -1.0, 1.0)) : 0.0;
+  float crest = amp > 0.02 ? clamp(rise / amp, 0.0, 1.0) : 0.0;
+  // Below a fall the water boils: churning but going nowhere.
+  float boil = turb * (1.0 - smoothstep(0.6, 1.8, speed));
 
-  // Ripples at two scales, sliding with the water. Choppier where it churns, calmer far away (fewer, smaller
-  // ripples alias less).
+  // Ripples at two scales, sliding with the water. Choppier where it churns and on the waves, calmer far away (fewer,
+  // smaller ripples alias less).
   vec4 big = flowSample(uNormals, vWorld.xz, flow, 7.0, 1.7, vec2(0.0));
   vec4 small = flowSample(uNormals, vWorld.xz, flow, 2.1, 1.1, vec2(0.37, 0.71));
   vec2 slope = (big.xy - 0.5) * 0.55 + (small.xy - 0.5) * 0.4 * uDetail;
-  slope *= uRipple * mix(0.7, 2.1, turb) * mix(1.0, 0.35, smoothstep(40.0, 260.0, dist));
+  float chop = mix(0.7, 2.3, turb) + amp * 2.5;
+  slope *= uRipple * chop * mix(1.0, 0.35, smoothstep(40.0, 260.0, dist));
+  if (boil > 0.05) {
+    // Domes of upwelling water, rising and spreading, at two sizes drifting different ways.
+    vec2 b1 = texture2D(uNormals, vWorld.xz / 4.5 + vec2(sin(uTime * 0.31), cos(uTime * 0.23)) * 0.35).xy - 0.5;
+    vec2 b2 = texture2D(uNormals, vWorld.xz / 2.2 + vec2(cos(uTime * 0.41), sin(uTime * 0.37)) * 0.5 + 0.3).xy - 0.5;
+    slope += (b1 * 0.65 + b2 * 0.4) * boil;
+  }
+  slope += amp > 0.0 ? standingWaveSlope(vWave, vFrame) : vec2(0.0);
 
   // Wakes and splashes from the ripple simulation around the raft.
   float wakeFoam = 0.0;
@@ -225,7 +255,9 @@ void main() {
   vec2 uv = gl_FragCoord.xy / uResolution;
   vec4 straight = texture2D(uScene, uv);
   float thickZ = max(straight.a - vViewZ, 0.0);
-  vec2 uvR = uv + slope * uRefract * min(thickZ, 2.0) / max(vViewZ, 1.0);
+  // The bend saturates on steep chop, or rough water smears what is under it sideways.
+  vec2 bendSlope = slope / (1.0 + length(slope) * 1.5);
+  vec2 uvR = uv + bendSlope * uRefract * min(thickZ, 2.0) / max(vViewZ, 1.0);
   vec4 seen = texture2D(uScene, uvR);
   if (seen.a < vViewZ) { uvR = uv; seen = straight; }
   vec3 B = worldAt(uvR, seen.a);
@@ -236,23 +268,41 @@ void main() {
   float sunUp = max(uSunDir.y, 0.0);
   vec3 inLight = (uSunLight * sunUp * shadowHere + uSkyLight) / PI;
 
+  // How much white water there is here: the field's (rocks, rapids, the boil), at the shore where fast water runs
+  // over the edge, on the crests of the waves, and in the wakes.
+  float shoreFoam = (1.0 - smoothstep(0.0, 0.35, path)) * smoothstep(0.4, 1.8, speed) * 0.7;
+  // Rapids: white water breaks on the waves' crests and the troughs between stay clear.
+  float crestFoam = turb * smoothstep(0.05, 0.25, amp) * (0.1 + 0.9 * smoothstep(0.3, 0.95, crest));
+  // Even the whitest water keeps some darker lanes: coverage stops short of a sheet.
+  float amount = clamp(max(max(field.w * uFoamAmount, shoreFoam), max(wakeFoam, crestFoam * uFoamAmount)), 0.0, 0.88);
+
   // Caustics on whatever is seen under the water: the sun focused by the ripples, strongest a little under the
-  // surface and fading with depth, gone in shadow.
+  // surface and fading with depth, gone in shadow and under foam.
   float caustic = 0.0;
   if (uCaustic > 0.0) {
     float c1 = texture2D(uCaustics, (B.xz + vec2(uTime * 0.13, uTime * 0.07)) / 4.3).r;
-    float c2 = texture2D(uCaustics, (B.xz * 1.37 + vec2(-uTime * 0.09, uTime * 0.12)) / 4.3 + 0.37).r;
-    float web = min(c1, c2) * 4.0;
+    float web = c1 * 2.0;
+    if (uCausticLayers > 1.5) {
+      float c2 = texture2D(uCaustics, (B.xz * 1.37 + vec2(-uTime * 0.09, uTime * 0.12)) / 4.3 + 0.37).r;
+      web = min(c1, c2) * 4.0;
+    }
     float reach = smoothstep(0.02, 0.35, depthBelow) * exp(-depthBelow * 0.45);
-    float lit = sunShadowAt(B, seen.a) * smoothstep(0.0, 0.25, uSunDir.y);
+    float lit = sunShadowAt(B, seen.a) * smoothstep(0.0, 0.25, uSunDir.y) * (1.0 - amount);
     caustic = (web - 0.55) * reach * lit * uCaustic;
   }
 
   // Beer–Lambert: light from what is seen loses colour over its path through the water (and on its way down to it),
-  // and the water's own colour, scattered back from the body, takes its place.
-  vec3 T = exp(-uAbsorb * path);
-  vec3 Tdown = exp(-uAbsorb * depthBelow * uDown);
-  vec3 refracted = seen.rgb * max(1.0 + caustic, 0.0) * T * Tdown + uScatter * inLight * (1.0 - T);
+  // and the water's own colour, scattered back from the body, takes its place. Churned water is full of bubbles:
+  // milkier and less clear.
+  vec3 absorb = uAbsorb * (1.0 + amount * 1.5);
+  vec3 T = exp(-absorb * path);
+  vec3 Tdown = exp(-absorb * depthBelow * uDown);
+  vec3 body = uScatter * (1.0 + amount * 5.0);
+  vec3 refracted = seen.rgb * max(1.0 + caustic, 0.0) * T * Tdown + body * inLight * (1.0 - T);
+
+  // Light through the thin crests of the waves when the sun is behind them.
+  float back = pow(max(dot(V, -uSunDir) * 0.5 + 0.5, 0.0), 3.0);
+  refracted += uScatter * 9.0 * uSunLight * shadowHere * crest * crest * back * smoothstep(0.08, 0.3, amp) * sunUp;
 
   // Reflection: the sky's cube, and the banks, trees and raft found by tracing the copy.
   vec3 R = reflect(-V, N);
@@ -276,24 +326,29 @@ void main() {
   float FH = 0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
   vec3 glint = uSunLight * shadowHere * D * FH * NdotL / max(4.0 * NdotL * NdotV, 0.05) * smoothstep(0.0, 0.08, NdotL) * uGlint;
 
-  vec3 col = mix(refracted, reflection, F) + glint;
+  vec3 col = mix(refracted, reflection, F) + glint * (1.0 - amount);
 
-  // Foam: where the field says white water (rocks, rapids, fast thin water), at the shore where water runs over
-  // the edge, and in the wakes. Its lace slides with the flow and the thin edges erode away.
-  float shoreFoam = (1.0 - smoothstep(0.0, 0.35, path)) * smoothstep(0.4, 1.8, speed) * 0.7;
-  float amount = clamp(max(max(field.w * uFoamAmount, shoreFoam), wakeFoam), 0.0, 1.0);
+  // Foam: its lace slides with the flow, stretched along it into streaks, and thin foam erodes into lace rather than
+  // fading as a sheet; even thick white water keeps lanes of darker water.
   float foam = 0.0;
   if (amount > 0.01) {
     vec2 dir = speed > 0.05 ? flow / speed : vec2(0.0, -1.0);
-    // Stretched along the flow, so foam trails into streaks.
-    vec2 p = vec2(dot(vWorld.xz, dir) * 0.45, dot(vWorld.xz, vec2(-dir.y, dir.x)));
-    vec2 f2 = vec2(speed, 0.0) * 0.45;
+    float stretch = mix(1.0, 0.6, smoothstep(0.5, 3.0, speed));
+    vec2 p = vec2(dot(vWorld.xz, dir) * stretch, dot(vWorld.xz, vec2(-dir.y, dir.x)));
+    vec2 f2 = vec2(speed * stretch, 0.0);
     float lace = flowSample(uFoamTex, p, f2, 3.2 * uFoamScale, 2.3, vec2(0.0)).r;
     float lace2 = flowSample(uFoamTex, p * 2.3, f2 * 2.3, 3.2 * uFoamScale, 1.6, vec2(0.21, 0.63)).r;
-    float l = lace * 0.65 + lace2 * 0.35;
-    foam = smoothstep(1.0 - amount, 1.0 - amount + 0.22, l) * smoothstep(0.0, 0.15, amount);
+    float patches = texture2D(uFoamTex, vWorld.xz / (23.0 * uFoamScale) + vec2(0.13, 0.71)).r;
+    float l = (lace * 0.62 + lace2 * 0.38) * mix(0.75, 1.15, patches);
+    // The lace's values centre near 0.45: an edge there covers about half the water, so the amount reads as coverage.
+    float edge = mix(0.72, 0.2, amount);
+    // A trace of foam shows as faint flecks, not white ones.
+    foam = smoothstep(edge, edge + 0.1, l) * smoothstep(0.0, 0.2, amount);
+    // Thick foam is brighter where it piles up and greyer in its hollows.
+    foam *= mix(0.6, 1.0, smoothstep(edge, edge + 0.4, l));
   }
-  vec3 foamCol = uFoamAlbedo * (uSunLight * max(dot(normalize(N + vec3(0.0, 1.5, 0.0)), uSunDir), 0.0) * shadowHere + uSkyLight) / PI;
+  vec3 foamN = normalize(N + vec3(0.0, 1.5, 0.0));
+  vec3 foamCol = uFoamAlbedo * (uSunLight * max(dot(foamN, uSunDir), 0.0) * shadowHere + uSkyLight * 1.15) / PI;
   col = mix(col, foamCol, foam);
 
   // The shore: where the water thins out to nothing it fades into the bank instead of ending in a line.
@@ -307,17 +362,14 @@ void main() {
   else if (uDebug == 5) col = (N * 0.5 + 0.5) * 4.0;
   else if (uDebug == 6) col = vec3(max(caustic, 0.0) + 0.1) * 4.0;
   else if (uDebug == 7) col = vec3(0.5 + rippleSlope * 2.0, wakeFoam) * 4.0;
+  else if (uDebug == 8) col = vec3(0.5 + rise * 2.0, crest, amp * 2.0) * 4.0;
 
   gl_FragColor = vec4(col, 0.0);
 }
 `;
 
-export interface WaterUniforms {
-  [name: string]: { value: unknown };
-}
-
 export function waterMaterial(): ShaderMaterial {
-  const material = new ShaderMaterial({
+  return new ShaderMaterial({
     name: 'Water',
     vertexShader,
     fragmentShader,
@@ -352,6 +404,7 @@ export function waterMaterial(): ShaderMaterial {
         uFoamAmount: { value: 1 },
         uFoamScale: { value: 1 },
         uCaustic: { value: 1 },
+        uCausticLayers: { value: 2 },
         uShoreFade: { value: 0.12 },
         uSSR: { value: 1 },
         uSSRSteps: { value: 24 },
@@ -364,5 +417,4 @@ export function waterMaterial(): ShaderMaterial {
     lights: true,
     fog: false,
   });
-  return material;
 }

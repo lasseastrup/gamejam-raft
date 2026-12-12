@@ -20,9 +20,10 @@ export interface Quality {
   shadows: 'cascades' | 'single';
   /** Texels per side of each shadow map (each cascade has its own). */
   shadowMapSize: number;
-  /** Trees and rocks along the banks. */
+  /** Trees, rocks and grass tufts along the banks. */
   trees: number;
   rocks: number;
+  grass: number;
   /** m between terrain vertices near the river. */
   terrainStep: number;
   /** The water's second, finer layer of flowing ripples. */
@@ -46,27 +47,29 @@ export interface Quality {
   ao: 'full' | 'half' | 'off';
   /** Anti-aliasing in the post pipeline. */
   aa: 'smaa' | 'fxaa' | 'none';
+  /** Spray and mist particles alive at once (their rates scale with it). */
+  spray: number;
   /** What this tier must hold on its target device (docs/LOOK.md §7). */
   budget: Budget;
 }
 
 const QUALITY: Record<QualityTier, Quality> = {
   high: {
-    tier: 'high', maxPixelRatio: 2, shadows: 'cascades', shadowMapSize: 2048, trees: 1100, rocks: 320, terrainStep: 2,
+    tier: 'high', maxPixelRatio: 2, shadows: 'cascades', shadowMapSize: 2048, trees: 1100, rocks: 320, grass: 5000, terrainStep: 2,
     waterDetail: true, waterNormalSize: 256, fieldStep: 0.5, fieldCols: 128, ssrSteps: 28, caustics: true, ripples: 512,
-    refraction: 1, bloomLevels: 6, ao: 'full', aa: 'smaa',
+    refraction: 1, bloomLevels: 6, ao: 'full', aa: 'smaa', spray: 900,
     budget: { frameMs: 8, drawCalls: 400, triangles: 2_000_000 },
   },
   medium: {
-    tier: 'medium', maxPixelRatio: 1.5, shadows: 'cascades', shadowMapSize: 1024, trees: 700, rocks: 200, terrainStep: 2.5,
+    tier: 'medium', maxPixelRatio: 1.5, shadows: 'cascades', shadowMapSize: 1024, trees: 700, rocks: 200, grass: 2500, terrainStep: 2.5,
     waterDetail: true, waterNormalSize: 256, fieldStep: 0.5, fieldCols: 96, ssrSteps: 14, caustics: true, ripples: 256,
-    refraction: 1, bloomLevels: 5, ao: 'half', aa: 'fxaa',
+    refraction: 1, bloomLevels: 5, ao: 'half', aa: 'fxaa', spray: 500,
     budget: { frameMs: 16.7, drawCalls: 300, triangles: 1_200_000 },
   },
   phone: {
-    tier: 'phone', maxPixelRatio: 1.5, shadows: 'single', shadowMapSize: 1024, trees: 380, rocks: 110, terrainStep: 3,
+    tier: 'phone', maxPixelRatio: 1.5, shadows: 'single', shadowMapSize: 1024, trees: 380, rocks: 110, grass: 700, terrainStep: 3,
     waterDetail: false, waterNormalSize: 128, fieldStep: 1, fieldCols: 64, ssrSteps: 0, caustics: true, ripples: 128,
-    refraction: 0.5, bloomLevels: 4, ao: 'off', aa: 'fxaa',
+    refraction: 0.5, bloomLevels: 4, ao: 'off', aa: 'fxaa', spray: 220,
     budget: { frameMs: 33.3, drawCalls: 150, triangles: 400_000 },
   },
 };

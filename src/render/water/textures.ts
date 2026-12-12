@@ -58,7 +58,7 @@ export function waterNormalTexture(size: number, seed = 11): DataTexture {
 }
 
 /** Distances to the nearest and second-nearest of a jittered point per cell, on a grid that wraps every `cells`. */
-function worley(x: number, y: number, cells: number, rng: Float32Array): [number, number] {
+export function worley(x: number, y: number, cells: number, rng: Float32Array): [number, number] {
   const ix = Math.floor(x), iy = Math.floor(y);
   let f1 = 9, f2 = 9;
   for (let oy = -1; oy <= 1; oy++) {

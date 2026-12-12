@@ -21,6 +21,7 @@
     "rp": "node tools/rp.ts",
     "replay": "node tools/replay.ts",
     "smoke": "node tools/smoke.ts",
+    "shots": "node tools/shots.ts",
     "check": "node tools/check.ts"
   },
   "dependencies": {

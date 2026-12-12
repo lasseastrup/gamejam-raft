@@ -1,186 +1,477 @@
-// Trees and rocks along the banks: chunky shapes that give the river its scale. Drawn instanced, placed by a seeded
-// render-only stream so a seed always looks the same, and never inside the channel. The boulders in the channel are
-// the sim's (RiverField.boulders): each is drawn where the raft would hit it, from the bed to above the surface.
+// Trees, bushes, grass and rocks along the banks (docs/LOOK.md §4): they give the river its scale. Everything is made
+// here in code, drawn instanced (one draw per kind), and placed by a seeded render-only stream so a seed always looks
+// the same, never inside the channel. Trees grow in clumps with clearings between, birches nearer the water and pines
+// further up; grass and reeds crowd the water's edge. Trees, bushes and grass sway in the wind in the vertex shader.
+// The boulders in the channel are the sim's (RiverField.boulders): each is drawn where the raft would hit it.
 import {
-  BufferGeometry, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Group, IcosahedronGeometry,
-  InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3,
+  BufferGeometry, Color, ConeGeometry, CylinderGeometry, type DataArrayTexture, DoubleSide, Float32BufferAttribute,
+  Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, type Material, MeshStandardMaterial,
+  Quaternion, Vector3,
 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Rng } from '../sim/core/rng.ts';
-import { emptySample, type RiverField } from '../sim/river/field.ts';
+import { emptySample, type Island, type RiverField } from '../sim/river/field.ts';
+import { fbm, valueNoise } from './noise.ts';
 import type { Ground } from './terrain.ts';
 import { extendedCentre } from './water/layout.ts';
 
-function paint(g: BufferGeometry, color: Color, shadeTop = 0): BufferGeometry {
-  const pos = g.getAttribute('position');
-  const colors: number[] = [];
-  g.computeBoundingBox();
-  const box = g.boundingBox!;
+/** How many of each kind, from the tier's tree and rock counts. */
+export interface PropCounts {
+  trees: number;
+  rocks: number;
+  grass: number;
+}
+
+const smooth = (e0: number, e1: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
+
+/** Vertex colours from a function of each vertex's position (in the shape's own space) and normal. */
+function paint(g: BufferGeometry, color: (p: Vector3, n: Vector3, out: Color) => void): BufferGeometry {
+  const pos = g.getAttribute('position'), nor = g.getAttribute('normal');
+  const colors = new Float32Array(pos.count * 3);
+  const p = new Vector3(), n = new Vector3(), c = new Color();
   for (let i = 0; i < pos.count; i++) {
-    const t = (pos.getY(i) - box.min.y) / Math.max(1e-6, box.max.y - box.min.y);
-    const k = 1 + shadeTop * (t - 0.5);
-    colors.push(color.r * k, color.g * k, color.b * k);
+    p.fromBufferAttribute(pos, i);
+    n.fromBufferAttribute(nor, i);
+    color(p, n, c);
+    colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
   }
   g.setAttribute('color', new Float32BufferAttribute(colors, 3));
   return g;
 }
 
-/** A tall stylized pine, 1 m tall at scale 1, its base at the origin. */
-function pineGeometry(): BufferGeometry {
-  const trunk = paint(new CylinderGeometry(0.035, 0.05, 0.3, 7).translate(0, 0.15, 0), new Color(0.3, 0.2, 0.12));
-  const tiers = [
-    { r: 0.24, h: 0.42, y: 0.38 },
-    { r: 0.19, h: 0.36, y: 0.58 },
-    { r: 0.13, h: 0.3, y: 0.78 },
-  ].map((t, i) => paint(new ConeGeometry(t.r, t.h, 9, 1).translate(0, t.y, 0), new Color(0.1 + i * 0.012, 0.25 + i * 0.02, 0.12), 0.5));
-  // The parts keep their own smooth normals; recomputing them on the merged, unindexed mesh would facet it.
-  return mergeGeometries([trunk, ...tiers].map((g) => g.toNonIndexed()));
+/** Bends normals toward pointing out from `centre`: foliage then shades as one soft mass, not as facets. */
+function softenNormals(g: BufferGeometry, centre: Vector3, amount: number): void {
+  const pos = g.getAttribute('position'), nor = g.getAttribute('normal');
+  const p = new Vector3(), n = new Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i).sub(centre).normalize();
+    n.fromBufferAttribute(nor, i).lerp(p, amount).normalize();
+    nor.setXYZ(i, n.x, n.y, n.z);
+  }
 }
 
-/** A rounded, lumpy boulder about 1 m across. */
-function rockGeometry(rng: Rng): BufferGeometry {
-  const g = new IcosahedronGeometry(0.5, 1);
+/** A conifer 1 m tall at scale 1, its base at the origin: a bare trunk and five drooping, ragged tiers. */
+function pineGeometry(rng: Rng): BufferGeometry {
+  const bark = new Color(0.16, 0.11, 0.08);
+  const trunk = paint(new CylinderGeometry(0.022, 0.04, 0.36, 6, 1, true).translate(0, 0.18, 0), (p, _n, c) => {
+    c.copy(bark).multiplyScalar(0.7 + p.y);
+  });
+  const tiers: BufferGeometry[] = [];
+  const count = 5;
+  for (let t = 0; t < count; t++) {
+    const f = t / (count - 1);
+    const r = 0.27 - f * 0.17, h = 0.36 - f * 0.12, y = 0.2 + f * 0.62;
+    const g = new ConeGeometry(r, h, 10, 2, true);
+    const pos = g.getAttribute('position');
+    const twist = rng.range(0, Math.PI);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i), py = pos.getY(i);
+      const a = Math.atan2(z, x) + twist;
+      // The rim droops and is ragged: every other spoke longer, and lower.
+      const rim = smooth(0, -h / 2, py);
+      const k = 1 + rim * (0.16 * Math.sin(a * 5) + rng.range(-0.08, 0.08));
+      pos.setXYZ(i, x * k, py - rim * (0.03 + 0.03 * Math.cos(a * 5)), z * k);
+    }
+    g.translate(0, y + h / 2, 0);
+    g.computeVertexNormals();
+    tiers.push(g);
+  }
+  const foliage = mergeGeometries(tiers.map((g) => g.toNonIndexed()));
+  softenNormals(foliage, new Vector3(0, 0.45, 0), 0.45);
+  const deep = new Color(0.035, 0.085, 0.05), tip = new Color(0.1, 0.19, 0.09);
+  paint(foliage, (p, _n, c) => {
+    // Darker inside and underneath each tier, lighter at the tips and toward the top.
+    const out = Math.min(1, Math.hypot(p.x, p.z) / (0.3 - p.y * 0.22));
+    c.copy(deep).lerp(tip, out * 0.7 + p.y * 0.3);
+  });
+  return mergeGeometries([trunk.toNonIndexed(), foliage]);
+}
+
+/** A lumpy blob of leaves, `r` across, for birches and bushes. */
+function blob(rng: Rng, r: number, x: number, y: number, z: number): BufferGeometry {
+  const g = mergeVertices(new IcosahedronGeometry(r, 1));
   const pos = g.getAttribute('position');
   const v = new Vector3();
-  // Push shared corners by the same amount: key by rounded position, so the surface stays closed.
-  const offsets = new Map<string, number>();
+  const seed = rng.int(0, 1000);
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i);
-    const key = `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`;
-    let k = offsets.get(key);
-    if (k === undefined) {
-      k = rng.range(0.82, 1.15);
-      offsets.set(key, k);
-    }
+    const k = 0.8 + 0.45 * valueNoise(v.x * 9 + seed, v.z * 9 + v.y * 7, seed);
     v.multiplyScalar(k);
-    v.y *= 0.72;
+    v.y *= 0.85;
+    pos.setXYZ(i, v.x + x, v.y + y, v.z + z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A birch 1 m tall at scale 1: a slim pale trunk and a loose crown of a few leafy blobs. */
+function birchGeometry(rng: Rng): BufferGeometry {
+  const trunk = paint(new CylinderGeometry(0.014, 0.024, 0.8, 6, 4, true).translate(0, 0.4, 0), (p, _n, c) => {
+    // White bark with dark bands.
+    const band = Math.sin(p.y * 70 + Math.sin(p.y * 13) * 3) > 0.75 ? 0.35 : 1;
+    c.setRGB(0.78, 0.76, 0.7).multiplyScalar(band * (0.75 + p.y * 0.3));
+  });
+  const parts = [
+    blob(rng, 0.17, 0, 0.78, 0), blob(rng, 0.13, 0.09, 0.62, 0.05), blob(rng, 0.12, -0.08, 0.66, -0.06),
+    blob(rng, 0.1, 0.02, 0.92, -0.03),
+  ];
+  const crown = mergeGeometries(parts.map((g) => g.toNonIndexed()));
+  softenNormals(crown, new Vector3(0, 0.75, 0), 0.5);
+  const dark = new Color(0.07, 0.13, 0.04), light = new Color(0.2, 0.28, 0.08);
+  paint(crown, (p, n, c) => c.copy(dark).lerp(light, Math.max(0, n.y) * 0.6 + (p.y - 0.55) * 0.9));
+  return mergeGeometries([trunk.toNonIndexed(), crown]);
+}
+
+/** A bush about 1 m tall at scale 1. */
+function bushGeometry(rng: Rng): BufferGeometry {
+  const parts = [blob(rng, 0.45, 0, 0.42, 0), blob(rng, 0.34, 0.32, 0.3, 0.12), blob(rng, 0.3, -0.28, 0.28, -0.1)];
+  const g = mergeGeometries(parts.map((p) => p.toNonIndexed()));
+  softenNormals(g, new Vector3(0, 0.3, 0), 0.5);
+  const dark = new Color(0.04, 0.09, 0.035), light = new Color(0.12, 0.19, 0.06);
+  return paint(g, (p, n, c) => c.copy(dark).lerp(light, Math.max(0, n.y) * 0.5 + p.y * 0.5));
+}
+
+/** A tuft of grass blades 1 m tall at scale 1 (scaled down where placed), or reeds when scaled tall and thin. */
+function tuftGeometry(rng: Rng): BufferGeometry {
+  const pos: number[] = [], col: number[] = [], nor: number[] = [];
+  const base = new Color(0.05, 0.1, 0.03), tip = new Color(0.3, 0.36, 0.13);
+  for (let b = 0; b < 7; b++) {
+    const a = rng.range(0, Math.PI * 2), lean = rng.range(0.1, 0.45), h = rng.range(0.6, 1);
+    const ox = Math.cos(a) * 0.04, oz = Math.sin(a) * 0.04;
+    const w = 0.03;
+    const px = -Math.sin(a) * w, pz = Math.cos(a) * w;
+    pos.push(ox - px, 0, oz - pz, ox + px, 0, oz + pz, ox + Math.cos(a) * lean * h, h, oz + Math.sin(a) * lean * h);
+    col.push(base.r, base.g, base.b, base.r, base.g, base.b, tip.r, tip.g, tip.b);
+    // Normals up and out: blades lit like the ground they grow from, not like edge-on cards.
+    for (let k = 0; k < 3; k++) nor.push(Math.cos(a) * 0.3, 0.95, Math.sin(a) * 0.3);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new Float32BufferAttribute(col, 3));
+  return g;
+}
+
+/** A rounded, lumpy boulder about 1 m across, with ambient occlusion in its vertex colours. */
+function rockGeometry(rng: Rng): BufferGeometry {
+  const g = mergeVertices(new IcosahedronGeometry(0.5, 2));
+  const pos = g.getAttribute('position');
+  const v = new Vector3();
+  const seed = rng.int(0, 1000);
+  const dents = new Float32Array(pos.count);
+  // A few big planes cut it, so it has faces and edges like a broken stone, then noise roughens it.
+  const cuts = Array.from({ length: 5 }, () => {
+    const n = new Vector3(rng.range(-1, 1), rng.range(-0.6, 1), rng.range(-1, 1)).normalize();
+    return { n, d: rng.range(0.3, 0.42) };
+  });
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const dir = v.clone().normalize();
+    let r = 0.5 * (0.88 + 0.24 * fbm(dir.x * 2.2 + seed, dir.z * 2.2 + dir.y * 1.7, 3, seed));
+    for (const c of cuts) {
+      const along = dir.dot(c.n);
+      if (along > 0) r = Math.min(r, c.d / along);
+    }
+    const lump = (valueNoise(dir.x * 7 + seed, dir.y * 7 + dir.z * 5, seed + 1) - 0.5) * 0.05;
+    dents[i] = lump;
+    v.copy(dir).multiplyScalar(r + lump);
+    v.y = v.y < 0 ? v.y * 0.55 : v.y * 0.78;
     pos.setXYZ(i, v.x, v.y, v.z);
   }
   g.computeVertexNormals();
-  return paint(g, new Color(0.3, 0.29, 0.27), 0.35);
+  const light = new Color(0.62, 0.6, 0.56);
+  let i = 0;
+  return paint(g, (p, _n, c) => {
+    // Darker low down, where the ground and its neighbours shade it, and in its hollows.
+    const ao = smooth(-0.3, 0.25, p.y) * 0.55 + 0.45 + dents[i++] * 3;
+    c.copy(light).multiplyScalar(Math.max(0.25, ao));
+  });
+}
+
+/** Sway in the wind: the higher a vertex above the shape's base, the further it moves (`uWind` = time, strength). */
+function windy(material: MeshStandardMaterial, wind: { value: Vector3 }, stiffness: number): void {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uWind = wind;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+uniform vec3 uWind;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+{
+  float h = max(position.y, 0.0);
+  #ifdef USE_INSTANCING
+    vec2 root = instanceMatrix[3].xz;
+  #else
+    vec2 root = vec2(0.0);
+  #endif
+  float ph = dot(root, vec2(0.21, 0.17));
+  float gust = 0.6 + 0.4 * sin(uWind.x * 0.23 + root.x * 0.013);
+  float sway = (sin(uWind.x * 1.3 + ph) * 0.7 + sin(uWind.x * 2.9 + ph * 1.7) * 0.3) * gust;
+  transformed.xz += vec2(1.0, 0.6) * sway * uWind.y * ${stiffness.toFixed(3)} * h * h;
+}`);
+  };
+  material.customProgramCacheKey = () => `windy-${stiffness}`;
+}
+
+/**
+ * Rock: the ground's rock texture from three sides in world space over the vertex colours' occlusion, and a wet
+ * band, darker and glossier, up to where the water reaches (instance attribute `aWet`: the water's height there and
+ * how far above it splashes keep the stone wet). Moss on the tops of the dry ones.
+ */
+function rockMaterial(textures: DataArrayTexture): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uGround = { value: textures };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute vec2 aWet;
+varying vec3 vRockPos;
+varying vec3 vRockNormal;
+varying vec2 vWet;`)
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+{
+  vec4 rp = vec4(transformed, 1.0);
+  vec3 rn = objectNormal;
+  #ifdef USE_INSTANCING
+    rp = instanceMatrix * rp;
+    rn = mat3(instanceMatrix) * rn;
+  #endif
+  vRockPos = (modelMatrix * rp).xyz;
+  vRockNormal = normalize(mat3(modelMatrix) * rn);
+  vWet = aWet;
+}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform highp sampler2DArray uGround;
+varying vec3 vRockPos;
+varying vec3 vRockNormal;
+varying vec2 vWet;
+float rockWet;`)
+      .replace('#include <map_fragment>', `
+{
+  vec3 n = normalize(vRockNormal);
+  vec3 tw = pow(abs(n), vec3(4.0));
+  tw /= tw.x + tw.y + tw.z;
+  vec3 p = vRockPos / 2.2;
+  vec3 rock = texture(uGround, vec3(p.zy, 4.0)).rgb * tw.x + texture(uGround, vec3(p.xz, 4.0)).rgb * tw.y +
+    texture(uGround, vec3(p.xy, 4.0)).rgb * tw.z;
+  float above = vRockPos.y - vWet.x;
+  rockWet = 1.0 - smoothstep(vWet.y * 0.4, vWet.y + 0.05, above);
+  vec3 moss = vec3(0.16, 0.2, 0.07);
+  rock = mix(rock, moss, smoothstep(0.6, 0.9, n.y) * smoothstep(0.6, 1.5, above) * 0.6);
+  diffuseColor.rgb *= rock * 1.6 * mix(1.0, 0.5, rockWet);
+}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, 0.3, rockWet);`);
+  };
+  material.customProgramCacheKey = () => 'rock-v1';
+  return material;
 }
 
 export class PropsView {
   readonly group = new Group();
   private readonly disposables: { dispose(): void }[] = [];
+  /** x: seconds, y: strength. */
+  private readonly wind = { value: new Vector3(0, 1, 0) };
 
-  constructor(river: RiverField, ground: Ground, trees: number, rocks: number, seed = 1) {
+  constructor(river: RiverField, ground: Ground, counts: PropCounts, textures: DataArrayTexture, seed = 1) {
     const rng = new Rng(seed, 'render:props');
-    const m = new Matrix4(), q = new Quaternion(), scale = new Vector3(), at = new Vector3(), up = new Vector3(0, 1, 0);
+    const probe = emptySample();
+    const isle: Island = { d: 0, half: 0 };
+    const spot = new Vector3();
+    /** A point `out` metres past the bank at s, on `side` (or null if a bend puts it in another stretch's water). */
+    const bankSpot = (s: number, side: number, out: number, minLand: number): Vector3 | null => {
+      const c = extendedCentre(river, s);
+      const hw = river.halfWidth(Math.max(0, Math.min(river.length, s)));
+      const d = side * (hw + out);
+      spot.set(c.x - c.tz * d, 0, c.z + c.tx * d);
+      if (ground.beyond(spot.x, spot.z) < minLand) return null;
+      spot.y = ground.height(spot.x, spot.z);
+      return spot;
+    };
+    // Forest clumps and clearings: trees take root where this is high.
+    const forest = (x: number, z: number) => smooth(0.38, 0.6, fbm(x / 70, z / 70, 3, seed + 40));
 
-    const treeGeo = pineGeometry();
-    const treeMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
-    const treeMesh = new InstancedMesh(treeGeo, treeMat, trees);
-    treeMesh.castShadow = true;
-    treeMesh.receiveShadow = true;
+    // Pines and birches.
+    const pineGeo = pineGeometry(rng), birchGeo = birchGeometry(rng), bushGeo = bushGeometry(rng);
+    const leafy = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+    windy(leafy, this.wind, 0.025);
+    const pines = this.instanced(pineGeo, leafy, counts.trees, true);
+    const birches = this.instanced(birchGeo, leafy, Math.ceil(counts.trees * 0.3), true);
+    const bushes = this.instanced(bushGeo, leafy, Math.ceil(counts.trees * 0.45), true);
     const tint = new Color();
-    let placed = 0;
-    for (let tries = 0; placed < trees && tries < trees * 8; tries++) {
+    for (let tries = 0; tries < counts.trees * 10 && pines.count < pines.instanceMatrix.count; tries++) {
       const s = rng.range(-100, river.length + 380);
       const side = rng.chance(0.5) ? 1 : -1;
-      const out = 6 + -Math.log(1 - rng.next()) * 32;
-      if (out > 220) continue;
+      const out = 5 + -Math.log(1 - rng.next()) * 34;
+      if (out > 230) continue;
+      const at = bankSpot(s, side, out, 4.5);
+      if (!at || rng.next() > 0.15 + 0.85 * forest(at.x, at.z)) continue;
+      const birch = out < 30 && rng.chance(0.4) && birches.count < birches.instanceMatrix.count;
+      const height = birch ? rng.range(5, 9) : rng.range(6.5, 14) * (out < 12 ? 0.8 : 1);
+      this.place(birch ? birches : pines, at.x, at.y - 0.3, at.z, height, rng, tint.setRGB(rng.range(0.85, 1.12), rng.range(0.88, 1.12), rng.range(0.85, 1.1)));
+    }
+    // Bushes along the banks and at the forest's edges.
+    for (let tries = 0; tries < counts.trees * 4 && bushes.count < bushes.instanceMatrix.count; tries++) {
+      const s = rng.range(-60, river.length + 200);
+      const out = rng.chance(0.6) ? rng.range(2, 9) : rng.range(9, 60);
+      const at = bankSpot(s, rng.chance(0.5) ? 1 : -1, out, 1.8);
+      if (!at || rng.next() > 0.3 + 0.7 * forest(at.x + 20, at.z)) continue;
+      this.place(bushes, at.x, at.y - 0.15, at.z, rng.range(0.7, 1.8), rng, tint.setRGB(rng.range(0.85, 1.15), rng.range(0.9, 1.15), rng.range(0.85, 1.1)));
+    }
+    // Islands: a few trees and bushes on each fork's island.
+    for (const fork of river.forks) {
+      for (let k = 0; k < 120; k++) {
+        const s = rng.range(fork.head + 6, fork.tail - 6);
+        river.island(s, isle);
+        if (isle.half < 3.5) continue;
+        const c = river.centre(s);
+        const d = isle.d + rng.range(-1, 1) * (isle.half - 2.5);
+        const x = c.x - c.tz * d, z = c.z + c.tx * d;
+        if (ground.beyond(x, z) < 2.2) continue;
+        const y = ground.height(x, z);
+        const r = rng.next();
+        if (r < 0.3 && pines.count < pines.instanceMatrix.count) this.place(pines, x, y - 0.3, z, rng.range(5, 10), rng, tint.setRGB(1, 1, 1));
+        else if (r < 0.55 && birches.count < birches.instanceMatrix.count) this.place(birches, x, y - 0.3, z, rng.range(4, 8), rng, tint.setRGB(1, 1, 1));
+        else if (bushes.count < bushes.instanceMatrix.count) this.place(bushes, x, y - 0.1, z, rng.range(0.7, 1.6), rng, tint.setRGB(1, 1, 1));
+      }
+    }
+
+    // Grass tufts crowding the water's edge, and reeds standing in slow shallows.
+    const tuftGeo = tuftGeometry(rng);
+    const grassMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: DoubleSide });
+    windy(grassMat, this.wind, 0.12);
+    const grass = this.instanced(tuftGeo, grassMat, counts.grass, false);
+    for (let tries = 0; tries < counts.grass * 4 && grass.count < counts.grass; tries++) {
+      const s = rng.range(-20, river.length + 60);
+      const side = rng.chance(0.5) ? 1 : -1;
+      const reed = rng.chance(0.2);
+      const out = reed ? rng.range(-0.8, 0.6) : -Math.log(1 - rng.next()) * 4 + 0.3;
       const c = extendedCentre(river, s);
       const hw = river.halfWidth(Math.max(0, Math.min(river.length, s)));
       const d = side * (hw + out);
-      at.set(c.x - c.tz * d, 0, c.z + c.tx * d);
-      // Bends can put a spot from one stretch into another's channel: ask the field.
-      if (ground.beyond(at.x, at.z) < 5) continue;
-      at.y = ground.height(at.x, at.z) - 0.4;
-      const height = rng.range(6, 13) * (out < 12 ? 0.8 : 1);
-      scale.set(height * rng.range(0.85, 1.15), height, height * rng.range(0.85, 1.15));
-      q.setFromAxisAngle(up, rng.range(0, Math.PI * 2));
-      m.compose(at, q, scale);
-      treeMesh.setMatrixAt(placed, m);
-      tint.setRGB(rng.range(0.8, 1.15), rng.range(0.85, 1.12), rng.range(0.8, 1.1));
-      treeMesh.setColorAt(placed, tint);
-      placed++;
+      const x = c.x - c.tz * d, z = c.z + c.tx * d;
+      river.sample(x, z, probe, probe.segment);
+      if (reed) {
+        // Reeds want slow water no deeper than half a metre.
+        if (Math.hypot(probe.flowX, probe.flowZ) > 1.1 || probe.surfaceY - ground.height(x, z) > 0.5) continue;
+      } else if (ground.beyond(x, z) < 0.3) continue;
+      const y = ground.height(x, z);
+      const h = reed ? rng.range(0.9, 1.6) : rng.range(0.25, 0.55);
+      const k = grass.count;
+      spot.set(x, y - 0.03, z);
+      this.matrix.compose(spot, this.quat.setFromAxisAngle(UP, rng.range(0, Math.PI * 2)), this.scale.set(reed ? h * 0.5 : h * 1.4, h, reed ? h * 0.5 : h * 1.4));
+      grass.setMatrixAt(k, this.matrix);
+      grass.setColorAt(k, reed ? tint.setRGB(0.75, 0.8, 0.55) : tint.setRGB(rng.range(0.8, 1.15), rng.range(0.9, 1.15), rng.range(0.7, 1)));
+      grass.count++;
     }
-    treeMesh.count = placed;
-    treeMesh.computeBoundingSphere();
-    this.group.add(treeMesh);
-    this.disposables.push(treeGeo, treeMat, treeMesh);
 
-    const rockGeo = rockGeometry(rng);
-    const rockMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.82, flatShading: true });
-    const rockMesh = new InstancedMesh(rockGeo, rockMat, rocks);
-    rockMesh.castShadow = true;
-    rockMesh.receiveShadow = true;
-    placed = 0;
-    for (let tries = 0; placed < rocks && tries < rocks * 8; tries++) {
+    // Rocks on the shore and up the bank, wet where the water reaches.
+    const rockMat = rockMaterial(textures);
+    const shapes = [rockGeometry(rng), rockGeometry(rng), rockGeometry(rng)];
+    const rocks = shapes.map((g) => this.instanced(g, rockMat, Math.ceil(counts.rocks / shapes.length), true, true));
+    for (let tries = 0; tries < counts.rocks * 8; tries++) {
+      const mesh = rocks[tries % rocks.length];
+      if (mesh.count >= mesh.instanceMatrix.count) continue;
       const s = rng.range(-60, river.length + 200);
       const side = rng.chance(0.5) ? 1 : -1;
-      // Most sit on the shore, some up the bank.
-      const out = rng.chance(0.65) ? rng.range(0.4, 4) : rng.range(4, 60);
+      // Most sit on the shore, some up the bank, a few half in the water.
+      const out = rng.chance(0.6) ? rng.range(-0.4, 3) : rng.range(3, 60);
       const c = extendedCentre(river, s);
       const hw = river.halfWidth(Math.max(0, Math.min(river.length, s)));
       const d = side * (hw + out);
-      at.set(c.x - c.tz * d, 0, c.z + c.tx * d);
-      if (ground.beyond(at.x, at.z) < 0.3) continue;
-      const size = out < 4 ? rng.range(0.5, 1.8) : rng.range(0.8, 3.2);
-      at.y = ground.height(at.x, at.z) - size * 0.15;
-      scale.set(size * rng.range(0.8, 1.3), size * rng.range(0.7, 1.1), size * rng.range(0.8, 1.3));
-      q.setFromAxisAngle(up, rng.range(0, Math.PI * 2));
-      m.compose(at, q, scale);
-      rockMesh.setMatrixAt(placed, m);
-      const g = rng.range(0.75, 1.1);
-      tint.setRGB(g, g * rng.range(0.96, 1.02), g * rng.range(0.92, 1));
-      rockMesh.setColorAt(placed, tint);
-      placed++;
+      const x = c.x - c.tz * d, z = c.z + c.tx * d;
+      if (ground.beyond(x, z) < -0.6) continue;
+      river.sample(x, z, probe, probe.segment);
+      const size = out < 3 ? rng.range(0.4, 1.6) : rng.range(0.7, 3);
+      const y = ground.height(x, z) - size * 0.18;
+      this.placeRock(mesh, x, y, z, size, rng, probe.surfaceY, out < 3 ? 0.35 : 0.1);
     }
-    rockMesh.count = placed;
-    rockMesh.computeBoundingSphere();
-    this.group.add(rockMesh);
-    this.disposables.push(rockGeo, rockMat, rockMesh);
-
     this.addBoulders(river, rockMat);
+    for (const child of this.group.children) {
+      if (child instanceof InstancedMesh) child.computeBoundingSphere();
+    }
+  }
+
+  private readonly matrix = new Matrix4();
+  private readonly quat = new Quaternion();
+  private readonly scale = new Vector3();
+  private readonly at = new Vector3();
+
+  private instanced(geometry: BufferGeometry, material: Material, count: number, shadows: boolean, wet = false): InstancedMesh {
+    const mesh = new InstancedMesh(geometry, material, Math.max(1, count));
+    mesh.count = 0;
+    mesh.castShadow = shadows;
+    mesh.receiveShadow = true;
+    if (wet) geometry.setAttribute('aWet', new InstancedBufferAttribute(new Float32Array(Math.max(1, count) * 2), 2));
+    this.group.add(mesh);
+    this.disposables.push(geometry, mesh);
+    if (!this.disposables.includes(material)) this.disposables.push(material);
+    return mesh;
+  }
+
+  private place(mesh: InstancedMesh, x: number, y: number, z: number, height: number, rng: Rng, tint: Color): void {
+    const k = mesh.count++;
+    this.at.set(x, y, z);
+    this.scale.set(height * rng.range(0.85, 1.15), height, height * rng.range(0.85, 1.15));
+    this.matrix.compose(this.at, this.quat.setFromAxisAngle(UP, rng.range(0, Math.PI * 2)), this.scale);
+    mesh.setMatrixAt(k, this.matrix);
+    mesh.setColorAt(k, tint);
+  }
+
+  private placeRock(mesh: InstancedMesh, x: number, y: number, z: number, size: number, rng: Rng, water: number, splash: number): void {
+    const k = mesh.count++;
+    this.at.set(x, y, z);
+    this.scale.set(size * rng.range(0.8, 1.3), size * rng.range(0.7, 1.1), size * rng.range(0.8, 1.3));
+    this.matrix.compose(this.at, this.quat.setFromAxisAngle(UP, rng.range(0, Math.PI * 2)), this.scale);
+    mesh.setMatrixAt(k, this.matrix);
+    const g = rng.range(0.8, 1.15);
+    mesh.setColorAt(k, TINT.setRGB(g, g * rng.range(0.96, 1.02), g * rng.range(0.92, 1)));
+    const wet = mesh.geometry.getAttribute('aWet') as InstancedBufferAttribute;
+    wet.setXY(k, water, splash);
   }
 
   /**
-   * The channel's boulders: two lumpy shapes so neighbours differ, each as wide at the waterline as the sim's pillar
-   * and reaching from below the bed to a rounded top above the surface, wet and dark low down.
+   * The channel's boulders: a few lumpy shapes so neighbours differ, each as wide at the waterline as the sim's pillar
+   * and reaching from below the bed to a rounded top above the surface, wet up to where the water piles against it.
    */
   private addBoulders(river: RiverField, material: MeshStandardMaterial): void {
     const list = river.boulders;
     if (list.length === 0) return;
     const rng = new Rng(1, 'render:boulders');
     const shapes = [rockGeometry(rng), rockGeometry(rng)];
-    const meshes = shapes.map((g) => {
-      const mesh = new InstancedMesh(g, material, list.length);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.count = 0;
-      return mesh;
-    });
-    const m = new Matrix4(), q = new Quaternion(), scale = new Vector3(), at = new Vector3(), up = new Vector3(0, 1, 0);
-    const tint = new Color();
+    const meshes = shapes.map((g) => this.instanced(g, material, list.length, true, true));
     const probe = emptySample();
     for (const b of list) {
       river.sample(b.x, b.z, probe);
-      // The shape is 1 m across and 0.72 m tall at scale 1, its middle at the origin.
+      // The shape is 1 m across and about 0.66 m tall at scale 1, its middle at the origin.
       const above = b.r * rng.range(0.45, 0.75);
       const depth = Math.max(0.5, probe.surfaceY - probe.groundY) + 0.4;
       const height = above + depth;
-      at.set(b.x, probe.surfaceY + above - height / 2, b.z);
-      scale.set(2 * b.r * rng.range(1.02, 1.12), height / 0.72, 2 * b.r * rng.range(1.02, 1.12));
-      q.setFromAxisAngle(up, rng.range(0, Math.PI * 2));
-      m.compose(at, q, scale);
       const mesh = meshes[rng.int(0, meshes.length)];
-      mesh.setMatrixAt(mesh.count, m);
-      const g = rng.range(0.6, 0.85);
-      tint.setRGB(g, g * rng.range(0.97, 1.02), g * rng.range(0.93, 1));
-      mesh.setColorAt(mesh.count, tint);
-      mesh.count++;
+      const k = mesh.count++;
+      this.at.set(b.x, probe.surfaceY + above - height / 2, b.z);
+      this.scale.set(2 * b.r * rng.range(1.02, 1.12), height / 0.66, 2 * b.r * rng.range(1.02, 1.12));
+      this.matrix.compose(this.at, this.quat.setFromAxisAngle(UP, rng.range(0, Math.PI * 2)), this.scale);
+      mesh.setMatrixAt(k, this.matrix);
+      const g = rng.range(0.75, 1);
+      mesh.setColorAt(k, TINT.setRGB(g, g * rng.range(0.97, 1.02), g * rng.range(0.93, 1)));
+      const speed = Math.hypot(probe.flowX, probe.flowZ);
+      (mesh.geometry.getAttribute('aWet') as InstancedBufferAttribute).setXY(k, probe.surfaceY, 0.15 + speed * 0.08);
     }
-    for (const mesh of meshes) {
-      mesh.computeBoundingSphere();
-      this.group.add(mesh);
-      this.disposables.push(mesh);
-    }
-    this.disposables.push(...shapes);
+  }
+
+  /** The wind's clock and strength. */
+  update(time: number, strength = 1): void {
+    this.wind.value.set(time, strength, 0);
   }
 
   dispose(): void {
     for (const d of this.disposables) d.dispose();
   }
 }
+
+const UP = new Vector3(0, 1, 0);
+const TINT = new Color();

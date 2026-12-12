@@ -10,6 +10,7 @@ import { emptySample, type RiverField } from '../sim/river/field.ts';
 import type { Snapshot } from '../sim/sim.ts';
 import { CameraRig } from './camera.ts';
 import { CargoView } from './cargo.ts';
+import { SprayView } from './fx/spray.ts';
 import { isLookKey, LOOK, type LookKey } from './look.ts';
 import { Pipeline, type PostFrame } from './post/pipeline.ts';
 import { PropsView } from './props.ts';
@@ -59,6 +60,7 @@ export class View {
   private water: WaterView | null = null;
   private terrain: TerrainView | null = null;
   private props: PropsView | null = null;
+  private spray: SprayView | null = null;
   private readonly raft = new RaftView();
   private readonly cargo = new CargoView();
   private readonly standIn = new StandIn();
@@ -67,6 +69,8 @@ export class View {
   private readonly wakes = new Wakes();
   private readonly blade = new Vector3();
   private lastTime = 0;
+  /** Where the camera was last frame: spray is warmed up where it jumps to. */
+  private readonly lastEye = new Vector3(1e9, 0, 0);
   private waterDebug: WaterDebug = 'off';
   private readonly frameTimes: number[] = [];
   private renderCpu = 0;
@@ -117,9 +121,11 @@ export class View {
     this.river = river;
     this.water = new WaterView(river, this.sky.envCube.texture, this.waterTextures, this.quality, this.ripples);
     this.water.setDebug(this.waterDebug);
-    this.terrain = new TerrainView(river, this.quality.terrainStep);
-    this.props = new PropsView(river, this.terrain.ground, this.quality.trees, this.quality.rocks);
-    this.scene.add(this.water.group, this.terrain.group, this.props.group);
+    this.terrain = new TerrainView(river, this.quality.terrainStep, this.quality.tier === 'phone' ? 128 : 256);
+    const q = this.quality;
+    this.props = new PropsView(river, this.terrain.ground, { trees: q.trees, rocks: q.rocks, grass: q.grass }, this.terrain.textures);
+    this.spray = new SprayView(river, this.quality.spray, this.quality.spray / 900, this.waterTextures.foam);
+    this.scene.add(this.water.group, this.terrain.group, this.props.group, this.spray.mesh);
     this.rig.snap();
   }
 
@@ -129,7 +135,11 @@ export class View {
       this.scene.remove(part.group);
       part.dispose();
     }
-    this.water = this.terrain = this.props = null;
+    if (this.spray) {
+      this.scene.remove(this.spray.mesh);
+      this.spray.dispose();
+    }
+    this.water = this.terrain = this.props = this.spray = null;
   }
 
   setTime(hours: number): void {
@@ -159,7 +169,8 @@ export class View {
   /** The water parity check (src/render/water/parity.ts): the GPU's surface against the sim's, at 64 points. */
   parity(): ParityResult | null {
     if (!this.water || !this.river) return null;
-    return checkParity(this.renderer, this.river, this.water.chunks(), this.water.bake.texture);
+    const bake = this.water.bake;
+    return checkParity(this.renderer, this.river, this.water.chunks(), bake.texture, Math.max(bake.ds, (2 * bake.layout.halfSpan) / (bake.cols - 1)));
   }
 
   /** GPU timing per pass, for ?debug=render and the perf runs. */
@@ -222,6 +233,10 @@ export class View {
       const sources = this.wakes.collect(this.river, prev, next, a, this.p.x, this.p.z, this.raft.bladeWorld(this.blade), gameDt);
       this.water.stepRipples(this.renderer, this.p.x, this.p.z, surface, gameDt, sources);
     }
+    const eye = this.rig.camera.position;
+    if (this.spray && eye.distanceTo(this.lastEye) > 40) this.spray.prewarm(eye.x, eye.z);
+    this.lastEye.copy(eye);
+    this.spray?.step(gameDt, eye.x, eye.z);
     this.draw(time, surface);
     this.renderCpu = performance.now() - started;
     if (dt > 0) {
@@ -237,6 +252,7 @@ export class View {
     this.sky.follow(this.rig.focus, time);
     const water = this.water;
     water?.update(time, this.sky);
+    this.props?.update(time);
     const post = this.post;
     post.exposure = this.sky.exposure;
     post.toneMap = LOOK.toneMap;
@@ -257,7 +273,11 @@ export class View {
     post.grade.contrast = LOOK.contrast;
     post.grade.warmth = LOOK.warmth;
     post.grade.shadowTint = LOOK.shadowTint;
-    this.pipeline.render(this.scene, camera, post, (copy, size) => water?.setFrame(copy, size, camera));
+    const spray = this.spray, sky = this.sky;
+    this.pipeline.render(this.scene, camera, post, (copy, size) => {
+      water?.setFrame(copy, size, camera);
+      spray?.update(sky.sunDir, sky.sunLight, sky.skyLight, copy, size);
+    });
     this.lastInfo = { calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles };
   }
 

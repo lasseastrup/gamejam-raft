@@ -143,7 +143,7 @@ export class SkyRig {
     const horizon = horizonRadiance(this.sunDir, this.params());
     this.fogColor.setRGB(horizon[0], horizon[1], horizon[2]);
     // Mist lies in the valley at dawn and burns off by mid-morning; a little gathers again at dusk.
-    const dawn = MathUtils.smoothstep(hours, 9.5, 6.5) * (hours < 13 ? 1 : 0) + MathUtils.smoothstep(hours, 17.5, 20) * 0.4;
+    const dawn = (1 - MathUtils.smoothstep(hours, 6.5, 9.5)) * (hours < 13 ? 1 : 0) + MathUtils.smoothstep(hours, 17.5, 20) * 0.4;
     this.mist = LOOK.mist * (1 + LOOK.mistDawn * dawn);
 
     // The land's brightness: its albedo under the sun and the sky (what it bounces back up).

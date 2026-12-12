@@ -9,6 +9,7 @@ import type { RiverField } from '../../sim/river/field.ts';
 import { LAYER_WATER } from '../layers.ts';
 import { LOOK } from '../look.ts';
 import type { Quality } from '../quality.ts';
+import { FallsView, syncFalls } from './falls.ts';
 import { bakeField, type FieldBake } from './field.ts';
 import { ribbonLayout } from './layout.ts';
 import { WATER_DEBUG, type WaterDebug, waterMaterial } from './material.ts';
@@ -51,10 +52,13 @@ export class WaterView {
   private debug: WaterDebug = 'off';
   private readonly quality: Quality;
   private readonly ripples: RippleSim | null;
+  private readonly falls: FallsView;
+  private readonly envCube: Texture;
 
   constructor(river: RiverField, envCube: Texture, textures: WaterTextures, quality: Quality, ripples: RippleSim | null) {
     this.quality = quality;
     this.ripples = ripples;
+    this.envCube = envCube;
     const layout = ribbonLayout(river);
     this.bake = bakeField(river, layout, { ds: quality.fieldStep, cols: quality.fieldCols });
     this.material = waterMaterial();
@@ -68,13 +72,16 @@ export class WaterView {
     u.uField.value = this.bake.texture;
     u.uDetail.value = quality.waterDetail ? 1 : 0;
     for (let i = 0; i < layout.chunks; i++) {
-      const mesh = new Mesh(chunkGeometry(river, this.bake, i, { step: 2, cols: 20 }), this.material);
+      const fineStep = quality.tier === 'phone' ? 1 : 0.6;
+      const mesh = new Mesh(chunkGeometry(river, this.bake, i, { step: 2, fineStep, cols: 20 }), this.material);
       mesh.layers.set(LAYER_WATER);
       mesh.receiveShadow = true;
       this.meshes.push(mesh);
       this.group.add(mesh);
     }
     ripples?.setRiver(this.meshes, this.bake.texture);
+    this.falls = new FallsView(river);
+    this.group.add(this.falls.group);
   }
 
   /** Steps the wakes around (x, z) by `dt` seconds, pushed by `sources`, and hands them to the material. */
@@ -108,6 +115,8 @@ export class WaterView {
     u.uFoamAmount.value = LOOK.foamAmount;
     u.uFoamScale.value = LOOK.foamScale;
     u.uCaustic.value = LOOK.caustics * (this.quality.caustics ? 1 : 0);
+    // Phones get one cheap layer of caustics; the others the sharper web where two layers cross.
+    u.uCausticLayers.value = this.quality.tier === 'phone' ? 1 : 2;
     u.uShoreFade.value = LOOK.shoreFade;
     u.uSSR.value = this.quality.ssrSteps > 0 ? LOOK.ssr : 0;
     u.uSSRSteps.value = this.quality.ssrSteps;
@@ -126,6 +135,7 @@ export class WaterView {
     (u.uCameraWorld.value as typeof camera.matrixWorld).copy(camera.matrixWorld);
     const p = camera.projectionMatrix.elements;
     (u.uProjScale.value as Vector2).set(1 / p[0], 1 / p[5]);
+    if (this.falls.count) syncFalls(this.falls, this.material, this.envCube);
   }
 
   setDebug(mode: WaterDebug): void {
@@ -139,6 +149,7 @@ export class WaterView {
 
   dispose(): void {
     this.ripples?.clearRiver();
+    this.falls.dispose();
     for (const m of this.meshes) m.geometry.dispose();
     this.material.dispose();
     this.bake.texture.dispose();

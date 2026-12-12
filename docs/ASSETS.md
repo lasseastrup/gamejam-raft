@@ -18,4 +18,8 @@ public, so only what we may publish goes in.
 
 | File | What | Origin | Licence |
 |---|---|---|---|
-| | *(nothing yet)* | | |
+| *(none: made at load)* `src/render/water/textures.ts` | The water's normal map, foam lace and caustics | Procedural: seeded noise and Worley cells in code | Ours (the repository's licence) |
+| *(none: made at load)* `src/render/ground.ts` | The ground's five layers (grass, earth, gravel, sand, rock): albedo and height | Procedural: seeded noise, Worley cells and painted blades in code | Ours |
+| *(none: made at load)* `src/render/post/grade.ts` | The 32³ colour-grading LUT | Computed from the look's grade numbers | Ours |
+| *(none: made at load)* `src/render/props.ts`, `src/render/fx/spray.ts` | Trees, bushes, grass, rocks; spray and mist sprites | Procedural geometry and shaders in code | Ours |
+| *(from three.js)* `three/examples/jsm/postprocessing/SMAAPass.js`, `three/examples/jsm/shaders/GTAOShader.js` | SMAA's area and search textures; GTAO's noise | Shipped inside three.js (embedded data, no files of ours) | MIT (three.js) |

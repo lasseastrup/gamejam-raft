@@ -1,0 +1,111 @@
+{
+  "desktop": {
+    "width": 1600,
+    "height": 900
+  },
+  "tolerance": {
+    "mean": 3,
+    "changed": 0.04
+  },
+  "shots": [
+    {
+      "name": "follow-morning",
+      "tier": "high",
+      "hours": 7.3,
+      "camera": "follow",
+      "ticks": 400,
+      "note": "the game's camera at the top of the lab river, low sun and valley mist"
+    },
+    {
+      "name": "follow-noon",
+      "tier": "high",
+      "hours": 12.5,
+      "camera": "follow",
+      "ticks": 400,
+      "note": "high sun: depth colour and caustics"
+    },
+    {
+      "name": "rocks-morning",
+      "tier": "high",
+      "hours": 8.0,
+      "camera": "rocks",
+      "ticks": 400,
+      "note": "the rock garden: foam trails and wakes behind boulders"
+    },
+    {
+      "name": "waves-noon",
+      "tier": "high",
+      "hours": 12.5,
+      "camera": "waves",
+      "ticks": 400,
+      "note": "standing waves in the rapids"
+    },
+    {
+      "name": "lip-noon",
+      "tier": "high",
+      "hours": 13.0,
+      "camera": "lip",
+      "ticks": 400,
+      "note": "over the 3 m waterfall's lip"
+    },
+    {
+      "name": "falls-morning",
+      "tier": "high",
+      "hours": 8.0,
+      "camera": "falls",
+      "ticks": 400,
+      "note": "the curtain and plunge pool"
+    },
+    {
+      "name": "falls-evening",
+      "tier": "high",
+      "hours": 18.7,
+      "camera": "falls",
+      "ticks": 400,
+      "note": "the curtain against the low sun"
+    },
+    {
+      "name": "pool-evening",
+      "tier": "high",
+      "hours": 18.4,
+      "camera": "pool",
+      "ticks": 400,
+      "note": "reflections and glitter on the wide pool"
+    },
+    {
+      "name": "island-noon",
+      "tier": "high",
+      "scenario": "fork",
+      "hours": 11.5,
+      "camera": "island",
+      "ticks": 200,
+      "note": "a fork: the island between a fast and a slow channel"
+    },
+    {
+      "name": "bank-noon",
+      "tier": "medium",
+      "hours": 12.0,
+      "camera": "bank",
+      "ticks": 400,
+      "note": "medium tier: the raft from the bank"
+    },
+    {
+      "name": "phone-follow-noon",
+      "tier": "phone",
+      "device": "phone",
+      "hours": 12.5,
+      "camera": "follow",
+      "ticks": 400,
+      "note": "phone tier on an emulated Pixel 8"
+    },
+    {
+      "name": "phone-falls-evening",
+      "tier": "phone",
+      "device": "phone",
+      "hours": 18.7,
+      "camera": "falls",
+      "ticks": 400,
+      "note": "phone tier: the waterfall"
+    }
+  ]
+}
