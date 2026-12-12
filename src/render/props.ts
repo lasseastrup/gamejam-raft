@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Rng } from '../sim/core/rng.ts';
 import { emptySample, type RiverField } from '../sim/river/field.ts';
 import type { Ground } from './terrain.ts';
-import { extendedCentre } from './water.ts';
+import { extendedCentre } from './water/layout.ts';
 
 function paint(g: BufferGeometry, color: Color, shadeTop = 0): BufferGeometry {
   const pos = g.getAttribute('position');

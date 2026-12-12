@@ -6,7 +6,7 @@ import {
 } from 'three';
 import { emptySample, type RiverField, type RiverSample } from '../sim/river/field.ts';
 import { fbm, valueNoise } from './noise.ts';
-import { EXTEND_DOWN, EXTEND_UP, extendedCentre } from './water.ts';
+import { EXTEND_DOWN, EXTEND_UP, extendedCentre } from './water/layout.ts';
 
 /** m of terrain past the river's bounding box at fine spacing, and in all. */
 const FINE_MARGIN = 90;
@@ -26,8 +26,6 @@ const BED_COLUMNS = 12;
 const BANK_STEP = 2;
 const BANK_CHUNK = 24;
 
-/** Per metre of water, how much red, green and blue the water takes out of the light reaching the bed and back. */
-const ABSORB = [0.5, 0.16, 0.11];
 
 export interface Ground {
   /** The ground's height at (x, z). */
@@ -99,12 +97,9 @@ function groundColor(out: Color, x: number, z: number, h: number, surface: numbe
   const above = h - surface;
   const n = valueNoise(x / 6, z / 6, 3);
   if (above < -0.02) {
-    // The bed: gravel and sand, darkened and tinted by the water above it.
+    // The bed: gravel and sand. The water's colour is the water's job (src/render/water/): it absorbs the light on
+    // its way down and back, so the bed is coloured as it would be dry.
     out.copy(GRAVEL).lerp(MUD, valueNoise(x / 3, z / 3, 8) * 0.6);
-    const depth = -above;
-    out.r *= Math.exp(-ABSORB[0] * depth * 2);
-    out.g *= Math.exp(-ABSORB[1] * depth * 2);
-    out.b *= Math.exp(-ABSORB[2] * depth * 2);
     return out;
   }
   out.copy(GRASS).lerp(GRASS_DRY, fbm(x / 40, z / 40, 3, 21) * 0.7 * Math.min(1, above / 6));

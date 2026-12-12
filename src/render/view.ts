@@ -1,7 +1,9 @@
 // Everything on screen, drawn from the sim's snapshots. The view reads the sim and never writes to it: each display
 // frame it draws between the last two snapshots by the fraction of a tick that has passed (docs/ARCHITECTURE.md §8).
+// The frame itself goes through the post pipeline (src/render/post/pipeline.ts): the world, then the water over a
+// copy of it, then the air, bloom, tone mapping and the grade.
 import {
-  AgXToneMapping, type DataTexture, MathUtils, PCFShadowMap, Quaternion, Scene, SRGBColorSpace, Vector2, Vector3,
+  Color, LinearSRGBColorSpace, MathUtils, NoToneMapping, PCFShadowMap, Quaternion, Scene, Vector2, Vector3,
   WebGLRenderer,
 } from 'three';
 import { emptySample, type RiverField } from '../sim/river/field.ts';
@@ -9,14 +11,15 @@ import type { Snapshot } from '../sim/sim.ts';
 import { CameraRig } from './camera.ts';
 import { CargoView } from './cargo.ts';
 import { isLookKey, LOOK, type LookKey } from './look.ts';
-import { waterNormalTexture } from './noise.ts';
+import { Pipeline, type PostFrame } from './post/pipeline.ts';
 import { PropsView } from './props.ts';
 import type { Quality } from './quality.ts';
 import { RaftView } from './raft.ts';
 import { SkyRig } from './sky.ts';
 import { StandIn } from './standin.ts';
 import { TerrainView } from './terrain.ts';
-import { WaterView } from './water.ts';
+import { WaterTextures, WaterView } from './water/index.ts';
+import type { WaterDebug } from './water/material.ts';
 
 export interface ViewMetrics {
   tier: string;
@@ -24,6 +27,7 @@ export interface ViewMetrics {
   fps: number;
   frameMs: { p50: number; p95: number; max: number };
   renderCpuMs: number;
+  /** Every pass of the last frame: shadows, world, water, post. */
   drawCalls: number;
   triangles: number;
   geometries: number;
@@ -31,6 +35,8 @@ export interface ViewMetrics {
   pixelRatio: number;
   width: number;
   height: number;
+  /** GPU ms per pass (running means), when timing is on (?debug=render) and the browser can time. */
+  gpuMs: Record<string, number>;
 }
 
 function percentile(sorted: number[], p: number): number {
@@ -45,6 +51,7 @@ export class View {
   readonly sky: SkyRig;
   readonly quality: Quality;
   readonly gpu: string;
+  readonly pipeline: Pipeline;
   private river: RiverField | null = null;
   private water: WaterView | null = null;
   private terrain: TerrainView | null = null;
@@ -52,7 +59,8 @@ export class View {
   private readonly raft = new RaftView();
   private readonly cargo = new CargoView();
   private readonly standIn = new StandIn();
-  private readonly ripples: DataTexture;
+  private readonly waterTextures: WaterTextures;
+  private waterDebug: WaterDebug = 'off';
   private readonly frameTimes: number[] = [];
   private renderCpu = 0;
   private lastInfo = { calls: 0, triangles: 0 };
@@ -64,19 +72,28 @@ export class View {
   private readonly forward = new Vector3();
   private readonly size = new Vector2();
   private readonly sample = emptySample();
+  private readonly post: PostFrame;
 
   constructor(canvas: HTMLCanvasElement, quality: Quality, gpu: string) {
     this.quality = quality;
     this.gpu = gpu;
-    this.renderer = new WebGLRenderer({ canvas, antialias: quality.antialias, powerPreference: 'high-performance' });
+    // No MSAA: the pipeline draws into its own targets and anti-aliases at the end.
+    this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.maxPixelRatio));
-    this.renderer.toneMapping = AgXToneMapping;
-    this.renderer.outputColorSpace = SRGBColorSpace;
+    // The composite tone-maps and encodes; the renderer itself only ever draws linear light into targets.
+    this.renderer.toneMapping = NoToneMapping;
+    this.renderer.outputColorSpace = LinearSRGBColorSpace;
     this.renderer.shadowMap.enabled = quality.shadowMapSize > 0;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.sky = new SkyRig(this.renderer, this.scene, quality.shadowMapSize);
-    this.ripples = waterNormalTexture(quality.waterNormalSize);
+    this.pipeline = new Pipeline(this.renderer, quality);
+    this.sky = new SkyRig(this.renderer, this.scene, quality);
+    this.waterTextures = new WaterTextures(quality);
     this.scene.add(this.raft.group, this.raft.loose, this.cargo.group, this.standIn.group);
+    this.post = {
+      exposure: 0.1, toneMap: 0, bloom: 0, bloomThreshold: 1, ao: 0, vignette: 0, fogColor: new Color(),
+      sunColor: new Color(), sunDir: new Vector3(0, 1, 0), fogNear: 70, fogFar: 950, mist: 0, mistHeight: 9,
+      mistBase: 0, sunGlow: 0, grade: { saturation: 1, contrast: 0, warmth: 0, shadowTint: 0 },
+    };
     this.resize();
   }
 
@@ -85,7 +102,8 @@ export class View {
     if (river === this.river) return;
     this.clearRiver();
     this.river = river;
-    this.water = new WaterView(river, this.sky.envCube.texture, this.ripples, this.quality.waterDetail);
+    this.water = new WaterView(river, this.sky.envCube.texture, this.waterTextures, this.quality);
+    this.water.setDebug(this.waterDebug);
     this.terrain = new TerrainView(river, this.quality.terrainStep);
     this.props = new PropsView(river, this.terrain.ground, this.quality.trees, this.quality.rocks);
     this.scene.add(this.water.group, this.terrain.group, this.props.group);
@@ -119,9 +137,21 @@ export class View {
     return { ...LOOK, hours: this.sky.hours };
   }
 
+  /** Shows one of the water's debug views (flow, thickness, foam, ...; 'off' for the picture). */
+  setWaterDebug(mode: WaterDebug): void {
+    this.waterDebug = mode;
+    this.water?.setDebug(mode);
+  }
+
+  /** GPU timing per pass, for ?debug=render and the perf runs. */
+  setTiming(on: boolean): void {
+    this.pipeline.timer.enabled = on;
+  }
+
   /** Draws the world `alpha` of the way from `prev` to `next`. `time` is seconds of game time, for the water's motion. */
   render(prev: Snapshot, next: Snapshot, alpha: number, dt: number, time: number): void {
     const started = performance.now();
+    this.renderer.info.reset();
     const a = MathUtils.clamp(alpha, 0, 1);
     const pa = prev.raft.p, pb = next.raft.p;
     this.p.set(pa[0] + (pb[0] - pa[0]) * a, pa[1] + (pb[1] - pa[1]) * a, pa[2] + (pb[2] - pa[2]) * a);
@@ -157,11 +187,7 @@ export class View {
     const canvas = this.renderer.domElement;
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     this.rig.update(this.target, yaw, dt, aspect);
-    this.sky.follow(this.rig.focus, time);
-    this.water?.update(time, this.sky.sunDir, this.sky.sunLight, this.sky.skyLight);
-    this.renderer.toneMappingExposure = this.sky.exposure;
-    this.renderer.render(this.scene, this.rig.camera);
-    this.lastInfo = { calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles };
+    this.draw(time, surface);
     this.renderCpu = performance.now() - started;
     if (dt > 0) {
       this.frameTimes.push(dt * 1000);
@@ -169,11 +195,44 @@ export class View {
     }
   }
 
+  /** One frame through the pipeline, from wherever the camera rig is. */
+  draw(time: number, surface: number): void {
+    const camera = this.rig.camera;
+    camera.updateMatrixWorld();
+    this.sky.follow(this.rig.focus, time);
+    const water = this.water;
+    water?.update(time, this.sky);
+    const post = this.post;
+    post.exposure = this.sky.exposure;
+    post.toneMap = LOOK.toneMap;
+    post.bloom = LOOK.bloom;
+    post.bloomThreshold = LOOK.bloomThreshold;
+    post.ao = LOOK.ao;
+    post.vignette = LOOK.vignette;
+    post.fogColor.copy(this.sky.fogColor);
+    post.sunColor.copy(this.sky.sunLight);
+    post.sunDir.copy(this.sky.sunDir);
+    post.fogNear = LOOK.fogNear;
+    post.fogFar = LOOK.fogFar;
+    post.mist = this.sky.mist;
+    post.mistHeight = LOOK.mistHeight;
+    post.mistBase = surface;
+    post.sunGlow = LOOK.sunGlow;
+    post.grade.saturation = LOOK.saturation;
+    post.grade.contrast = LOOK.contrast;
+    post.grade.warmth = LOOK.warmth;
+    post.grade.shadowTint = LOOK.shadowTint;
+    this.pipeline.render(this.scene, camera, post, (copy, size) => water?.setFrame(copy, size, camera));
+    this.lastInfo = { calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles };
+  }
+
   resize(): void {
     const canvas = this.renderer.domElement;
     const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
     const size = this.renderer.getSize(this.size);
     if (size.x !== w || size.y !== h) this.renderer.setSize(w, h, false);
+    this.renderer.getDrawingBufferSize(this.size);
+    this.pipeline.setSize(this.size.x, this.size.y);
   }
 
   metrics(): ViewMetrics {
@@ -193,7 +252,13 @@ export class View {
       pixelRatio: this.renderer.getPixelRatio(),
       width: canvas.width,
       height: canvas.height,
+      gpuMs: this.pipeline.timer.results(),
     };
+  }
+
+  /** Forgets the frame times measured so far (the perf runs measure from a settled start). */
+  resetMetrics(): void {
+    this.frameTimes.length = 0;
   }
 
   dispose(): void {
@@ -202,7 +267,8 @@ export class View {
     this.cargo.dispose();
     this.standIn.dispose();
     this.sky.dispose();
-    this.ripples.dispose();
+    this.waterTextures.dispose();
+    this.pipeline.dispose();
     this.renderer.dispose();
   }
 }

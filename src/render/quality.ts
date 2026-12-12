@@ -5,11 +5,20 @@ export type QualityTier = 'phone' | 'medium' | 'high';
 
 export const TIERS: readonly QualityTier[] = ['phone', 'medium', 'high'];
 
+export interface Budget {
+  /** 95th-percentile frame time, ms. */
+  frameMs: number;
+  drawCalls: number;
+  triangles: number;
+}
+
 export interface Quality {
   tier: QualityTier;
   /** The highest devicePixelRatio drawn at; phones report 3 and cannot afford it. */
   maxPixelRatio: number;
-  antialias: boolean;
+  /** Shadows: cascades that cover the whole view (desktop), or one map that follows the raft (phones). */
+  shadows: 'cascades' | 'single';
+  /** Texels per side of each shadow map (each cascade has its own). */
   shadowMapSize: number;
   /** Trees and rocks along the banks. */
   trees: number;
@@ -18,22 +27,47 @@ export interface Quality {
   terrainStep: number;
   /** The water's second, finer layer of flowing ripples. */
   waterDetail: boolean;
-  /** Pixels of the water's normal texture, per side. */
+  /** Pixels of the water's normal and foam textures, per side. */
   waterNormalSize: number;
+  /** The field texture: m between rows along the river, texels across. */
+  fieldStep: number;
+  fieldCols: number;
+  /** Steps of the water's screen-space reflection march (0: the sky's reflection only). */
+  ssrSteps: number;
+  /** Caustics under the water. */
+  caustics: boolean;
+  /** Texels per side of the wake simulation around the raft (it covers 64 m). */
+  ripples: number;
+  /** The scene copy the water refracts, as a share of the frame's resolution. */
+  refraction: number;
+  /** Bloom's mip levels (0: none). */
+  bloomLevels: number;
+  /** Ambient occlusion: at the frame's resolution, at half of it, or none. */
+  ao: 'full' | 'half' | 'off';
+  /** Anti-aliasing in the post pipeline. */
+  aa: 'smaa' | 'fxaa' | 'none';
+  /** What this tier must hold on its target device (docs/LOOK.md §7). */
+  budget: Budget;
 }
 
 const QUALITY: Record<QualityTier, Quality> = {
   high: {
-    tier: 'high', maxPixelRatio: 2, antialias: true, shadowMapSize: 2048, trees: 1100, rocks: 320, terrainStep: 2,
-    waterDetail: true, waterNormalSize: 256,
+    tier: 'high', maxPixelRatio: 2, shadows: 'cascades', shadowMapSize: 2048, trees: 1100, rocks: 320, terrainStep: 2,
+    waterDetail: true, waterNormalSize: 256, fieldStep: 0.5, fieldCols: 128, ssrSteps: 28, caustics: true, ripples: 512,
+    refraction: 1, bloomLevels: 6, ao: 'full', aa: 'smaa',
+    budget: { frameMs: 8, drawCalls: 400, triangles: 2_000_000 },
   },
   medium: {
-    tier: 'medium', maxPixelRatio: 1.5, antialias: true, shadowMapSize: 1024, trees: 700, rocks: 200, terrainStep: 2.5,
-    waterDetail: true, waterNormalSize: 256,
+    tier: 'medium', maxPixelRatio: 1.5, shadows: 'cascades', shadowMapSize: 1024, trees: 700, rocks: 200, terrainStep: 2.5,
+    waterDetail: true, waterNormalSize: 256, fieldStep: 0.5, fieldCols: 96, ssrSteps: 14, caustics: true, ripples: 256,
+    refraction: 1, bloomLevels: 5, ao: 'half', aa: 'fxaa',
+    budget: { frameMs: 16.7, drawCalls: 300, triangles: 1_200_000 },
   },
   phone: {
-    tier: 'phone', maxPixelRatio: 1.5, antialias: false, shadowMapSize: 1024, trees: 380, rocks: 110, terrainStep: 3,
-    waterDetail: false, waterNormalSize: 128,
+    tier: 'phone', maxPixelRatio: 1.5, shadows: 'single', shadowMapSize: 1024, trees: 380, rocks: 110, terrainStep: 3,
+    waterDetail: false, waterNormalSize: 128, fieldStep: 1, fieldCols: 64, ssrSteps: 0, caustics: true, ripples: 128,
+    refraction: 0.5, bloomLevels: 4, ao: 'off', aa: 'fxaa',
+    budget: { frameMs: 33.3, drawCalls: 150, triangles: 400_000 },
   },
 };
 
@@ -45,7 +79,7 @@ export function isQualityTier(value: string | null | undefined): value is Qualit
   return value === 'phone' || value === 'medium' || value === 'high';
 }
 
-/** The GPU's name, from a throwaway context (the real one's antialiasing depends on the answer). */
+/** The GPU's name, from a throwaway context. */
 export function gpuName(): string {
   try {
     const canvas = document.createElement('canvas');
