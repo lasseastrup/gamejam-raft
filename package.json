@@ -21,15 +21,22 @@
     "rp": "node tools/rp.ts",
     "replay": "node tools/replay.ts",
     "smoke": "node tools/smoke.ts",
-    "check": "node tools/check.ts"
+    "check": "node tools/check.ts",
+    "art:bear": "node tools/art-bear.ts",
+    "verify:bear": "node tools/verify-bear.ts",
+    "filmstrip": "node tools/filmstrip.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-deterministic-compat": "^0.21.0",
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@types/node": "^24.19.5",
     "@types/three": "^0.187.0",
+    "meshoptimizer": "^1.3.0",
     "playwright-core": "^1.66.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
