@@ -1,12 +1,14 @@
 // What building shows (src/sim/raft/build.ts, src/sim/structures/slipway.ts): the ghost of the piece the bear holds,
 // where it would snap and turned the way it would go, green where it may go and red where it may not; the lanterns and
 // bumpers on the raft; and the post office's slipway: its jetty on piles, the slip's head beam, the lever, and the pile
-// of pieces laid out on the jetty. Plain stylised wood, rope and rubber, like the raft. RaftView hosts it.
+// of pieces laid out on the jetty; and a scenario's fixed blocks (the bear's yard) as plain stone. Plain stylised wood,
+// rope and rubber, like the raft. RaftView hosts it.
 import {
   BoxGeometry, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, Group, InstancedMesh, type Material, Matrix4,
   Mesh, MeshStandardMaterial, type Object3D, Quaternion, SphereGeometry, TorusGeometry, Vector3,
 } from 'three';
 import { Rng } from '../sim/core/rng.ts';
+import type { PlacedBlock } from '../sim/physics/blocks.ts';
 import type { Slot } from '../sim/raft/build.ts';
 import { BUILD, SLIPWAY } from '../sim/rules/build.ts';
 import { NET } from '../sim/rules/cargo.ts';
@@ -28,6 +30,8 @@ const BOLLARD = 0.3;
 /** rad: the lever's handle leans upstream while set and downstream once pulled. */
 const LEVER_SET = -0.5;
 const LEVER_PULLED = 0.65;
+/** No blocks: one list, so a snapshot without them changes nothing frame to frame. */
+const NO_BLOCKS: readonly PlacedBlock[] = [];
 
 export class BuildView {
   /** In the raft's frame: RaftView adds it to its group. */
@@ -47,6 +51,9 @@ export class BuildView {
   private readonly carried = new Group();
   private carriedKey = '';
   private lever: Group | null = null;
+  /** In the world: the blocks, rebuilt when the list changes (the sim hands over the same list every tick). */
+  private readonly blocks = new Group();
+  private blocksOf: readonly PlacedBlock[] | null = null;
   /** Instanced meshes RaftView built for this view: they share its geometry, so only they are disposed. */
   private readonly borrowed = new Map<Object3D, InstancedMesh[]>();
   private readonly geometries = {
@@ -71,6 +78,7 @@ export class BuildView {
     paint: new MeshStandardMaterial({ color: new Color(0.72, 0.12, 0.08), roughness: 0.55 }),
     brass: new MeshStandardMaterial({ color: new Color(0.55, 0.42, 0.18), roughness: 0.4, metalness: 0.7 }),
     glass: new MeshStandardMaterial({ color: new Color(1, 0.82, 0.5), emissive: new Color(1, 0.62, 0.25), emissiveIntensity: 1.6 }),
+    stone: new MeshStandardMaterial({ color: new Color(0.34, 0.33, 0.31), roughness: 0.92 }),
   };
 
   constructor(cells: CellBuilder) {
@@ -78,7 +86,7 @@ export class BuildView {
     this.ghost.visible = false;
     this.onRaft.add(this.ghost, this.fittings);
     this.carried.visible = false;
-    this.world.add(this.pile, this.carried);
+    this.world.add(this.pile, this.carried, this.blocks);
   }
 
   /** The piece in the bear's paws (null: none), resting on them as it would lie on the jetty, at `at` turned `q`. */
@@ -96,10 +104,25 @@ export class BuildView {
   }
 
   /** Brings what it draws up to date with a snapshot: rebuilt only when it changes, placed every frame. */
-  set(fittings: Fittings, ghost: Slot | null, slipway: SlipwaySnapshot | null): void {
+  set(fittings: Fittings, ghost: Slot | null, slipway: SlipwaySnapshot | null, blocks: readonly PlacedBlock[] = NO_BLOCKS): void {
     this.setGhost(ghost);
     this.setFittings(fittings);
     this.setSlipway(slipway);
+    this.setBlocks(blocks);
+  }
+
+  private setBlocks(blocks: readonly PlacedBlock[]): void {
+    if (blocks === this.blocksOf) return;
+    this.blocksOf = blocks;
+    this.blocks.clear();
+    for (const b of blocks) {
+      const m = new Mesh(this.geometries.box, this.materials.stone);
+      m.position.fromArray(b.p);
+      m.quaternion.fromArray(b.q);
+      m.scale.set(b.half[0] * 2, b.half[1] * 2, b.half[2] * 2);
+      m.castShadow = m.receiveShadow = true;
+      this.blocks.add(m);
+    }
   }
 
   private setGhost(slot: Slot | null): void {
@@ -318,6 +341,7 @@ export class BuildView {
 
   dispose(): void {
     for (const g of [this.ghost, this.fittings, this.pile, this.carried]) this.empty(g);
+    this.blocks.clear();
     if (this.slipway) this.empty(this.slipway);
     for (const g of Object.values(this.geometries)) g.dispose();
     for (const m of Object.values(this.materials)) m.dispose();

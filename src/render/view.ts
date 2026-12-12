@@ -202,6 +202,11 @@ export class View {
   }
 
   /** GPU timing per pass, for ?debug=render and the perf runs. */
+  /** The rigged bear once its model has loaded: the bear playground's animation viewer and emotes reach it here. */
+  get bearView(): BearView | null {
+    return this.bear;
+  }
+
   setTiming(on: boolean): void {
     this.pipeline.timer.enabled = on;
   }

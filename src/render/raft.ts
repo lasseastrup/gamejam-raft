@@ -187,8 +187,8 @@ export class RaftView {
    * Rebuilds the meshes when the raft's pieces change, or a cell looks more battered; with the rest of the snapshot, it
    * also draws what building shows (render/build.ts).
    */
-  setRaft(raft: RaftSnapshot, world?: Pick<Snapshot, 'ghost' | 'slipway'>): void {
-    this.extras.set(raft.fittings, world?.ghost ?? null, world?.slipway ?? null);
+  setRaft(raft: RaftSnapshot, world?: Pick<Snapshot, 'ghost' | 'slipway' | 'blocks'>): void {
+    this.extras.set(raft.fittings, world?.ghost ?? null, world?.slipway ?? null, world?.blocks);
     const key = raft.cells.map((c) => `${c.i},${c.j},${c.kind},${wornStage(c.hp)}`).join(';') + '|' +
       raft.ballast.map((b) => `${b.x},${b.z},${b.kg}`).join(';') + '|' + raft.nets.map((n) => `${n.x},${n.z}`).join(';');
     if (key === this.key) return;
