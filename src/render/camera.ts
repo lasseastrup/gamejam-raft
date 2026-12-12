@@ -51,7 +51,10 @@ export const RIVER_CAMERA = {
   dock: { from: 45, full: 25, past: -4, gone: -15, widen: 0.2, toward: 0.5, most: 0.3 },
   /** The bear away from the raft (overboard, ashore): from `free` m off, lean toward it and widen, fully at `far`. */
   stray: { free: 4, far: 12, toward: 0.45, widen: 6 },
-  /** Banks: keep the line from the camera to the bear's head (`head` m above the deck) `clear` m above the ground. */
+  /**
+   * Banks and falls: keep the line from the camera to the bear's head (`head` m above the deck) `clear` m above the
+   * ground and the water, and the camera `cameraClear` m; rise at `rise` rad/s, sink back at `fall`.
+   */
   bank: { samples: 12, head: 1.2, clear: 1, cameraClear: 2.5, rise: 5, fall: 0.8 },
   /** rad/s, the springs' natural frequencies: how quickly each part settles (critically damped, no overshoot). */
   smooth: { focus: 4, frame: 1.5, speed: 1, build: 1.2, lateral: 1.5 },
@@ -213,8 +216,9 @@ export class CameraRig {
     let s = 0;
     if (river) s = river.sample(target.x, target.z, this.sample, this.sample.segment).s;
 
-    // Building: held in the post office's slip, or stopped beside a landing's post. Until the sim says when the raft
-    // is moored at a landing (M3b's landings), stopped means slower than `landingSpeed` within `landingRange` of it.
+    // Building: held in the post office's slip, or stopped beside a landing's post. Until the snapshot says when the
+    // raft is moored at a landing (the run's phases, M4), stopped means slower than `landingSpeed` within
+    // `landingRange` of the post.
     let building = 0;
     const slip = next.slipway;
     if (slip?.held) {

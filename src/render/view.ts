@@ -116,7 +116,10 @@ export class View {
     this.resize();
   }
 
-  /** Builds the water, ground and props for a river; nothing happens if it is the river already shown. */
+  /**
+   * Builds the water, ground and props for a river, the whole of it at once; nothing happens if it is the river
+   * already shown. Streaming chunks round the raft would start here (docs/ARCHITECTURE.md §6 says why not yet).
+   */
   setRiver(river: RiverField): void {
     if (river === this.river) return;
     this.clearRiver();
