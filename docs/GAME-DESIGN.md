@@ -45,7 +45,16 @@ What the bear earns buys better pieces and boons for the next morning.
   average), a landing after each of the first two and the harbour's bay at the mouth: 1.0–1.4 km in all. Each
   stretch starts with a glide; the first never has a waterfall, and fewer narrows and rapids. Each stretch has two
   docks, a landing a trading post's longer jetty, the harbour a pier, and reaching 20 m into the harbour's bay ends
-  the run. The phases, the clock, the shop, boons and contracts are still to come (M4).
+  the run.
+- **The loop, built (M4)** (`src/sim/post/`, numbers in `src/sim/rules/post.ts`). The run's phase is where the raft
+  is: the post office until the launch (the slipway's lever, or leaving the office pool), then the stretches,
+  landings and the harbour. The post office's board offers 5 contracts and the bear takes 3 (and may put one back
+  before the launch); each taken contract's package goes on the deck. At a landing, tying up at the trading post
+  opens its counter: one boon of three, a shop of 4 (seeded from a pool the unlocks widen), and 3 new contracts, up
+  to 5 carried. The clock starts at 07:00 at the launch and stands still before it; a game hour is 70 s; dusk at
+  18:30, dark at 20:00, and late arrivals count. A run ends at the harbour: past the pier's end, or tied up there
+  with nothing more owed. The page shows the boards as menus and the clock and coins in a corner, and the sky
+  follows the clock.
 - **The clock.** The run starts at 07:00. One game hour lasts 70 s, so dusk comes about 15 minutes in. After dark
   the river is harder to read (lanterns help), and arriving late still counts. The light moving from dawn to dusk
   over a run is also one of the game's best looks.
@@ -319,6 +328,15 @@ packages that are not netted).
 | Live (a crate of chickens) | 15 kg | 40 | It wobbles. Drop it and the chickens run loose on the deck. |
 | Express (any of the above) | | × 1.5 | Must arrive before the next landing |
 
+**Deliveries, built (M4)** (`src/sim/post/`; the `dock-throw`, `mooring` and `landing` scenarios). A contract names
+a recipient at a dock downstream (a stretch's dock or the harbour's pier), and pays more the farther it goes (up to
+25 % over the table's pay). A package that comes to rest in its dock's basket pays × 1.5, on the dock's deck × 1,
+both × its condition (a ruined letter or broken jar pays nothing). In the river it is lost: a parcel floats and can
+be fished out, letters cannot. Passing a recipient's dock by 15 m fails the contract. An aimed throw within 20° of a
+basket and half its range of it bends into it. Use at a dock's post (within 3 m: a rope's throw) ties the raft up:
+it holds there for walking a package over or a still throw, and Use again casts off. Heavy, perishable, live and
+express packages are still to come.
+
 **Built so far** (`src/sim/cargo/`, numbers in `src/sim/rules/cargo.ts`; the `laden`, `knock`, `soaked` and `drop`
 scenarios). Every package is a box of real size and mass, so the water decides what floats: the heavy one sinks,
 the rest float and drift off with the current. On the deck a package stays where it is put until the raft shoves it
@@ -388,6 +406,13 @@ for fish, as a reason to leave the tiller in quiet water.
   reason to visit that cabin again.
 - **Records and seeds.** Best distance and best haul are kept. Every run has a seed (`?seed=` replays a river), and
   there is a daily seed.
+
+**Built (M4):** the 8 boons above (Tailwind is offered only once sails exist; Lucky Current adds driftwood, as there
+are no crates yet), stamps by the rules above, and 6 unlocks bought with them on the run's summary: Piggy Bank (10
+stamps, 10 more starting coins), Busy Board (15, one more contract on every board), Cooper (20, barrels in the
+shops), Big Pile (30, two more logs and a barrel on the starter pile), Smithy (40, bumpers and lanterns in the
+shops) and Otter Lore (60, the Double Lash and Lucky Current boons). The summary shows deliveries and pay, the river
+as a strip with where the run ended, and the stamps; the save keeps stamps and unlocks.
 
 **Why "one more run":**
 
@@ -459,4 +484,4 @@ All of these live in `src/sim/rules/` and are tuned with bots and the owner. The
 | Shop prices | log 8, barrel 12, plank 6, net 10, bumper 10, lantern 8, anchor 20, sail 25 |
 | Floating crate | 5–15 coins |
 | Unlocks | 10–60 stamps each |
-| Bot targets | The idle bot sinks within stretch 2 on at least 95 % of seeds. The helmsman reaches stretch 3 on at least 70 %. The courier reaches the harbour on 30–60 %. |
+| Bot targets | The idle bot sinks within stretch 2 on at least 95 % of seeds. The helmsman reaches stretch 3 on at least 70 %. The courier reaches the harbour on 30–60 %. Over 200 rivers (M4, 2026-12-12): idle 95 %, helmsman 95 %, courier 83 % (above its band). |

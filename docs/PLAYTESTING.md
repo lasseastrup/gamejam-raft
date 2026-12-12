@@ -46,8 +46,10 @@ the most important document after the architecture. Commands marked with a miles
   `break` event names the cells that broke and how many cells left with them. With cargo aboard, the line says how
   many packages are still aboard and whole (`6/6 packages whole aboard`), and `cargo` events say what befell each:
   `broken` (with the jolt that did it), `ruined` (wet too long), `overboard`, and `lost` (`why`: `sank` or
-  `drifted`). From M3a the line grows the run's story:
-  `seed 7 courier: harbour 19:12, 9/11 delivered, 3 pieces lost, 412 coins, hash 9f3c…`.
+  `drifted`). With contracts (M4) the line tells the run's story: the clock at the end, what was delivered of what
+  was taken, the coins it paid and the stamps it earned:
+  `seed 2 courier drift: finished at 690.5 s (16:39), 1149/1216 m, 0 hits, 0 cells lost, 2/6 delivered, 44 coins paid, 15 stamps, …`.
+  The run's JSON carries `summary` (`Sim.summary()`: deliveries, failures, pay, the strip, stamps).
 - **A run is about 0.07 ms per tick in Node**, so a whole run down a 1 km river takes about 1.5 s, and
   `npm run balance` spreads batches over worker threads. The physical hull (about 300 buoyancy columns on the starter raft) costs little of that.
 - **Bots press the same `InputFrame` a player does**: move vector, jump, crouch, grab, throw (with an aim), use.
@@ -76,13 +78,15 @@ the most important document after the architecture. Commands marked with a miles
   |---|---|
   | idle | Does nothing: the baseline, which proves the hazards bite. On generated rivers it drifts into rock gardens and rapids, where pins wear it down: on 1,000 seeds it gets through on 70 %, is wrecked on 8 % and capsizes on 3 % (over a waterfall the deck tips past 30°, the bear slides off it, and the raft, lighter at the stern, flips). On the other 19 % it ends stuck: pinned on rock or a bank by 1–2 m/s of water, which presses too lightly to wear it through. Its bear, standing by the tiller, stumbles in rough water and sometimes falls in; the heron brings it back. |
   | helmsman | Walks to the tiller and takes it (Use), swimming back and climbing aboard first if it is in the water, then works the oar as a player would. It plans a line 50 m ahead through the boulders, wide enough for its raft (`river/lines.ts`), and steers for where that line will be a few seconds on. Among rocks it back-ferries, the stern angled toward the line and the oar pulling back, which crosses fastest and slows the raft. In open water it rows ahead. Pinned on a rock, it back-rows and swings the stern toward the middle of the river. Everything goes through the oar's blade. |
-  | courier | From M3a. The helmsman, plus it leaves the tiller in safe moments to throw at docks, net cargo, catch driftwood and patch holes. It builds from a template at landings. |
+  | courier | Plays the run's loop (`bots/courier.ts`). At the post office it takes the three best-paying contracts. It steers as the helmsman does (`bots/helm.ts`), drawing its line toward a dock it has a package for (`LineQuery.prefer`), and 18 m above the dock leaves the tiller, fetches the package round whatever is in the way (`bots/deck.ts`, a walking grid over the deck), walks to the free spot nearest the basket, faces it and throws (the aim snaps onto the basket). A fragile package, and what is owed at the harbour, it delivers moored: it steers straight in for the last 15 m (`Helm.steer(obs, null, aimD)`), ties up with Use, throws from the still raft, and casts off. At each landing it ties up at the trading post, picks the boon it likes best (Tar Pot, Beaver Pal, Strong Arm, …), buys nets for its packages and logs for a worn raft, takes contracts by pay, nets what lies loose, and casts off. It reads `Observation.post` (docks, the deck's cells and nets) and picks with `InputFrame.choice`. Over 200 rivers it reaches the harbour on 83 % with 3.3 deliveries a run (2.8 of them into the basket). It does not yet catch driftwood or patch holes. |
   | chaos | Random inputs from its own seeded stream, to find crashes and stuck states. |
 
-- **`npm run balance`** checks the M3a done line today: the helmsman gets through on at least 80 % of seeds and
-  the idle bot does not. It reports hits and cells lost too. With stretches and deliveries (M4) it takes on the targets in
-  [GAME-DESIGN §10](GAME-DESIGN.md#10-first-version-numbers). It fails if a rules change moves the outcomes out of
-  range. Its report says which segment kinds the failures ended in, which is where to tune.
+- **`npm run balance`** checks the done lines: on full runs of generated rivers the M4 targets of
+  [GAME-DESIGN §10](GAME-DESIGN.md#10-first-version-numbers) (the idle bot sinks within stretch 2 on at least
+  95 %, the helmsman reaches stretch 3 on at least 70 %, the courier reaches the harbour on 30–60 %); on `--quick`,
+  that the courier finishes some run and delivers something. It reports hits, cells lost, and for the courier its
+  deliveries, pay and stamps. It fails if a rules change moves the outcomes out of range. Its report says which
+  segment kinds the failures ended in, which is where to tune.
 
 ## 4. Browser playtests
 
@@ -264,8 +268,18 @@ yet built.
   | `carry` | Letters, a parcel and a stove by the bear on the starter raft, and a log afloat 0.85 m off its right side, all moving with the water: grab, put down, carry the stove (both paws, slow, no jumping), throw (2 m quick, 9 m fully aimed), pick the log out of the water |
   | `spin` | The starter raft spinning at 1.5 rad/s with the bear standing off its middle: it rides the turn without creeping |
 
-  To come with their features: `dock-throw`, `rapids-entry`, `build-at-landing`, `long-jump-to-dock`. Tests,
-  playtests, sessions and dev pages all share them (`?scenario=narrows`).
+  | `dock-throw` | The starter raft moving with the water 30 m above the first dock, 3.5 m off its tip, with a parcel and letters for that dock on the deck and 20 coins: the courier throws both into the basket in about 40 s |
+  | `mooring` | The starter raft drifting onto the first dock's tip, 1.8 m off it, the bear by the deck's front corner nearest the post, a parcel for that dock aboard: Use ties up (the raft holds there, and the stuck rule spares it), Use again casts off and the raft drifts on |
+  | `landing` | The starter raft moving with the water 20 m above the first landing's trading post with 40 coins and letters for a dock further down: tie up at the post and the landing's counter opens (a boon, the shop, new contracts) |
+
+  To come with their features: `rapids-entry`, `build-at-landing`, `long-jump-to-dock`. Tests, playtests, sessions
+  and dev pages all share them (`?scenario=narrows`).
+- **Looking at the run's boards:** `rp goto "?seed=4&paused"` and `rp shot`: the post office's contract board over
+  the river (the page shows it to the player only; a bot or a tool driving picks without it). Pressing a row in the
+  page (`rp eval` with `document.querySelector('[data-key="contract:0"]').click()`) queues the pick for the next
+  tick. For a landing's counter, play a run to a trading post with the player as driver: `node tmp/…` scripts can
+  write the courier's frames (its picks left out) and the page can `window.__game.internals.game.tick(frame)` them;
+  the board opens on tying up. `state().post` has the phase, clock, coins, the open board and its offers.
 - **Looking at how a raft floats:** `rp reset --scenario barrels`, `rp step 200`, `rp shot --camera deck` (low and
   close from the rear quarter, where the waterline, floats and list show), then `rp act --move 0.3,0 --ticks 100` to
   walk the bear slowly to a side, where it stops at the edge, and shoot again (at a run it would go over).
@@ -294,7 +308,12 @@ yet built.
     it with its milestone); `observe()`: what a bot sees;
   - `pause()`, `resume()`, `step(n, input?)`, `advance(seconds)`, `speed(x)`, and `hold(input, ticks)` for scripted
     input on game time;
-  - `reset({ seed, scenario, bot })`, `setTime(hours)`; `setWeather()` comes with weather (M5);
+  - `reset({ seed, scenario, bot, unlocks })`, `setTime(hours)` (which also stops the sky following the run's
+    clock); `setWeather()` comes with weather (M5);
+  - `choose(code)`: a pick on the open board (`CHOICE` in `src/sim/input.ts`: `CONTRACT + i`, `SHOP + i`,
+    `BOON + i`, `DONE`) sent with the next tick; `step(n, { choice })` sends one with a scripted input.
+    `state().post` is the run's loop (phase, clock, coins, the open board and its offers, contracts, boons,
+    mooring) and `state().summary` the run's summary once it has ended;
   - `camera('follow' | 'wide' | 'top' | 'deck')`; `tune(key, value)` and `look()` for the look numbers in
     `src/render/look.ts` (rules tuning comes with the debug menu in M2);
   - `metrics()`: fps, frame-time percentiles, render CPU time, sim milliseconds per tick, draw calls, triangles, live
