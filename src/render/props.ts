@@ -6,7 +6,7 @@
 import {
   BufferGeometry, Color, ConeGeometry, CylinderGeometry, type DataArrayTexture, DoubleSide, Float32BufferAttribute,
   Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, type Material, MeshStandardMaterial,
-  Quaternion, Vector3,
+  Quaternion, Vector2, Vector3,
 } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Rng } from '../sim/core/rng.ts';
@@ -193,9 +193,24 @@ function rockGeometry(rng: Rng): BufferGeometry {
 }
 
 /** Sway in the wind: the higher a vertex above the shape's base, the further it moves (`uWind` = time, strength). */
-function windy(material: MeshStandardMaterial, wind: { value: Vector3 }, stiffness: number): void {
+function windy(material: MeshStandardMaterial, wind: { value: Vector3 }, stiffness: number, fade?: { value: Vector2 }): void {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWind = wind;
+    if (fade) {
+      // A screen-door fade by distance from the camera (uFade: hidden nearer than x, whole beyond y; off at 0): trees
+      // between the river camera and the raft thin out instead of filling a corner of the picture. Shadows stay.
+      shader.uniforms.uFade = fade;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+uniform vec2 uFade;`)
+        .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+if (uFade.y > 0.0) {
+  float keep = smoothstep(uFade.x, uFade.y, vViewPosition.z);
+  ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.0));
+  const float bayer[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+  if (keep < (bayer[cell.x + cell.y * 4] + 0.5) / 16.0) discard;
+}`);
+    }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
 uniform vec3 uWind;`)
@@ -213,7 +228,7 @@ uniform vec3 uWind;`)
   transformed.xz += vec2(1.0, 0.6) * sway * uWind.y * ${stiffness.toFixed(3)} * h * h;
 }`);
   };
-  material.customProgramCacheKey = () => `windy-${stiffness}`;
+  material.customProgramCacheKey = () => `windy-${stiffness}${fade ? '-fade' : ''}`;
 }
 
 /**
@@ -276,6 +291,7 @@ export class PropsView {
   private readonly disposables: { dispose(): void }[] = [];
   /** x: seconds, y: strength. */
   private readonly wind = { value: new Vector3(0, 1, 0) };
+  private readonly fade = { value: new Vector2(0, 0) };
 
   constructor(river: RiverField, ground: Ground, counts: PropCounts, textures: DataArrayTexture, seed = 1) {
     const rng = new Rng(seed, 'render:props');
@@ -298,7 +314,7 @@ export class PropsView {
     // Pines and birches.
     const pineGeo = pineGeometry(rng), birchGeo = birchGeometry(rng), bushGeo = bushGeometry(rng);
     const leafy = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
-    windy(leafy, this.wind, 0.025);
+    windy(leafy, this.wind, 0.025, this.fade);
     const pines = this.instanced(pineGeo, leafy, counts.trees, true);
     const birches = this.instanced(birchGeo, leafy, Math.ceil(counts.trees * 0.25), true);
     const bushes = this.instanced(bushGeo, leafy, Math.ceil(counts.trees * 0.4), true);
@@ -492,6 +508,11 @@ export class PropsView {
   /** The wind's clock and strength. */
   update(time: number, strength = 1): void {
     this.wind.value.set(time, strength, 0);
+  }
+
+  /** Thins out trees nearer the camera than about half of `distance` (m, the camera to the raft); 0 shows them all. */
+  setFade(distance: number): void {
+    this.fade.value.set(0.3 * distance, 0.62 * distance);
   }
 
   dispose(): void {
