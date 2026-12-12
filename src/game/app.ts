@@ -1,0 +1,309 @@
+// The game page around the run (docs/ARCHITECTURE.md §7): the title screen, pausing, the end of a run, Settings,
+// the records, and the sound. game.ts runs one run; this decides when runs start and what the player sees between
+// them. A page started by a tool (any of ?seed, ?scenario, ?bot, ?paused, ...) skips the title, and a tool calling
+// window.__game takes the page over: the title and menus close and the run keeps no records.
+import { AudioEngine } from '../audio/engine.ts';
+import { Cues } from '../audio/cues.ts';
+import { RiverSound } from '../audio/river.ts';
+import type { QualityTier } from '../render/quality.ts';
+import type { Sim } from '../sim/sim.ts';
+import type { EndNote, Hud } from '../ui/hud.ts';
+import type { Loading } from '../ui/loading.ts';
+import { painted } from '../ui/loading.ts';
+import { MenuNav } from '../ui/nav.ts';
+import { keycap, SettingsScreen } from '../ui/settings.ts';
+import { randomSeed, TitleScreen } from '../ui/title.ts';
+import { actionOfKey } from './bindings.ts';
+import type { Game } from './game.ts';
+import { firstPad, type Input, type InputDevice, isTyping, padMask } from './input.ts';
+import { install, installed, installHelp, setupInstall } from './install.ts';
+import type { Params } from './params.ts';
+import type { SaveData, SaveStore } from './save.ts';
+
+export type Scene = 'loading' | 'title' | 'play' | 'paused' | 'ended';
+
+/** How loud the water and the effects are in each scene, against their volumes. */
+const DUCK: Record<Scene, { water: number; effects: number }> = {
+  loading: { water: 0, effects: 0 },
+  title: { water: 0.6, effects: 0 },
+  play: { water: 1, effects: 1 },
+  paused: { water: 0.35, effects: 0.25 },
+  ended: { water: 0.7, effects: 1 },
+};
+
+export interface AppOptions {
+  params: Params;
+  game: Game;
+  input: Input;
+  hud: Hud;
+  save: SaveStore;
+  loading: Loading;
+  ui: HTMLElement;
+  /** The tier the page runs at, the one Auto picks here, and ?quality if the address sets one. */
+  tiers: { active: QualityTier; auto: QualityTier; url: QualityTier | null };
+}
+
+export class App {
+  readonly audio: AudioEngine;
+  readonly nav: MenuNav;
+  readonly title: TitleScreen;
+  readonly settings: SettingsScreen;
+  /** A tool used window.__game: the run is not the player's (no records, no pausing when the tab hides). */
+  toolTouched = false;
+  scene: Scene = 'loading';
+  private readonly params: Params;
+  private readonly game: Game;
+  private readonly input: Input;
+  private readonly hud: Hud;
+  private readonly save: SaveStore;
+  private readonly loading: Loading;
+  private readonly river: RiverSound;
+  private readonly cues: Cues;
+  /** The next run keeps this river (the address set it, or the player typed it) rather than rolling a new one. */
+  private seedFixed: boolean;
+  private busy = false;
+  private recorded: Sim | null = null;
+  private note: EndNote = { newBest: false };
+
+  constructor(o: AppOptions) {
+    this.params = o.params;
+    this.game = o.game;
+    this.input = o.input;
+    this.hud = o.hud;
+    this.save = o.save;
+    this.loading = o.loading;
+    this.seedFixed = o.params.seed !== null;
+    this.audio = new AudioEngine(o.tiers.active === 'phone');
+    this.river = new RiverSound(this.audio);
+    this.cues = new Cues(this.audio);
+    this.nav = new MenuNav(this.input);
+    this.nav.onSound = (s) => this.audio.play(`ui.${s}`);
+    this.hud.nav = this.nav;
+    this.title = new TitleScreen(o.ui, this.nav, {
+      play: (seed) => void this.play(seed),
+      rolled: (seed) => void this.rebuild(seed).then(() => this.title.markRolled(seed)),
+      settings: () => this.settings.openOn(),
+      install: () => void install(),
+    });
+    this.settings = new SettingsScreen(o.ui, { save: this.save, nav: this.nav, input: this.input, tiers: o.tiers, installHelp: installHelp() });
+
+    this.hud.actions = {
+      resume: () => this.resume(),
+      settings: () => this.settings.openOn(),
+      restart: () => void this.again(true),
+      again: () => void this.again(false),
+      title: () => void this.toTitle(),
+      pause: () => {
+        this.audio.play('ui.select');
+        this.togglePause();
+      },
+      mute: () => this.toggleMute(),
+    };
+    this.hud.endNote = () => this.note;
+    this.hud.glyph = (a) => keycap(this.input.device, a, this.input.keys, this.input.pad, this.settings.keyLayout);
+    this.input.onPause = () => this.togglePause();
+    this.input.onRestart = () => {
+      if (this.game.sim?.outcome && !this.busy) void this.again(false);
+    };
+    this.input.onKey = (code) => {
+      // M mutes, unless the player gave M to an action, or is typing a river number.
+      if (code === 'KeyM' && !actionOfKey(this.input.keys, code) && !isTyping(document.activeElement)) this.toggleMute();
+    };
+    this.input.onDevice = (d) => this.setDevice(d);
+    this.setDevice(this.input.device);
+
+    this.apply(this.save.data);
+    this.save.onChange((data) => this.apply(data));
+
+    // Sound wakes on the first touch, click or key (browsers keep it locked until then), and again after the phone
+    // took it away (a call, the lock screen).
+    const unlock = () => this.audio.unlock();
+    for (const type of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(type, unlock, { capture: true, passive: true });
+
+    setupInstall((can) => this.title.setInstallable(can && !installed()));
+    document.addEventListener('visibilitychange', () => {
+      // A phone call or another app: the run waits on the pause card instead of carrying on unseen.
+      if (document.hidden && this.scene === 'play' && this.playersRun()) this.togglePause();
+    });
+    this.game.onTick = (sim, snap) => this.cues.tick(sim, snap);
+    this.game.onFrame = (dt) => this.frame(dt);
+  }
+
+  /** After the first run is built: the title, or straight into the run. */
+  start(showTitle: boolean): void {
+    if (!showTitle || !this.game.sim) return;
+    this.game.loop.paused = true;
+    this.game.idle = true;
+    this.title.show(this.game.sim.seed, this.recordsLine(), this.seedFixed);
+  }
+
+  /** A tool called window.__game: the page is the tool's now. */
+  toolTook(): void {
+    if (this.toolTouched) return;
+    this.toolTouched = true;
+    if (this.settings.open) this.settings.close();
+    if (this.title.open) this.title.hide();
+    this.game.idle = false;
+  }
+
+  private playersRun(): boolean {
+    return !this.toolTouched && this.game.driver === 'player';
+  }
+
+  // ---- Runs --------------------------------------------------------------------------------------------------------
+
+  private async play(seed: number): Promise<void> {
+    if (this.busy) return;
+    this.seedFixed = this.title.chosen;
+    this.title.hide();
+    const sim = this.game.sim;
+    if (!sim || sim.seed !== seed || sim.tick > 0) await this.rebuild(seed);
+    this.go();
+  }
+
+  /** Another run: the same river (`same`, the pause card's Restart), or a new one unless the river is fixed. */
+  private async again(same: boolean): Promise<void> {
+    if (this.busy) return;
+    const sim = this.game.sim;
+    const seed = sim && (same || this.seedFixed) ? sim.seed : (this.params.seed ?? randomSeed());
+    this.game.pauseMenu = false;
+    this.hud.setPaused(false, false);
+    if (this.settings.open) this.settings.close();
+    await this.rebuild(seed);
+    this.go();
+  }
+
+  private async toTitle(): Promise<void> {
+    if (this.busy) return;
+    const sim = this.game.sim;
+    const seed = sim && this.seedFixed ? sim.seed : randomSeed();
+    this.game.pauseMenu = false;
+    this.hud.setPaused(false, false);
+    if (this.settings.open) this.settings.close();
+    this.game.idle = true;
+    await this.rebuild(seed);
+    this.title.show(seed, this.recordsLine(), this.seedFixed);
+  }
+
+  /** Builds the run for `seed` behind the loading veil; the clock waits until it is done. */
+  private async rebuild(seed: number): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    this.game.loop.paused = true;
+    try {
+      await this.loading.veil('Carving the river…');
+      await this.game.reset({ seed, scenario: this.params.scenario, bot: this.params.bot, ghost: this.params.ghost });
+      this.game.draw();
+      await painted();
+      this.loading.hide();
+    } catch (e) {
+      console.error(e);
+      this.loading.fail(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private go(): void {
+    this.game.idle = false;
+    this.game.pauseMenu = false;
+    this.game.loop.paused = false;
+    this.input.swallow();
+  }
+
+  togglePause(): void {
+    const sim = this.game.sim;
+    if (!sim || sim.outcome || this.title.open || this.busy) return;
+    const paused = !this.game.loop.paused;
+    this.game.loop.paused = paused;
+    this.game.pauseMenu = paused;
+    this.hud.setPaused(paused, false);
+  }
+
+  private resume(): void {
+    this.game.loop.paused = false;
+    this.game.pauseMenu = false;
+    this.hud.setPaused(false, false);
+    this.input.swallow();
+  }
+
+  // ---- Every frame -------------------------------------------------------------------------------------------------
+
+  private frame(dt: number): void {
+    const game = this.game, sim = game.sim;
+    if (!sim || !game.next) return;
+    this.scene = this.busy ? 'loading' : this.title.open ? 'title' : sim.outcome ? 'ended' : game.loop.paused ? 'paused' : 'play';
+    const duck = DUCK[this.scene];
+    this.audio.setDuck(duck.water, duck.effects);
+    if (this.audio.ctx) {
+      const m = game.view.rig.camera.matrixWorld.elements;
+      const len = Math.hypot(m[0], m[2]) || 1;
+      const ear = { x: game.next.raft.p[0], z: game.next.raft.p[2], rightX: m[0] / len, rightZ: m[2] / len };
+      this.cues.frame(ear);
+      this.river.update(sim.river, ear, dt);
+    } else {
+      this.cues.frame({ x: 0, z: 0, rightX: 1, rightZ: 0 });
+      // A gamepad press counts as the first input too, where the browser allows sound from it.
+      const pad = firstPad();
+      if (pad && padMask(pad) !== 0) this.audio.unlock();
+    }
+    if (sim.outcome && this.recorded !== sim) {
+      this.recorded = sim;
+      this.recordEnd(sim);
+    }
+  }
+
+  private recordEnd(sim: Sim): void {
+    this.note = { newBest: false };
+    if (!this.playersRun()) return;
+    const obs = sim.observe();
+    const finished = sim.outcome === 'finished';
+    const haul = finished ? obs.cargo.filter((c) => c.where === 'aboard' && c.condition > 0).length : 0;
+    const hadRuns = this.save.data.records.runs > 0;
+    const best = this.save.recordRun({ distance: obs.raft.s, haul, finished });
+    this.note = { newBest: best && hadRuns };
+  }
+
+  // ---- Settings, sound, devices ------------------------------------------------------------------------------------
+
+  private apply(data: SaveData): void {
+    const s = data.settings;
+    this.audio.setVolumes(s.volume, s.muted);
+    this.hud.setMuted(s.muted);
+    this.hud.hints = s.hints;
+    this.input.keys = s.keys;
+    this.input.pad = s.pad;
+    this.hud.refreshHint();
+  }
+
+  private toggleMute(): void {
+    const muted = !this.save.data.settings.muted;
+    this.save.update((d) => {
+      d.settings.muted = muted;
+    });
+    if (!muted) this.audio.play('ui.toggle');
+  }
+
+  private setDevice(d: InputDevice): void {
+    const body = document.body.classList;
+    for (const c of ['input-keyboard', 'input-gamepad', 'input-touch', 'input-mouse']) body.remove(c);
+    body.add(`input-${d}`);
+    this.hud.device = d;
+    this.hud.refreshHint();
+  }
+
+  private recordsLine(): string {
+    const r = this.save.data.records;
+    if (r.runs === 0) return '';
+    const harbour = r.finished ? ` · ${r.finished} to the harbour` : '';
+    return `Best ${r.bestDistance} m · ${r.runs} ${r.runs === 1 ? 'run' : 'runs'}${harbour}`;
+  }
+
+  /** One line for the ?debug panel. */
+  debugLine(): string {
+    const ctx = this.audio.ctx;
+    if (!ctx) return 'sound: waiting for the first input';
+    const l = this.river.levels;
+    return `sound ${ctx.state} · ${this.audio.playing} voices · river ${l.calm.toFixed(2)} ${l.current.toFixed(2)} ${l.rapids.toFixed(2)} ${l.falls.toFixed(2)} · ${this.scene}`;
+  }
+}

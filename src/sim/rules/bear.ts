@@ -185,7 +185,8 @@ export const THROW = {
  * Jolts: the ground's acceleration at the bear's feet (m/s²), averaged over `period` s. Above `push` the excess pushes the
  * bear the other way; above `stumble` it stumbles (`stumbleTime` s without control); above `knock` it is thrown
  * (`knockPop` m/s up) and knocked over (`downTime` s down, `upTime` s getting up). At a station it holds on below
- * `hold`.
+ * `hold`. A low bridge's deck that its head runs into as what it rides carries it on holds it back as hard as a jolt
+ * of `bonk`.
  */
 export const JOLT = {
   period: 0.1,
@@ -197,6 +198,7 @@ export const JOLT = {
   knockPop: 3,
   downTime: 0.8,
   upTime: 0.5,
+  bonk: 45,
 } as const;
 
 /**

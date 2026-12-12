@@ -101,15 +101,15 @@ describe('the river camera', () => {
   it('rises over the lip of a fall so the raft stays in sight in the pool below', async () => {
     // The first seed whose helmsman goes over a fall early enough to watch quickly. Two rigs watch the same run: one
     // sees the ground and the water, the other does not and so never rises.
-    const seed = Array.from({ length: 30 }, (_, i) => i + 1).find((n) => (generatedRiver(n).river.falls[0]?.s ?? Infinity) < 700);
-    expect(seed).toBeDefined();
+    const seed = Array.from({ length: 30 }, (_, i) => i + 1).find((n) => (generatedRiver(n).river.falls[0]?.s ?? Infinity) < 700) ?? 0;
+    expect(seed).toBeGreaterThan(0);
     const sim = await Sim.create({ seed });
     const ground = makeGround(sim.river);
     const rigs = [new CameraRig(), new CameraRig()];
     rigs[0].setWorld(sim.river, ground);
     rigs[1].setWorld(sim.river, null);
     for (const rig of rigs) rig.shakeScale = 0;
-    const bot = createBot('helmsman', seed as number);
+    const bot = createBot('helmsman', seed);
     const lip = sim.river.falls[0].s;
     const sample = emptySample(), probe = emptySample();
     const target = new Vector3();

@@ -122,6 +122,10 @@ uniform float uGlint;
 uniform float uReflect;
 uniform float uWake;
 uniform int uDebug;
+// The river's whirlpools (river/field.ts Whirlpool): x, z, core, reach; dip, speed, sense, and a spare.
+uniform vec4 uWhirlA[MAX_WHIRLPOOLS];
+uniform vec4 uWhirlB[MAX_WHIRLPOOLS];
+uniform int uWhirls;
 varying vec3 vWorld;
 varying vec3 vField;
 varying vec2 vRiver;
@@ -212,6 +216,44 @@ vec4 traceReflection(vec3 P, vec3 R) {
   return vec4(textureLod(uScene, hitUv, 0.0).rgb, trust);
 }
 
+// The whirlpools' hollows, as river/polyline.ts swirl() has them (Rankine, faded toward the reach): their slope at p,
+// for the normal (the mesh is too coarse to bend the light round the bowl), leaned half as much again so the shallow
+// bowl reads. Into foam: thin streaks winding in toward each eye along the water's own spiral (it turns round the eye
+// as it draws in), turning with the core.
+vec2 whirlpools(vec2 p, inout float foam) {
+  vec2 slope = vec2(0.0);
+  for (int i = 0; i < MAX_WHIRLPOOLS; i++) {
+    if (i >= uWhirls) break;
+    vec4 a = uWhirlA[i];
+    vec4 b = uWhirlB[i];
+    vec2 d = p - a.xy;
+    float r = length(d);
+    if (r >= a.w) continue;
+    float core = a.z, halfReach = a.w * 0.5, dip = b.x;
+    float fade = 1.0, dFade = 0.0;
+    if (r > halfReach) {
+      float t = (r - halfReach) / halfReach;
+      fade = 1.0 - t * t * (3.0 - 2.0 * t);
+      dFade = -6.0 * t * (1.0 - t) / halfReach;
+    }
+    float rc2 = core * core, r2 = max(r * r, 1e-6);
+    float hollow = r < core ? -dip * (1.0 - r2 / (2.0 * rc2)) : -dip * rc2 / (2.0 * r2);
+    float dHollow = r < core ? dip * r / rc2 : dip * rc2 / (r2 * r);
+    slope += 1.5 * (dHollow * fade + hollow * dFade) / max(r, 1e-4) * d;
+    // The water itself goes round in nearly closed circles (its inward pull is slight), so the streaks are drawn wound
+    // into a looser spiral that reads as a whirlpool's arms. They turn at half the core's rate, and each breaks off and
+    // starts again along its length.
+    float theta = atan(d.y, d.x);
+    float spin = b.y / core;
+    float lr = log(max(r, 0.05) / core);
+    float arm = 5.0 * (theta - b.z * (lr * 2.3 + spin * 0.5 * uTime));
+    float streak = pow(0.5 + 0.5 * cos(arm), 5.0) * (0.55 + 0.45 * sin(lr * 9.0 + arm * 0.4 + 1.7));
+    float band = smoothstep(0.15, 0.7, r / core) * (1.0 - smoothstep(1.0, 2.3, r / core));
+    foam = max(foam, streak * band * fade * 0.6 * clamp(b.y / 2.0, 0.0, 1.0));
+  }
+  return slope;
+}
+
 void main() {
   vec3 toEye = cameraPosition - vWorld;
   float dist = length(toEye);
@@ -243,6 +285,8 @@ void main() {
     slope += (b1 * 0.65 + b2 * 0.4) * boil;
   }
   slope += amp > 0.0 ? standingWaveSlope(vWave, vFrame) : vec2(0.0);
+  float whirlFoam = 0.0;
+  if (uWhirls > 0) slope += whirlpools(vWorld.xz, whirlFoam);
 
   // Wakes and splashes from the ripple simulation around the raft.
   float wakeFoam = 0.0;
@@ -295,7 +339,7 @@ void main() {
     crestFoam = turb * smoothstep(0.05, 0.25, amp) * e * clamp(trail, 0.0, 1.0);
   }
   // Even the whitest water keeps some darker lanes: coverage stops short of a sheet.
-  float amount = clamp(max(max(field.w * uFoamAmount, shoreFoam), max(wakeFoam, crestFoam * uFoamAmount)), 0.0, 0.88);
+  float amount = clamp(max(max(field.w * uFoamAmount, shoreFoam), max(wakeFoam, max(crestFoam, whirlFoam) * uFoamAmount)), 0.0, 0.88);
 
   // Caustics on whatever is seen under the water: the sun focused by the ripples, strongest a little under the
   // surface and fading with depth, gone in shadow and under foam.
@@ -396,11 +440,15 @@ void main() {
 }
 `;
 
+/** How many whirlpools the water draws: a river has at most one a stretch. */
+export const MAX_WHIRLPOOLS = 8;
+
 export function waterMaterial(): ShaderMaterial {
   return new ShaderMaterial({
     name: 'Water',
     vertexShader,
     fragmentShader,
+    defines: { MAX_WHIRLPOOLS },
     uniforms: UniformsUtils.merge([
       UniformsLib.lights,
       {
@@ -440,6 +488,9 @@ export function waterMaterial(): ShaderMaterial {
         uReflect: { value: 1 },
         uWake: { value: 1 },
         uDebug: { value: 0 },
+        uWhirlA: { value: Array.from({ length: MAX_WHIRLPOOLS }, () => new Vector4()) },
+        uWhirlB: { value: Array.from({ length: MAX_WHIRLPOOLS }, () => new Vector4()) },
+        uWhirls: { value: 0 },
       },
     ]),
     lights: true,

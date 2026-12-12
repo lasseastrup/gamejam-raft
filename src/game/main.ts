@@ -1,14 +1,20 @@
-// The game page: reads the URL, picks a quality tier, builds the view, starts a run and the clock.
+// The game page: reads the URL and the save, picks a quality tier, builds the view, starts a run and the clock, and
+// hands the page to the app (the title, menus, settings and sound: app.ts). The loading screen names each stage.
+import '../ui/style.css';
 import { captureErrors } from './errors.ts';
 import { detectTier, gpuName, quality } from '../render/quality.ts';
 import { View } from '../render/view.ts';
 import type { Observation } from '../sim/observe.ts';
 import { type Replay, replayIn } from '../sim/replay.ts';
 import { Hud } from '../ui/hud.ts';
+import { Loading, painted, settled } from '../ui/loading.ts';
+import { randomSeed } from '../ui/title.ts';
+import { App } from './app.ts';
 import { Game } from './game.ts';
 import { Input } from './input.ts';
 import { readParams } from './params.ts';
-import { installTestApi } from './testing.ts';
+import { browserStorage, SaveStore } from './save.ts';
+import { type GameApi, installTestApi } from './testing.ts';
 import { TouchControls } from './touch.ts';
 
 captureErrors();
@@ -25,10 +31,17 @@ function afloat(o: Observation): string {
     (o.cargo.length ? `\n${aboard}/${o.cargo.length} packages aboard${spoilt ? ` · ${spoilt} broken or ruined` : ''}` : '');
 }
 
-async function boot(): Promise<void> {
+/** The window.__game calls that drive the run: a tool making one takes the page over from the title and menus. */
+const TOOL_CALLS = ['pause', 'resume', 'step', 'advance', 'hold', 'reset', 'play'] as const;
+
+async function boot(loading: Loading): Promise<void> {
   const params = readParams(location.search);
+  await loading.stage('Unpacking the parcels…', 0.15);
+  const save = new SaveStore(browserStorage());
   const gpu = gpuName();
-  const tier = params.quality ?? detectTier(gpu);
+  const auto = detectTier(gpu);
+  const saved = save.data.settings.quality;
+  const tier = params.quality ?? (saved === 'auto' ? auto : saved);
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const ui = document.getElementById('ui') as HTMLDivElement;
   const view = new View(canvas, quality(tier), gpu);
@@ -37,36 +50,29 @@ async function boot(): Promise<void> {
   const input = new Input();
   if (params.touch || matchMedia('(pointer: coarse)').matches) {
     input.touch = new TouchControls(ui);
+    input.device = 'touch';
     document.body.classList.add('has-touch');
   }
   const hud = new Hud(ui, params.debug !== null);
   const game = new Game(view, input, hud);
   game.offerReplay = params.record;
+  const app = new App({ params, game, input, hud, save, loading, ui, tiers: { active: tier, auto, url: params.quality } });
 
   // Without ?seed every run gets a fresh one; the page may roll dice, the sim never does.
-  const restartSeed = () => params.seed ?? Math.floor(Math.random() * 0x7fffffff);
-  const restart = () => {
-    void game.reset({ seed: restartSeed(), scenario: params.scenario, bot: params.bot, ghost: params.ghost });
-  };
-  const togglePause = () => {
-    if (game.sim?.outcome) return;
-    game.loop.paused = !game.loop.paused;
-    game.pauseMenu = game.loop.paused;
-  };
-  input.onPause = togglePause;
-  if (input.touch) input.touch.onPause = togglePause;
-  hud.onResume = () => {
-    game.loop.paused = false;
-    game.pauseMenu = false;
-  };
-  input.onRestart = () => {
-    if (game.sim?.outcome) restart();
-  };
-  hud.onRestart = restart;
+  const restartSeed = () => params.seed ?? randomSeed();
 
   let resolveReady!: () => void;
   const ready = new Promise<void>((r) => (resolveReady = r));
   const api = installTestApi(game, restartSeed, ready);
+  // `rp eval` reaches the app (sound, save, menus) beside the game and the view.
+  (api as unknown as { internals: Record<string, unknown> }).internals.app = app;
+  for (const name of TOOL_CALLS) {
+    const call = api[name] as (...args: unknown[]) => unknown;
+    (api as unknown as Record<string, unknown>)[name] = (...args: unknown[]) => {
+      app.toolTook();
+      return call.apply(api, args);
+    };
+  }
 
   let replay: Replay | null = null;
   if (params.replay) {
@@ -81,38 +87,51 @@ async function boot(): Promise<void> {
     replay = replayIn(data);
     if (!replay) throw new Error(`${params.replay} holds no replay${res.ok ? '' : ` (HTTP ${res.status})`}: is the path right?`);
   }
+  await loading.stage('Carving the river…', 0.4);
   await game.reset({ seed: restartSeed(), scenario: params.scenario, bot: params.bot, replay, ghost: params.ghost });
-  game.loop.paused = params.paused;
+  await loading.stage('Waking the bear…', 0.8);
+  // Whatever else the first frame needs (src/ui/loading.ts track()), within reason.
+  await settled(8000);
+  const showTitle = params.title ?? !params.driven;
+  game.loop.paused = params.paused || showTitle;
   game.loop.speed = params.speed;
   game.loop.start();
   window.addEventListener('resize', () => view.resize());
 
-  if (params.debug !== null) {
-    // ?debug=render adds the GPU's milliseconds per pass of the post pipeline (where the timer query exists).
-    const render = params.debug === 'render';
-    if (render) view.setTiming(true);
-    setInterval(() => {
-      const m = api.metrics();
-      const s = game.sim;
-      const gpu = render
-        ? (Object.keys(m.gpuMs).length ? `gpu ${Object.entries(m.gpuMs).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(' · ')}\n` : 'gpu: no timer query here\n')
-        : '';
-      hud.debug(
-        `${m.tier} · ${m.width}×${m.height} @${m.pixelRatio}\n` +
-          `${m.fps} fps · p95 ${m.frameMs.p95} ms · render ${m.renderCpuMs} ms · sim ${m.simTickMs} ms/tick\n` +
-          `${m.drawCalls} draws · ${(m.triangles / 1000).toFixed(0)}k tris · ${m.geometries} geo · ${m.textures} tex\n` + gpu +
-          (s ? `tick ${s.tick} · seed ${s.seed} · ${s.scenario} · ${game.driver}\nhash ${s.hash()}\n${afloat(s.observe())}` : ''),
-      );
-    }, 500);
-  }
+  if (params.debug !== null) startDebugPanel(params.debug, api, game, hud, app);
 
   api.ready = true;
   resolveReady();
-  document.getElementById('loading')?.remove();
+  app.start(showTitle);
+  // One frame drawn behind the loading screen, so it fades into the river and not a blank canvas.
+  game.draw();
+  await painted();
+  loading.hide();
 }
 
-boot().catch((e: unknown) => {
+/** ?debug: the frame, the GPU's work, the run and the sound, twice a second. ?debug=render adds the passes' times. */
+function startDebugPanel(mode: string, api: GameApi, game: Game, hud: Hud, app: App): void {
+  // ?debug=render adds the GPU's milliseconds per pass of the post pipeline (where the timer query exists).
+  const render = mode === 'render';
+  if (render) game.view.setTiming(true);
+  setInterval(() => {
+    const m = api.metrics();
+    const s = game.sim;
+    const gpu = render
+      ? (Object.keys(m.gpuMs).length ? `gpu ${Object.entries(m.gpuMs).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(' · ')}\n` : 'gpu: no timer query here\n')
+      : '';
+    hud.debug(
+      `${m.tier} · ${m.width}×${m.height} @${m.pixelRatio}\n` +
+        `${m.fps} fps · p95 ${m.frameMs.p95} ms · render ${m.renderCpuMs} ms · sim ${m.simTickMs} ms/tick\n` +
+        `${m.drawCalls} draws · ${(m.triangles / 1000).toFixed(0)}k tris · ${m.geometries} geo · ${m.textures} tex\n` + gpu +
+        `${app.debugLine()}\n` +
+        (s ? `tick ${s.tick} · seed ${s.seed} · ${s.scenario} · ${game.driver}\nhash ${s.hash()}\n${afloat(s.observe())}` : ''),
+    );
+  }, 500);
+}
+
+const loading = new Loading();
+boot(loading).catch((e: unknown) => {
   console.error(e);
-  const loading = document.getElementById('loading');
-  if (loading) loading.textContent = `Something went wrong: ${e instanceof Error ? e.message : String(e)}`;
+  loading.fail(e);
 });

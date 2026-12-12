@@ -147,6 +147,82 @@ export const STRAINERS = {
 } as const;
 
 /**
+ * Low bridges (docs/GAME-DESIGN.md §5): a plank footbridge across a glide or a narrows on timber piers, low enough to
+ * knock off whatever stands tall on a raft (a stack of cargo, a mast, a bear in the air) but clear of a bear standing
+ * on its deck. A stretch has one with chance `chance` (by stretch), in one of its `segments`, at least `clear` m
+ * along the river from that segment's ends and from any jetty, fallen tree or boulder. Piers stand across it about
+ * `span` m apart (the banks count as the outermost) and never leave a gap narrower than `narrowest`, so a narrows
+ * gets none and a wide raft always finds a way. Each pier is a post `pier` m in radius from the bed to the deck that
+ * parts the water as a boulder does. The deck's underside is `clearance` m above the highest water under it (the
+ * crests of any standing waves), `thick` m deep and `wide` m along the river, and it runs `abutment` m past each
+ * water's edge onto the banks.
+ */
+export const BRIDGES = {
+  segments: ['glide', 'narrows'] as readonly SegmentKind[],
+  chance: [0.35, 0.6, 0.85],
+  span: [7, 10],
+  narrowest: 7,
+  pier: [0.3, 0.4],
+  clearance: [2, 2.4],
+  thick: 0.3,
+  wide: 2.2,
+  abutment: 3,
+  clear: 20,
+} as const;
+
+/**
+ * Whirlpools (docs/GAME-DESIGN.md §5): where fast water gives way to calm, the current peels off along its edge into a
+ * vortex that stands in the river and spins what drifts into it. A stretch has one with chance `chance` (by stretch),
+ * in the first `zone` m of a glide or bend just below rapids, narrows, a rock garden or a waterfall, its eye `across`
+ * of the way from the centreline to a bank (a bend's inside). Its water turns as a solid within `core` m of the eye
+ * and slows as 1/r beyond, fading out by `reach` cores; at the core's edge it turns at `spin` times the river's own
+ * speed at the eye, within `speed` m/s, and draws in at `pull` of that. It stands in the slack water beside the
+ * current, which it stills by `hold` at its eye (fading out as its turning does), so what it catches goes round with
+ * it a while before the river carries it on. Its surface dips toward the eye by `dip` of the hollow the turning water
+ * would make (v²/g), and it churns white round the core's edge. Its eye keeps `rocks` m
+ * beyond its reach from any boulder and `clear` m along the river from jetties, fallen trees, bridges, waterfalls and
+ * forks, and the way past keeps `avoid` m off its core.
+ */
+export const WHIRLPOOLS = {
+  chance: [0.3, 0.55, 0.8],
+  zone: [10, 45],
+  across: [0.35, 0.5],
+  core: [2.4, 3],
+  reach: 2.6,
+  spin: [1, 1.3],
+  speed: [1.4, 2.6],
+  pull: 0.05,
+  hold: 0.5,
+  dip: 0.35,
+  rocks: 2,
+  clear: 15,
+  avoid: 1,
+} as const;
+
+/** The kinds of fast water a whirlpool forms below. */
+export const WHIRLPOOL_ABOVE: readonly SegmentKind[] = ['rapids', 'narrows', 'rocks', 'falls'];
+
+/**
+ * Beaver dams (docs/GAME-DESIGN.md §5): a fork in stretch k has its slow channel dammed with chance `chance[k]`, by a
+ * bank of sticks and mud straight across it `at` of the way from the island's head to its tail. The dam holds that
+ * channel back to a still pond that lets through only `seep` of the river, and the rest runs down the fast channel,
+ * as fast as before and deeper. From `lead` m above where the river starts to part down to the island's head, the
+ * water on the dam's side of the island turns across toward the fast channel at `turn` of its speed, all but the slack
+ * along the dam's bank (its outer `slack` share), so what drifts down the middle goes the river's way. A raft cannot pass the dam: the river leaves only the fast way. Its crest
+ * stands `height` m over the water and it is `thick` m through at its foot.
+ */
+export const DAMS = {
+  chance: [0, 0.4, 0.7],
+  at: [0.25, 0.45],
+  seep: 0.08,
+  lead: 30,
+  turn: 0.4,
+  slack: 0.2,
+  height: 0.8,
+  thick: 2.4,
+} as const;
+
+/**
  * Waterfalls. A falls segment is an approach, a lip `lip` of the way along it where the river drops `drop` m over a
  * ledge, and the plunge pool below. Over the last `brink` m above the lip the surface draws down by `drawdown` m
  * as the water speeds up into the fall, and over the lip it runs `lipDepth` as deep as in the approach (critical

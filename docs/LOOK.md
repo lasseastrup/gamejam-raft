@@ -249,6 +249,19 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   the boughs where the sim's capsules lie, poking out between the tiers. All of a river's trees are one merged mesh
   in vertex colours; the water churns white round each trunk from the sim's own turbulence. Gallery:
   `strainer-noon` and `strainer-pinned`.
+- **Low bridges** (M4, `src/render/bridges.ts`): weathered plank footbridges from bank to bank, a rail of posts and
+  two log rails along each side, trestle piers where the sim's posts stand (dark and wet up to just over the water,
+  a cap under the stringers and two braces out to the deck's edges), and log cribs under each end where it leaves
+  the water and where it comes to rest on the bank. Trees and rocks keep off the banks where a bridge comes ashore.
+  One merged mesh in vertex colours for all of a river's bridges. Gallery: `bridge-noon` and `bridge-under`.
+- **Whirlpools** (M5, `src/render/water/`): the surface sinks into the whirlpool's hollow (normals from the sim's
+  own slope, half as steep again so the dip reads from the bank), and thin foam streaks wind round it in a loose
+  spiral, five arms that break off and start again along their length, turning at half the core's rate. The water
+  mesh is fine within its reach. Gallery: `whirlpool-noon` and `whirlpool-caught`.
+- **Beaver dams** (M5, `src/render/dams.ts`): a bank of sticks and mud across the channel. Lumps of mud pack into a
+  ridge, a few hundred sticks lie across it askew, peeled pale or barked dark, more lean on both faces (the pond's
+  side packed with them), and mud and a few leafy twigs still green line the crest. One merged mesh in vertex
+  colours. Gallery: `dam-noon` and `dam-pond`.
 - **Not built:** LODs and impostors (the budgets hold without them), Blender kits (the jetties are M4's code), life.
 
 ## 5. The bear and props on screen
@@ -273,8 +286,10 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   - wood creaks, splashes, paws on wood;
   - light acoustic music.
 
-  The sounds are CC0 recordings, with procedural WebAudio noise beds where a seamless loop is easier to make than
-  to find.
+  The first pass (M4) makes every sound in code (`src/audio/synth.ts`): the river from looping noise through
+  filters, splashes, knocks and creaks from filtered noise and pitched tones, so there is nothing to license and
+  nothing to download. Each sound sits behind a name in the engine's bank, so a CC0 recording can take any name's
+  place later, with its line in ASSETS.md. Music is not in yet. How it is built: ARCHITECTURE §7.
 
 ## 7. Quality tiers and budgets
 
@@ -349,3 +364,28 @@ machine, with main before it (6e8853c):
   after.
 - **This document** keeps the direction, the palettes and the techniques; `shots/` keeps the shot list and the
   approved pictures.
+
+## 9. The interface
+
+The menus and the HUD share the game's softly lit, playful look, with a postal theme, since the game is about a bear
+who delivers the post. `src/ui/style.css` holds it; `dev/hud.html` shows every state over a painted backdrop.
+
+- **Materials.** Cards are warm paper (`#fbf3e2` to `#f1e2c3`, ink `#1d3b40`) lit from above: a light top edge, a
+  soft drop shadow, rounded corners. Buttons are chunky pills that press down (a solid lower edge that closes up on
+  press). The play button is the life-vest amber (`#f4a63a`); the rest are paper.
+- **Over the scene** the HUD keeps to small dark glass pills (teal-black at 60 %, a pale rim), so its text reads on
+  bright water and dark banks alike, and it covers little of the river: the strip at the top (stretches, docks,
+  landings, falls and the harbour, the bear's head riding it), the distance and speed below it, one hint at a time,
+  round sound and pause buttons in the corner.
+- **The postal theme.** The logo is a stamp (perforated edge, the bear in a hard hat over the river); a run ends on a
+  postcard with a postmark: ARRIVED in green, LATE or STUCK in amber, SUNK, WRECKED, TIPPED or LOST in red. Records
+  and stamps are written as a post office would.
+- **Type.** No web fonts: the system's rounded face where there is one (`ui-rounded` on Apple, then Nunito or
+  Segoe), heavy weights for titles and buttons, at least 13 px for any text on a phone.
+- **Phones.** Everything fits portrait (390 px wide) and landscape (390 px tall): the title becomes a column top and
+  bottom so the raft shows between; in landscape, cards pack into two columns. Controls are at least 44 px and stay
+  inside the safe areas.
+- **Focus.** A keyboard or gamepad player sees a thick amber ring on the focused control; a finger or a mouse does
+  not. Menus open with a short rise and fade, and `prefers-reduced-motion` turns it off.
+- **Pictures** are SVG drawn in code (`src/ui/art.ts`): the bear stamp, line icons, the strip's marks. The home
+  screen icons are drawn from the same bear by `node tools/icons.ts`.

@@ -44,8 +44,14 @@ export class Game {
   private simTicks = 0;
   /** The player paused (Esc, Start, the button): show the pause card. Tools pause without it, to see the scene. */
   pauseMenu = false;
-  /** Seconds the world has kept moving since the run ended, so the water still flows behind the end card. */
+  /** Seconds the world has kept moving while the sim stood still (after the run ended, or on the title screen). */
   private afterEnd = 0;
+  /** The title screen is up: the sim waits for Play, but the water and the clouds move. */
+  idle = false;
+  /** After every tick, with the new snapshot (the page's sound follows the run this way: src/audio/cues.ts). */
+  onTick: ((sim: Sim, snap: Snapshot) => void) | null = null;
+  /** Every frame, before the HUD (the app's menus and sound: src/game/app.ts). */
+  onFrame: ((dt: number) => void) | null = null;
 
   constructor(view: View, input: Input, hud: Hud) {
     this.view = view;
@@ -106,6 +112,7 @@ export class Game {
     this.simTicks++;
     this.prev = this.next;
     this.next = sim.snapshot();
+    this.onTick?.(sim, this.next);
     if (sim.outcome) this.onEnd();
   }
 
@@ -125,11 +132,13 @@ export class Game {
   frame(alpha: number, dt: number): void {
     const sim = this.sim;
     if (!sim || !this.prev || !this.next) return;
-    if (sim.outcome && !this.loop.paused) this.afterEnd += dt * this.loop.speed;
+    if (this.idle) this.afterEnd += dt;
+    else if (sim.outcome && !this.loop.paused) this.afterEnd += dt * this.loop.speed;
     this.view.resize();
     this.view.render(this.prev, this.next, alpha, dt, this.time(alpha));
+    this.onFrame?.(dt);
     const obs = sim.observe();
-    this.hud.update(obs, sim.river.length);
+    this.hud.update(obs, sim);
     this.hud.setPaused(this.loop.paused && this.pauseMenu, sim.outcome !== null);
     this.input.touch?.showUse(obs.bear.steering || obs.bear.nearUsable !== null);
   }

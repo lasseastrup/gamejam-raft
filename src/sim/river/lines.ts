@@ -2,6 +2,7 @@
 // places along (s) and across (d) the river. A line may cross the channel only so fast, because a raft crosses the
 // current only by rowing at an angle. The generator's invariant test checks every river has one, and the helmsman
 // plans its course with it, from the boulders a player sees.
+import { WHIRLPOOLS } from '../rules/river.ts';
 import type { Boulder, Island, RiverField, Strainer } from './field.ts';
 
 /** The starter raft's half width (m), with a margin: every river keeps a line this clear past its boulders and trees. */
@@ -41,6 +42,10 @@ export function findLine(river: RiverField, q: LineQuery): Line {
   const cols = Math.ceil((2 * maxHalf) / COL) + 1;
   const reach = Math.max(1, Math.round((q.maxSlope * ROW) / COL));
   const near = boulderWindow(river.boulders, q.from - 4, q.to + 4);
+  // A whirlpool's core spins a raft round, so a line keeps off it as off a rock. A beaver dam closes its channel all
+  // the way up to where it parts from the other: there is no way on down it.
+  const whirls = river.whirlpools.filter((w) => w.s > q.from - w.reach && w.s < q.to + w.reach);
+  const dams = river.dams.filter((m) => m.s + m.thick > q.from && m.head - q.clearance < q.to);
   // Cost of standing at each place: blocked near a boulder or a bank, cheaper the more room there is.
   const place = new Float64Array(rows * cols);
   for (let k = 0; k < rows; k++) {
@@ -60,6 +65,14 @@ export function findLine(river: RiverField, q: LineQuery): Line {
       for (const b of near) {
         const ds = b.s - s, dd = b.d - d;
         room = Math.min(room, Math.sqrt(ds * ds + dd * dd) - b.r - q.clearance);
+      }
+      for (const w of whirls) {
+        const ds = w.s - s, dd = w.d - d;
+        room = Math.min(room, Math.sqrt(ds * ds + dd * dd) - w.core - WHIRLPOOLS.avoid - q.clearance);
+      }
+      for (const m of dams) {
+        // From the island's dam-side edge (or the centreline, above the head) toward the dam's bank, the channel is shut.
+        if (s > m.head - q.clearance && s < m.s + m.thick / 2 + q.clearance) room = Math.min(room, m.side * (isle.d - d) + isle.half - q.clearance);
       }
       place[k * cols + j] = room < 0 ? BLOCKED * (1 - room) : 1 / (0.5 + room);
     }

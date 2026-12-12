@@ -10,9 +10,9 @@ milestone starts or ends.
 | M2 | The bear | built 2026-12-12 and merged into main: the bear built and checked, its animation runtime, the playground, the debug menu and filmstrips, and the controller (`src/sim/bear`). Still to do: the playground and films on the real controller instead of the stand-in mover, then the owner gate (see below) |
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
 | M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main; the river camera and the view's yaw built, and streaming chunks measured and not needed yet. Still to do: the bear's model in the game, Grab and Use wired to building and the slipway's lever |
-| M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main |
-| M5 | Roguelike variety | not started |
-| M6 | Polish | not started |
+| M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass (see below) |
+| M5 | Roguelike variety | started 2026-12-12: whirlpools and beaver dams, merged into main |
+| M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play (see below); a real phone still to check |
 
 After M0, M1, M2 and M3a can run at the same time, each in its own branch, because each owns its own folders:
 M1 `src/render/water/` and `dev/water.html`, M2 `art/bear/`, `src/sim/bear/`, `src/render/bear/` and
@@ -355,7 +355,39 @@ the helmsman reaches stretch 3 on 94 % (target 70 %) with 0.2 hits a run. The in
 with about 6 trees each. The trees are drawn as the banks' pines toppled, with their root plates, and are on the
 dev map; the `strainer` scenario and two gallery shots show one. The input quantizer now keeps a stick inside the
 unit circle, so a replay plays exactly what its live run did (the `build` branch found the case); SIM_VERSION 12.
-Still to come for the river: low bridges, and the numbers again once the bear's controller rides the raft.
+**Progress (2026-12-12): low bridges.** With the bear's controller riding the raft, the river's dangers still meet
+their targets, and the last of M4's hazards is in. A plank footbridge on timber trestles crosses a glide or a narrows
+in about half of all stretches (more often further down: 1.5 a river), its deck 2.0–2.4 m over the highest water
+under it. That is over a bear standing on a raft and under anything taller. Its piers stand 7–10 m apart and part
+the water as boulders do (they are boulders, so the line finder and the bots steer round them). A bear jumping under
+the deck meets it as a ceiling. One jumping as the deck comes catches its edge and climbs onto the bridge, and one
+standing taller than the clearance is knocked off backward (`bridge` and `low-bridge` scenarios, five tests, two
+gallery shots). The helmsman no longer back-ferries in slow water: with a bridge's piers ahead in a glide, pulling
+back held the raft still until the stuck rule ended the run. Over 200 rivers the idle bot fails within stretch 2 on
+97 % and the helmsman reaches stretch 3 on 95 % (the harbour on 93 %), and the invariants hold over 1,000 rivers,
+bridges included. SIM_VERSION 14. Not yet: a bridge's deck knocking off stacked cargo (a package on the deck is held
+by its grip).
+
+**Progress (2026-12-12): the HUD, menus and the first audio pass.** The HUD is restyled to the look of
+[LOOK §9](LOOK.md#9-the-interface): a strip across the top shows the run's three stretches, the post office, docks,
+landings, falls and the harbour, with the bear's head riding it; below it the distance and the speed, then one hint
+at a time in the player's own keys or gamepad buttons (the first 14 s teach the tiller, then hints follow what the
+bear is near); round sound and pause buttons sit in the corner. The pause card offers Resume, Restart river, Settings
+and Title. A run ends on a postcard with a postmark for its ending (ARRIVED, LATE, SUNK, WRECKED, TIPPED, LOST,
+STUCK), the distance with a Best! when it beats the record, the time, the parcels or the raft's cells left, the
+river's number, Go again and Title. Every menu works by keyboard, gamepad (d-pad or stick, A, B, LB and RB) and
+touch, with a visible focus for keys and pads (`src/ui/nav.ts`); nothing needs a mouse. The first audio pass makes
+every sound in code (`src/audio/`): the river in four layers that follow the field (calm water, the current, the
+roughest water within 36 m, falls by drop and distance, panned), splashes for the bear, cargo and pieces sized by
+speed, knocks by strength with a crunch on rock or a snap of branches on a fallen tree, creaks as the raft rocks
+under load and when it strains, the bear's footsteps by surface (planks, ground, wading, swimming), jumps,
+landings, the ground pound, grabs, places and throws, the heron, breaking jars and clucking chickens, menu clicks,
+and a fanfare or a sad tune at the end. Sound wakes on the first input, ducks under the pause card and the title,
+mutes with M or the button, and has four volumes. On a desktop it costs 0.02 ms a frame, and 0.1 ms a frame on the
+emulated phone with the CPU slowed four times; making the sounds costs 90 ms (320 ms slowed), spread between frames
+after the first input, the longest piece 20 ms slowed. Records (best distance, best haul, runs, runs to the
+harbour) count the player's own runs. Still to come: restyling the contract board, shop, boon pick and summary when
+they land (`ui.coin` and `ui.stamp` sounds wait for them), music, and listening on a real phone.
 
 **Owner gate: a full run is fun.**
 
@@ -375,6 +407,20 @@ Still to come for the river: low bridges, and the numbers again once the bear's 
 
 **Done when:** the balance report meets its targets and the gallery covers every biome.
 
+**Progress (2026-12-12): whirlpools and beaver dams.** Two of M5's hazards are in. A whirlpool forms in the slack
+water where fast water spills into a glide or a bend (about one a river, more often further down). It is a vortex
+in the flow field: it halves the river's flow toward its eye, turns the water round it and sinks the surface into a
+hollow, and the water's shader draws the hollow and wound foam streaks from the same numbers. A raft carried
+through the eye is swung round and comes out below, the stuck rule spares a raft inside one, and the helmsman keeps
+clear of the core. The first version stilled the river entirely and pulled hard inward: it held rafts for minutes,
+and the helmsman timed out circling on 7 % of rivers. A beaver dam closes a fork's slow channel: the pond behind it
+barely moves, the water above the island leans toward the open channel, and a raft that drifts into the pond comes
+to rest against the dam. The line finder treats a dammed channel as shut from the island's head down (`whirlpool`,
+`dam` and `dam-pond` scenarios, nine tests, four gallery shots). Over 200 rivers the idle bot fails within
+stretch 2 on 95 % and the helmsman reaches stretch 3 on 95 % (the harbour on 93 %); the invariants hold over 300.
+SIM_VERSION 15. Forks are still rare (two in 300 rivers, both dammed): a 160–240 m fork fits only near a stretch's
+start. Making them common comes with the five-stretch river.
+
 ### M6: Polish
 
 **Build:**
@@ -388,6 +434,21 @@ Still to come for the river: low bridges, and the numbers again once the bear's 
 - installing to a phone's home screen, as Triband-gamejam does.
 
 **Done when:** every check and budget passes on the deployed build, on a desktop and a phone.
+
+**Progress (2026-12-12): the title, loading, settings and installing.** A player's address opens on the title over
+the run's own river, paused: the logo as a stamp, Play, the river's number (the seed: type one, or roll the dice;
+a chosen river stays for Go again, a rolled one changes), Settings, Install where the browser offers it, and the
+records. Tools skip it (PLAYTESTING §8). The loading screen is in `index.html`, so it shows before any script; the
+boot names its stages on it and waits for whatever the first frame needs (`track()` in `src/ui/loading.ts`, where
+the bear's model goes), and it returns as a veil while a new river is carved. Settings has three tabs: Sound (on
+and off, master, river, effects and menu volumes), Graphics (Auto, Phone, Medium or High, applied on reload;
+control hints), and Controls (two keys per action, one gamepad button per action with swaps, a reset). It is kept in
+`src/game/save.ts`, one versioned save that also holds the records and will hold stamps and unlocks. The game
+installs to a home screen as Triband-gamejam does: a manifest, icons drawn from the bear by `node tools/icons.ts`
+(192, 512, maskable and Apple's), and a service worker written by the build that caches the game page's files
+(about 6 MB) so it opens offline under any base path; iOS gets the Share, Add to Home Screen steps in Settings.
+`dev/hud.html` shows every state. Not yet checked: a real phone (the install prompt on Android, Safari's add to
+home screen, sound unlocking on iOS) and offline play on the deployed Pages build.
 
 **Owner gate: the prototype proves the vision.**
 

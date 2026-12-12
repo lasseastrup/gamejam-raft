@@ -1,5 +1,6 @@
 // Touch controls (docs/GAME-DESIGN.md §8): a floating stick anywhere on the left half, buttons in a thumb arc on the
-// right. They produce the same stick and buttons as a keyboard or gamepad.
+// right. They produce the same stick and buttons as a keyboard or gamepad. Pausing is the HUD's button, on every
+// device.
 import { BTN } from '../sim/input.ts';
 
 const STICK_RADIUS = 56;
@@ -17,13 +18,13 @@ export class TouchControls {
   mx = 0;
   my = 0;
   buttons = 0;
-  onPause: () => void = () => {};
   private stickId = -1;
   private ox = 0;
   private oy = 0;
   private readonly base: HTMLDivElement;
   private readonly knob: HTMLDivElement;
   private readonly useButton: HTMLButtonElement;
+  private readonly held: HTMLButtonElement[] = [];
 
   constructor(parent: HTMLElement) {
     this.root = document.createElement('div');
@@ -68,6 +69,8 @@ export class TouchControls {
       const el = document.createElement('button');
       el.className = `touch-btn touch-${b.name}`;
       el.textContent = b.label;
+      el.tabIndex = -1;
+      this.held.push(el);
       const down = (e: PointerEvent) => {
         e.preventDefault();
         el.setPointerCapture(e.pointerId);
@@ -88,12 +91,7 @@ export class TouchControls {
     this.useButton = use!;
     // Use appears only where it does something: near the tiller, or at it (the game calls showUse every frame).
     this.useButton.hidden = true;
-    const pause = document.createElement('button');
-    pause.className = 'touch-pause';
-    pause.textContent = 'II';
-    pause.setAttribute('aria-label', 'Pause');
-    pause.addEventListener('click', () => this.onPause());
-    this.root.append(arc, pause);
+    this.root.append(arc);
     parent.appendChild(this.root);
   }
 
@@ -112,5 +110,15 @@ export class TouchControls {
 
   showUse(show: boolean): void {
     this.useButton.hidden = !show;
+  }
+
+  /** Lets go of the stick and every button (a menu opened over them, or closed). */
+  reset(): void {
+    this.stickId = -1;
+    this.mx = this.my = 0;
+    this.buttons = 0;
+    this.knob.style.transform = '';
+    this.base.classList.remove('active');
+    for (const el of this.held) el.classList.remove('held');
   }
 }
