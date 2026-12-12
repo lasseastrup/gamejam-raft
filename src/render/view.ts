@@ -264,6 +264,7 @@ export class View {
     this.props?.update(time);
     this.props?.setFade(this.freeFocus ? 0 : this.rig.fadeDistance);
     this.props?.setSight(this.freeFocus ? null : this.rig.sight);
+    this.props?.cull(camera.position.x, camera.position.z);
     const post = this.post;
     post.exposure = this.sky.exposure;
     post.toneMap = LOOK.toneMap;

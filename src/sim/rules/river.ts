@@ -31,7 +31,7 @@ export const SEGMENTS: Record<SegmentKind, SegmentRule> = {
   // Width and speed are the approach's; the lip and the plunge pool below it follow FALLS.
   falls: { length: [60, 85], width: [14, 22], speed: [2, 3], turn: [0, 0.08], boulders: 0 },
   // Width and speed are the two channels' together where the river parts; the channels and the island follow FORKS.
-  fork: { length: [160, 240], width: [28, 38], speed: [2, 3], turn: [0, 0.25], boulders: 0 },
+  fork: { length: [140, 200], width: [28, 38], speed: [2, 3], turn: [0, 0.25], boulders: 0 },
   landing: { length: [50, 70], width: [40, 60], speed: [0.5, 1], turn: [0, 0.15], boulders: 0 },
   // The river's mouth: a wide, slow bay with the harbour's pier.
   harbour: { length: [80, 100], width: [50, 64], speed: [0.5, 0.8], turn: [0, 0.1], boulders: 0 },
@@ -39,8 +39,8 @@ export const SEGMENTS: Record<SegmentKind, SegmentRule> = {
 
 /** What may follow each segment, and how likely: fast water always gives way to calmer water. */
 export const FOLLOWS: Record<SegmentKind, readonly (readonly [SegmentKind, number])[]> = {
-  glide: [['bend', 0.26], ['rocks', 0.21], ['rapids', 0.13], ['narrows', 0.13], ['glide', 0.12], ['falls', 0.08], ['fork', 0.07]],
-  bend: [['glide', 0.26], ['rocks', 0.21], ['rapids', 0.13], ['narrows', 0.13], ['bend', 0.12], ['falls', 0.08], ['fork', 0.07]],
+  glide: [['bend', 0.26], ['rocks', 0.21], ['rapids', 0.13], ['narrows', 0.13], ['glide', 0.12], ['falls', 0.08], ['fork', 0.13]],
+  bend: [['glide', 0.26], ['rocks', 0.21], ['rapids', 0.13], ['narrows', 0.13], ['bend', 0.12], ['falls', 0.08], ['fork', 0.13]],
   rocks: [['glide', 0.4], ['bend', 0.4], ['narrows', 0.2]],
   rapids: [['glide', 0.5], ['bend', 0.5]],
   narrows: [['glide', 0.4], ['bend', 0.4], ['rocks', 0.2]],
@@ -61,11 +61,11 @@ export const FOLLOWS: Record<SegmentKind, readonly (readonly [SegmentKind, numbe
  * segment could be its last bends there, so no stretch is free of fallen trees.
  */
 export const STRETCHES = {
-  count: 3,
+  count: 5,
   bends: 1,
   length: [240, 300],
   ramp: [{ falls: 0, narrows: 0.5, rapids: 0.7, bend: 1.5 }, { falls: 0.8, bend: 1.5 }, {}] as readonly Partial<Record<SegmentKind, number>>[],
-  forkOver: 100,
+  forkOver: 120,
 } as const;
 
 /**

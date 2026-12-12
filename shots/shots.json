@@ -215,7 +215,7 @@
       "scenario": "drift",
       "seed": 2,
       "hours": 11,
-      "place": { "pos": [-197.2, -0.3, -577.8], "target": [-228.9, -6.9, -598.4], "fov": 55 },
+      "place": { "pos": [-232.9, 5.1, -350.9], "target": [-264.8, -1.5, -372.3], "fov": 55 },
       "ticks": 60,
       "note": "the misty canyon: steep wooded walls in the cloud, dark spruce, mossy rock"
     },
@@ -225,7 +225,7 @@
       "scenario": "drift",
       "seed": 3,
       "hours": 13,
-      "place": { "pos": [205.7, 4, -633.6], "target": [226.7, -2.7, -666.4], "fov": 55 },
+      "place": { "pos": [252.9, -0.9, -1063.4], "target": [218.7, -7.5, -1080.7], "fov": 55 },
       "ticks": 60,
       "note": "the glacier valley: grey-green turf, scree, snow on the tops, milky teal water"
     },
@@ -235,7 +235,7 @@
       "scenario": "drift",
       "seed": 1,
       "hours": 16,
-      "place": { "pos": [-161, 3.8, -670.4], "target": [-144.5, -2.8, -705.3], "fov": 55 },
+      "place": { "pos": [-99.9, 2.4, -1011.8], "target": [-109.5, -4.2, -1049], "fov": 55 },
       "ticks": 60,
       "note": "red rock canyon: red walls in ledges, red sand, squat junipers, silty water"
     }

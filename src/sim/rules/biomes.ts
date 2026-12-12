@@ -54,7 +54,7 @@ export const BIOMES: Record<BiomeId, BiomeRule> = {
  * The tier of biome each stretch is in (the last entry for any stretch past them). A run draws one biome of each
  * tier, so stretches of the same tier share theirs.
  */
-export const BIOME_TIERS: readonly number[] = [0, 1, 2];
+export const BIOME_TIERS: readonly number[] = [0, 1, 1, 2, 2];
 
 /** m over which one biome gives way to the next, centred on the middle of the landing between their stretches. */
 export const BIOME_BLEND = 50;

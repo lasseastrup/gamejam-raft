@@ -8,7 +8,7 @@ import { emptySample } from './river/field.ts';
 import { generateRiver } from './river/generate.ts';
 import { PolylineRiver } from './river/polyline.ts';
 import { WHIRLPOOL_RIVER, whirlpoolRiver } from './river/sample.ts';
-import { WHIRLPOOL_ABOVE } from './rules/river.ts';
+import { STRETCHES, WHIRLPOOL_ABOVE } from './rules/river.ts';
 import { Sim } from './sim.ts';
 
 /** How far the river runs along its centreline at (s, d) in this river: the flow's part along the tangent. */
@@ -87,7 +87,7 @@ describe('a whirlpool', () => {
 
 describe('the generator', () => {
   it('sets whirlpools turning below fast water, more often further down the river', () => {
-    const byStretch = [0, 0, 0];
+    const byStretch = new Array<number>(STRETCHES.count).fill(0);
     for (let seed = 1; seed <= 60; seed++) {
       const g = generateRiver(seed);
       for (const w of g.river.whirlpools) {
@@ -98,7 +98,7 @@ describe('the generator', () => {
         byStretch[w.stretch]++;
       }
     }
-    expect(byStretch[0] + byStretch[1] + byStretch[2]).toBeGreaterThan(30);
-    expect(byStretch[0]).toBeLessThan(byStretch[2]);
+    expect(byStretch.reduce((a, b) => a + b, 0)).toBeGreaterThan(30);
+    expect(byStretch[0]).toBeLessThan(byStretch[STRETCHES.count - 1]);
   });
 });

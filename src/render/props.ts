@@ -354,6 +354,102 @@ roughnessFactor = mix(roughnessFactor, 0.3, rockWet);`);
   return material;
 }
 
+/** The prop budgets are set on the lab's sample river, this long (m); a longer river gets as many more per metre. */
+const BUDGET_LENGTH = 525;
+/** Props are cut into chunks of ground this wide (m), and each kind is drawn this far from the camera (m). */
+const CHUNK = 300;
+const REACH = { trees: 1600, bushes: 700, grass: 260, rocks: 800, boulders: 1000 };
+
+interface Chunk {
+  mesh: InstancedMesh;
+  /** The middle of its square of ground, and how far from the camera it is drawn. */
+  x: number;
+  z: number;
+  reach: number;
+}
+
+/**
+ * One kind of prop's instances, gathered as they are placed, then cut into a mesh for each CHUNK m square of ground
+ * they stand on (finish): the camera draws only the chunks within reach, and three culls the rest by frustum, so a
+ * long river keeps its density without drawing all of it.
+ */
+class Batch {
+  readonly geometry: BufferGeometry;
+  readonly material: Material;
+  readonly capacity: number;
+  readonly shadows: boolean;
+  readonly reach: number;
+  count = 0;
+  private readonly matrices: Float32Array;
+  private readonly colors: Float32Array;
+  private readonly wet: Float32Array | null;
+
+  constructor(geometry: BufferGeometry, material: Material, capacity: number, shadows: boolean, wet: boolean, reach: number) {
+    this.geometry = geometry;
+    this.material = material;
+    this.capacity = Math.max(1, capacity);
+    this.shadows = shadows;
+    this.reach = reach;
+    this.matrices = new Float32Array(this.capacity * 16);
+    this.colors = new Float32Array(this.capacity * 3);
+    this.wet = wet ? new Float32Array(this.capacity * 2) : null;
+  }
+
+  setMatrixAt(k: number, m: Matrix4): void {
+    m.toArray(this.matrices, k * 16);
+  }
+
+  setColorAt(k: number, c: Color): void {
+    c.toArray(this.colors, k * 3);
+  }
+
+  /** The water's height at a rock and how far up its splash band reaches (rockMaterial's wet band). */
+  setWet(k: number, water: number, splash: number): void {
+    if (!this.wet) return;
+    this.wet[k * 2] = water;
+    this.wet[k * 2 + 1] = splash;
+  }
+
+  finish(): Chunk[] {
+    const cells = new Map<string, number[]>();
+    for (let k = 0; k < this.count; k++) {
+      const key = `${Math.floor(this.matrices[k * 16 + 12] / CHUNK)},${Math.floor(this.matrices[k * 16 + 14] / CHUNK)}`;
+      const list = cells.get(key);
+      if (list) list.push(k);
+      else cells.set(key, [k]);
+    }
+    const chunks: Chunk[] = [];
+    for (const [key, list] of cells) {
+      // Rocks carry their wet band per instance, so each chunk has a geometry of its own sharing the shape's buffers.
+      const geometry = this.wet ? sharedShape(this.geometry) : this.geometry;
+      const mesh = new InstancedMesh(geometry, this.material, list.length);
+      const colors = new Float32Array(list.length * 3);
+      const wet = this.wet ? new Float32Array(list.length * 2) : null;
+      list.forEach((k, i) => {
+        mesh.instanceMatrix.array.set(this.matrices.subarray(k * 16, k * 16 + 16), i * 16);
+        colors.set(this.colors.subarray(k * 3, k * 3 + 3), i * 3);
+        if (wet && this.wet) wet.set(this.wet.subarray(k * 2, k * 2 + 2), i * 2);
+      });
+      mesh.instanceColor = new InstancedBufferAttribute(colors, 3);
+      if (wet) geometry.setAttribute('aWet', new InstancedBufferAttribute(wet, 2));
+      mesh.castShadow = this.shadows;
+      mesh.receiveShadow = true;
+      mesh.computeBoundingSphere();
+      const [i, j] = key.split(',').map(Number);
+      chunks.push({ mesh, x: (i + 0.5) * CHUNK, z: (j + 0.5) * CHUNK, reach: this.reach });
+    }
+    return chunks;
+  }
+}
+
+/** A geometry sharing a shape's buffers, for a mesh that adds attributes of its own. */
+function sharedShape(shape: BufferGeometry): BufferGeometry {
+  const g = new BufferGeometry();
+  for (const [name, attribute] of Object.entries(shape.attributes)) g.setAttribute(name, attribute);
+  g.setIndex(shape.index);
+  return g;
+}
+
 export class PropsView {
   readonly group = new Group();
   private readonly disposables: { dispose(): void }[] = [];
@@ -388,11 +484,12 @@ export class PropsView {
     const most = (k: 'trees' | 'bushes' | 'rocks') => Math.max(1, ...landSpans.map((l) => l[k]));
     const mean = (k: 'trees' | 'bushes' | 'rocks') =>
       river.biomes.reduce((sum, sp) => sum + (sp.s1 - sp.s0) * BIOME_LOOKS[sp.id].land[k], 0) / river.length;
-    // A fixed budget thins out along a long river. What its sparser biomes leave goes to the rest, up to the density
-    // the budgets were set for (about a kilometre of them); a river all in the pine gorge keeps its budget as it was.
-    const spread = (k: 'trees' | 'bushes', range: number) => Math.max(1, Math.min(range / 1000, 1 / mean(k)));
-    const treeQuota = Math.ceil(counts.trees * spread('trees', river.length + 480));
-    const bushSpread = spread('bushes', river.length + 260), bushQuota = Math.ceil(counts.trees * 0.4 * bushSpread);
+    // The budgets hold for the lab's river: a longer one gets as many more per metre (cut into chunks, so the camera
+    // draws only those near it). `extra` is how far past the river's ends a kind of prop grows.
+    const per = (extra: number) => Math.max(1, (river.length + extra) / (BUDGET_LENGTH + extra));
+    const treeQuota = Math.ceil(counts.trees * per(480));
+    const bushPer = per(260), bushQuota = Math.ceil(counts.trees * 0.4 * bushPer);
+    const grassQuota = Math.ceil(counts.grass * per(80)), rockPer = per(260);
     // The rocks fill their meshes long before their tries run out, so the meshes hold the river's mean.
     const meanRocks = mean('rocks'), rockiest = most('rocks');
 
@@ -400,14 +497,14 @@ export class PropsView {
     const pineGeo = pineGeometry(rng), birchGeo = birchGeometry(rng), bushGeo = bushGeometry(rng);
     const leafy = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
     windy(leafy, this.wind, 0.025, this.fade);
-    const pines = this.instanced(pineGeo, leafy, Math.ceil(treeQuota * most('trees')), true);
+    const pines = this.batch(pineGeo, leafy, Math.ceil(treeQuota * most('trees')), true, false, REACH.trees);
     const groves = Math.max(...landSpans.map((l) => l.groves));
-    const birches = this.instanced(birchGeo, leafy, Math.ceil(treeQuota * (0.25 + groves * 0.5)), true);
-    const bushes = this.instanced(bushGeo, leafy, Math.ceil(bushQuota * most('bushes')), true);
+    const birches = this.batch(birchGeo, leafy, Math.ceil(treeQuota * (0.25 + groves * 0.5)), true, false, REACH.trees);
+    const bushes = this.batch(bushGeo, leafy, Math.ceil(bushQuota * most('bushes')), true, false, REACH.bushes);
     // Dead snags only where some biome on the river has them.
     const snagShare = Math.max(...landSpans.map((l) => l.snags));
     const snags = snagShare > 0
-      ? this.instanced(snagGeometry(new Rng(seed, 'render:snags')), this.snagMaterial(), Math.ceil(treeQuota * snagShare), true)
+      ? this.batch(snagGeometry(new Rng(seed, 'render:snags')), this.snagMaterial(), Math.ceil(treeQuota * snagShare), true, false, REACH.trees)
       : null;
     const tint = new Color();
     // The quota counts the spots the pine gorge fills with pines, wherever they are: a biome with fewer trees leaves
@@ -423,13 +520,13 @@ export class PropsView {
       const b = landAt(river, s, land, mix);
       const base = 0.15 + 0.85 * forest(at.x, at.z), roll = rng.next();
       if (roll > base * Math.max(1, b.trees)) continue;
-      const birch = out < 30 && rng.next() < b.birches && birches.count < birches.instanceMatrix.count;
+      const birch = out < 30 && rng.next() < b.birches && birches.count < birches.capacity;
       if (!birch && roll <= base) quota++;
       if (hash01(at.x, at.z, THIN_TREES) > b.trees) continue;
       // Birch groves away from the water; a drowned or dead tree stands bare.
-      const grove = !birch && hash01(at.x, at.z, GROVE) < b.groves && birches.count < birches.instanceMatrix.count;
-      const snag = !birch && !grove && snags !== null && hash01(at.x, at.z, SNAG) < b.snags && snags.count < snags.instanceMatrix.count;
-      if (!birch && !grove && !snag && pines.count >= pines.instanceMatrix.count) continue;
+      const grove = !birch && hash01(at.x, at.z, GROVE) < b.groves && birches.count < birches.capacity;
+      const snag = !birch && !grove && snags !== null && hash01(at.x, at.z, SNAG) < b.snags && snags.count < snags.capacity;
+      if (!birch && !grove && !snag && pines.count >= pines.capacity) continue;
       const height = birch || grove ? rng.range(5, 9) : rng.range(6.5, 14) * (out < 12 ? 0.8 : 1) * (snag ? 0.7 : b.pineHeight);
       tint.setRGB(rng.range(0.85, 1.12), rng.range(0.88, 1.12), rng.range(0.85, 1.1));
       if (!snag) tint.setRGB(tint.r * b.leaves[0], tint.g * b.leaves[1], tint.b * b.leaves[2]);
@@ -439,7 +536,7 @@ export class PropsView {
     }
     // Bushes along the banks and at the forest's edges.
     // A quota as for the trees, so each biome keeps its own number of bushes.
-    for (let tries = 0, quota = 0; tries < counts.trees * 4 * bushSpread && quota < bushQuota; tries++) {
+    for (let tries = 0, quota = 0; tries < counts.trees * 4 * bushPer && quota < bushQuota; tries++) {
       const s = rng.range(-60, river.length + 200);
       const out = rng.chance(0.6) ? rng.range(2, 9) : rng.range(9, 60);
       const at = bankSpot(s, rng.chance(0.5) ? 1 : -1, out, 1.8);
@@ -448,7 +545,7 @@ export class PropsView {
       const base = 0.3 + 0.7 * forest(at.x + 20, at.z), roll = rng.next();
       if (roll > base * Math.max(1, b.bushes)) continue;
       if (roll <= base) quota++;
-      if (hash01(at.x, at.z, THIN_BUSHES) > b.bushes || bushes.count >= bushes.instanceMatrix.count) continue;
+      if (hash01(at.x, at.z, THIN_BUSHES) > b.bushes || bushes.count >= bushes.capacity) continue;
       tint.setRGB(rng.range(0.85, 1.15), rng.range(0.9, 1.15), rng.range(0.85, 1.1));
       this.place(bushes, at.x, at.y - 0.15, at.z, rng.range(0.7, 1.8), rng, tint.setRGB(tint.r * b.leaves[0], tint.g * b.leaves[1], tint.b * b.leaves[2]));
     }
@@ -464,9 +561,9 @@ export class PropsView {
         if (ground.beyond(x, z) < 2.2) continue;
         const y = ground.height(x, z);
         const r = rng.next();
-        if (r < 0.3 && pines.count < pines.instanceMatrix.count) this.place(pines, x, y - 0.3, z, rng.range(5, 10), rng, tint.setRGB(1, 1, 1));
-        else if (r < 0.55 && birches.count < birches.instanceMatrix.count) this.place(birches, x, y - 0.3, z, rng.range(4, 8), rng, tint.setRGB(1, 1, 1));
-        else if (bushes.count < bushes.instanceMatrix.count) this.place(bushes, x, y - 0.1, z, rng.range(0.7, 1.6), rng, tint.setRGB(1, 1, 1));
+        if (r < 0.3 && pines.count < pines.capacity) this.place(pines, x, y - 0.3, z, rng.range(5, 10), rng, tint.setRGB(1, 1, 1));
+        else if (r < 0.55 && birches.count < birches.capacity) this.place(birches, x, y - 0.3, z, rng.range(4, 8), rng, tint.setRGB(1, 1, 1));
+        else if (bushes.count < bushes.capacity) this.place(bushes, x, y - 0.1, z, rng.range(0.7, 1.6), rng, tint.setRGB(1, 1, 1));
       }
     }
 
@@ -474,8 +571,8 @@ export class PropsView {
     const tuftGeo = tuftGeometry(rng);
     const grassMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: DoubleSide });
     windy(grassMat, this.wind, 0.12);
-    const grass = this.instanced(tuftGeo, grassMat, counts.grass, false);
-    for (let tries = 0; tries < counts.grass * 4 && grass.count < counts.grass; tries++) {
+    const grass = this.batch(tuftGeo, grassMat, grassQuota, false, false, REACH.grass);
+    for (let tries = 0; tries < grassQuota * 4 && grass.count < grassQuota; tries++) {
       const s = rng.range(-20, river.length + 60);
       const side = rng.chance(0.5) ? 1 : -1;
       const b = landAt(river, s, land, mix);
@@ -511,7 +608,7 @@ export class PropsView {
     const shapes = [rockGeometry(rng), rockGeometry(rng), rockGeometry(rng)];
     const extra = river.falls.length * 8;
     // Tries for the rockiest biome on the river, the others taking their share of them; room for the river's mean.
-    const rocks = shapes.map((g) => this.instanced(g, rockMat, Math.ceil((counts.rocks * meanRocks) / shapes.length) + extra, true, true));
+    const rocks = shapes.map((g) => this.batch(g, rockMat, Math.ceil((counts.rocks * rockPer * meanRocks) / shapes.length) + extra, true, true, REACH.rocks));
     // Each waterfall's ledge: broken rock heaped at both ends of the lip and along the plunge pool's sides.
     for (const f of river.falls) {
       for (let k = 0; k < 20; k++) {
@@ -528,9 +625,9 @@ export class PropsView {
         this.placeRock(mesh, x, ground.height(x, z) - size * 0.2, z, size, rng, probe.surfaceY, atFoot ? 0.8 : 0.3, landAt(river, s, land, mix).rock);
       }
     }
-    for (let tries = 0; tries < counts.rocks * 8 * rockiest; tries++) {
+    for (let tries = 0; tries < counts.rocks * 8 * rockiest * rockPer; tries++) {
       const mesh = rocks[tries % rocks.length];
-      if (mesh.count >= mesh.instanceMatrix.count) continue;
+      if (mesh.count >= mesh.capacity) continue;
       const s = rng.range(-60, river.length + 200);
       const side = rng.chance(0.5) ? 1 : -1;
       // Most sit on the shore, some up the bank, a few half in the water.
@@ -567,8 +664,14 @@ export class PropsView {
     const dams = buildDams(river);
     this.group.add(dams.group);
     this.disposables.push(dams);
-    for (const child of this.group.children) {
-      if (child instanceof InstancedMesh) child.computeBoundingSphere();
+    // Each kind of prop into its chunks.
+    for (const batch of this.batches) {
+      for (const chunk of batch.finish()) {
+        this.group.add(chunk.mesh);
+        this.chunks.push(chunk);
+        this.disposables.push(chunk.mesh);
+        if (chunk.mesh.geometry !== batch.geometry) this.disposables.push(chunk.mesh.geometry);
+      }
     }
   }
 
@@ -577,16 +680,15 @@ export class PropsView {
   private readonly scale = new Vector3();
   private readonly at = new Vector3();
 
-  private instanced(geometry: BufferGeometry, material: Material, count: number, shadows: boolean, wet = false): InstancedMesh {
-    const mesh = new InstancedMesh(geometry, material, Math.max(1, count));
-    mesh.count = 0;
-    mesh.castShadow = shadows;
-    mesh.receiveShadow = true;
-    if (wet) geometry.setAttribute('aWet', new InstancedBufferAttribute(new Float32Array(Math.max(1, count) * 2), 2));
-    this.group.add(mesh);
-    this.disposables.push(geometry, mesh);
+  private readonly batches: Batch[] = [];
+  private readonly chunks: Chunk[] = [];
+
+  private batch(geometry: BufferGeometry, material: Material, capacity: number, shadows: boolean, wet: boolean, reach: number): Batch {
+    const batch = new Batch(geometry, material, capacity, shadows, wet, reach);
+    this.batches.push(batch);
+    this.disposables.push(geometry);
     if (!this.disposables.includes(material)) this.disposables.push(material);
-    return mesh;
+    return batch;
   }
 
   /** Dead snags: grey wood that barely sways, and thins out between the camera and the raft as live trees do. */
@@ -596,7 +698,7 @@ export class PropsView {
     return material;
   }
 
-  private place(mesh: InstancedMesh, x: number, y: number, z: number, height: number, rng: Rng, tint: Color, width = 1): void {
+  private place(mesh: Batch, x: number, y: number, z: number, height: number, rng: Rng, tint: Color, width = 1): void {
     const k = mesh.count++;
     this.at.set(x, y, z);
     this.scale.set(height * width * rng.range(0.85, 1.15), height, height * width * rng.range(0.85, 1.15));
@@ -606,7 +708,7 @@ export class PropsView {
   }
 
   private placeRock(
-    mesh: InstancedMesh, x: number, y: number, z: number, size: number, rng: Rng, water: number, splash: number,
+    mesh: Batch, x: number, y: number, z: number, size: number, rng: Rng, water: number, splash: number,
     colour: readonly number[] = WHITE,
   ): void {
     const k = mesh.count++;
@@ -616,8 +718,7 @@ export class PropsView {
     mesh.setMatrixAt(k, this.matrix);
     const g = rng.range(0.8, 1.15);
     mesh.setColorAt(k, TINT.setRGB(g * colour[0], g * rng.range(0.96, 1.02) * colour[1], g * rng.range(0.92, 1) * colour[2]));
-    const wet = mesh.geometry.getAttribute('aWet') as InstancedBufferAttribute;
-    wet.setXY(k, water, splash);
+    mesh.setWet(k, water, splash);
   }
 
   /**
@@ -629,7 +730,7 @@ export class PropsView {
     if (list.length === 0) return;
     const rng = new Rng(1, 'render:boulders');
     const shapes = [rockGeometry(rng), rockGeometry(rng)];
-    const meshes = shapes.map((g) => this.instanced(g, material, list.length, true, true));
+    const meshes = shapes.map((g) => this.batch(g, material, list.length, true, true, REACH.boulders));
     const probe = emptySample();
     const land = emptyLand(), mix = emptyMix();
     for (const b of list) {
@@ -649,7 +750,7 @@ export class PropsView {
       const c = landAt(river, b.s, land, mix).rock;
       mesh.setColorAt(k, TINT.setRGB(g * c[0], g * rng.range(0.97, 1.02) * c[1], g * rng.range(0.93, 1) * c[2]));
       const speed = Math.hypot(probe.flowX, probe.flowZ);
-      (mesh.geometry.getAttribute('aWet') as InstancedBufferAttribute).setXY(k, probe.surfaceY, 0.15 + speed * 0.08);
+      mesh.setWet(k, probe.surfaceY, 0.15 + speed * 0.08);
     }
   }
 
@@ -667,6 +768,14 @@ export class PropsView {
   setSight(sight: Vector4 | null): void {
     if (sight) this.sight.value.copy(sight);
     else this.sight.value.set(0, 0, 0, 0);
+  }
+
+  /** Shows only the chunks of props within their kind's reach of (x, z), the camera. */
+  cull(x: number, z: number): void {
+    for (const c of this.chunks) {
+      const dx = c.x - x, dz = c.z - z, r = c.reach + CHUNK * 0.71;
+      c.mesh.visible = dx * dx + dz * dz < r * r;
+    }
   }
 
   dispose(): void {
