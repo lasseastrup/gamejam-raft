@@ -59,6 +59,8 @@ export const CARGO = {
   restSpin: 0.1,
   restTilt: 8,
   restGap: 0.05,
+  /** m: a package overboard that comes down over the deck with its middle lower than this above it is aboard again. */
+  aboardHeight: 0.6,
 } as const;
 
 /** A cargo net: a top piece that holds packages fast on its cell. */

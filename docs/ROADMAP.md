@@ -6,11 +6,11 @@ milestone starts or ends.
 | Milestone | What | Status |
 |---|---|---|
 | M0 | Foundation and harness | done 2026-12-12; CI passes on GitHub, and the Pages deploy waits for Pages to be switched on |
-| M1 | The water lab | built 2026-12-12 on branch `m1`: the water lab, every row of LOOK §2 on every tier, the post pipeline, the gallery, parity and `npm run perf`. `high` holds its budget; the owner's gate and a real phone are still to come (see below) |
-| M2 | The bear | started 2026-12-12: the bear built and checked, its animation runtime, the playground with a stand-in mover, the debug menu and filmstrips, on branch `m2`; the controller on branch `bear`; the owner gate waits for the controller (see below) |
+| M1 | The water lab | built 2026-12-12 and merged into main: the water lab, every row of LOOK §2 on every tier, the post pipeline, the gallery, parity and `npm run perf`. `high` holds its budget; the owner's gate and a real phone are still to come (see below) |
+| M2 | The bear | built 2026-12-12 and merged into main: the bear built and checked, its animation runtime, the playground, the debug menu and filmstrips, and the controller (`src/sim/bear`). Still to do: the playground and films on the real controller instead of the stand-in mover, then the owner gate (see below) |
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
-| M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, on branch `build` |
-| M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour), on branch `run` |
+| M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main. Still to do: the bear's model in the game, Grab and Use wired to building and the slipway's lever, streaming chunks and the river camera |
+| M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main |
 | M5 | Roguelike variety | not started |
 | M6 | Polish | not started |
 
@@ -182,7 +182,7 @@ bear to move the raft as it would a real one ([DECISIONS](DECISIONS.md)). Built:
 masses (`src/sim/rules/pieces.ts`: log, barrel, plank deck), the hull and its buoyancy columns (`src/sim/raft/hull.ts`),
 column lift, side drag, skin friction and heave damping (`src/sim/physics/water.ts`), raft layouts and ballast in
 scenarios (`barrels`, `lopsided`, `planks`, `sinking`), the outcomes `sunk` and `capsized`, and the bear's stand-in
-that walks the deck and takes the helm with Use (`src/sim/rider.ts`), with its weight and steps on the raft. Drawn: logs,
+that walks the deck and takes the helm with Use (then `src/sim/rider.ts`; the bear's controller in `src/sim/bear` has since replaced it), with its weight and steps on the raft. Drawn: logs,
 plank decks, barrels, ballast crates and the stand-in; the `deck` camera. Measured: the starter log raft floats its
 deck 16 cm up and lists about 1° with the bear at a side; corner barrels float 28 cm up and list 5.6°; planks alone
 float 2 cm up and go awash under the bear; the helmsman finishes in 147.9 s (it was 201.9 s on the old drag, which

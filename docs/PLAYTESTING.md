@@ -59,19 +59,23 @@ the most important document after the architecture. Commands marked with a miles
   `cells`, `cellsLost` and `weakest` (the most worn cell's HP as a share of its piece's). `afloat` lists
   everything afloat besides the raft, nearest first: driftwood and pieces broken off, with where each is, how far
   from the raft, its cells and piece, where it came `from` and whether it is still `snagged`. `cargo` lists every
-  package: its `kind`, `where` it is (`aboard`, `overboard` or `lost`), whether it is `netted`, where it is in the
+  package: its `kind`, `where` it is (`aboard`, `overboard`, `carried` by the bear or `lost`), whether it is `netted`, where it is in the
   world and, while aboard, on the deck (`deck`, in the raft's frame), its `condition` (1 whole, 0 broken or
   ruined) and how long it has been `wet`. The river
   itself is in the observation: its `boulders`, and `sample`, `centre` and `heading` anywhere, as a player sees the
-  water ahead. `rider` says where the bear's stand-in stands on the deck,
-  whether it is `steering` (at the tiller or stepping to it), `atTiller` (holding the oar) and `nearTiller` (Use
-  would take it). `tiller` gives the grip's place on the deck and the water's push on the blade last tick.
+  water ahead. `bear` gives the bear's `state` (ground, air, swim, climb, station...), where its feet are in the
+  world (`wx`, `wy`, `wz`) and in the raft's frame (`x`, `z`, wherever it is), its `speed`, whether it is `onRaft`,
+  `inWater` or `swimming`, `steering` (at the tiller or stepping to it), `atTiller` (holding the oar), `nearTiller`
+  (Use would take it), `nearUsable`, what it is `carrying` and how (`carry`: none, low, high, heavy), `canClimb`
+  (Jump would climb out of the water now), `away` (seconds beyond the heron's 40 m) and `grabbables` (packages and
+  pieces nearby, nearest first, which are `inReach` and `ahead`). `tiller` gives the grip's place on the deck and
+  the water's push on the blade last tick.
 - **The bots:**
 
   | Bot | What it does |
   |---|---|
-  | idle | Does nothing: the baseline, which proves the hazards bite. On generated rivers it drifts into rock gardens and rapids, where pins wear it down: on 1,000 seeds it gets through on 65 % and is wrecked on 12 %. On the other 23 % it ends stuck: pinned on rock or a bank by 1–2 m/s of water, which presses too lightly to wear it through. |
-  | helmsman | Walks to the tiller and takes it (Use), then works the oar as a player would. It plans a line 50 m ahead through the boulders, wide enough for its raft (`river/lines.ts`), and steers for where that line will be a few seconds on. Among rocks it back-ferries, the stern angled toward the line and the oar pulling back, which crosses fastest and slows the raft. In open water it rows ahead. Pinned on a rock, it back-rows and swings the stern toward the middle of the river. Everything goes through the oar's blade. |
+  | idle | Does nothing: the baseline, which proves the hazards bite. On generated rivers it drifts into rock gardens and rapids, where pins wear it down: on 1,000 seeds it gets through on 70 %, is wrecked on 8 % and capsizes on 3 % (over a waterfall the deck tips past 30°, the bear slides off it, and the raft, lighter at the stern, flips). On the other 19 % it ends stuck: pinned on rock or a bank by 1–2 m/s of water, which presses too lightly to wear it through. Its bear, standing by the tiller, stumbles in rough water and sometimes falls in; the heron brings it back. |
+  | helmsman | Walks to the tiller and takes it (Use), swimming back and climbing aboard first if it is in the water, then works the oar as a player would. It plans a line 50 m ahead through the boulders, wide enough for its raft (`river/lines.ts`), and steers for where that line will be a few seconds on. Among rocks it back-ferries, the stern angled toward the line and the oar pulling back, which crosses fastest and slows the raft. In open water it rows ahead. Pinned on a rock, it back-rows and swings the stern toward the middle of the river. Everything goes through the oar's blade. |
   | courier | From M3a. The helmsman, plus it leaves the tiller in safe moments to throw at docks, net cargo, catch driftwood and patch holes. It builds from a template at landings. |
   | chaos | Random inputs from its own seeded stream, to find crashes and stuck states. |
 
@@ -246,13 +250,18 @@ yet built.
   | `sinking` | The barrel raft with 1.3 t of ballast: sinks within two seconds (outcome `sunk`) |
   | `slipway` | The post office's slipway on the left bank of a calm head pool (34 m wide, 0.7 m/s at the slip; the slipway river): a 2 × 2 log raft held level and still in the slip, the tiller on it, and nine pieces on the jetty's pile (three log bundles, one of them worn to 36 HP, two barrels, a plank deck, a net, a bumper and a lantern). The raft stays put until something calls `launch()` |
   | `slipway-build` | The same, building by script: a piece off the pile every 2 s into a 10-cell raft (the worn log goes in at 36 HP), the net, bumper and lantern on it, then the lever at 21 s; the raft eases out from the jetty as it grows, floats free and the current takes it (about 1 m/s a few seconds on) |
+  | `overboard` | The bear in the water 0.7 m off the starter raft's right side: Jump climbs back aboard (Climb_Low, 1.3 s) |
+  | `swim-back` | The bear swimming 10 m behind the raft in the lab river's glide, both moving with the water, a parcel and letters aboard: the helmsman swims back, climbs aboard and takes the river without a hit. Swimming off upstream instead, it is beyond 40 m after about 13 s, and the heron brings it back 15 s later and takes a package |
+  | `jumps` | The bear in the middle of a 5 × 6 log raft at rest: room to run, jump, pound and dive (a long jump from the middle lands in the river) |
+  | `carry` | Letters, a parcel and a stove by the bear on the starter raft, and a log afloat 0.85 m off its right side, all moving with the water: grab, put down, carry the stove (both paws, slow, no jumping), throw (2 m quick, 9 m fully aimed), pick the log out of the water |
+  | `spin` | The starter raft spinning at 1.5 rad/s with the bear standing off its middle: it rides the turn without creeping |
 
-  To come with their features: `dock-throw`, `rapids-entry`, `build-at-landing`,
-  `fall-in-swim-back`, `long-jump-to-dock`. Tests, playtests, sessions and dev pages all share them
-  (`?scenario=narrows`).
+  To come with their features: `dock-throw`, `rapids-entry`, `build-at-landing`, `long-jump-to-dock`. Tests,
+  playtests, sessions and dev pages all share them (`?scenario=narrows`).
 - **Looking at how a raft floats:** `rp reset --scenario barrels`, `rp step 200`, `rp shot --camera deck` (low and
-  close from the rear quarter, where the waterline, floats and list show), then `rp act --move 1,0 --ticks 75` to walk
-  the bear to a side and shoot again. `rp eval "window.__game.state().raft"` gives the numbers.
+  close from the rear quarter, where the waterline, floats and list show), then `rp act --move 0.3,0 --ticks 100` to
+  walk the bear slowly to a side, where it stops at the edge, and shoot again (at a run it would go over).
+  `rp eval "window.__game.state().raft"` gives the numbers.
 - **Looking at cargo:** `rp reset --scenario knock --bot idle`, `rp camera deck`, `rp step 480`, `rp shot`: the raft
   just after it hits, the loose cargo slid to the bow and the chickens going over. `state().cargo` says where each
   package is and how it fares.
@@ -261,6 +270,12 @@ yet built.
   its bow row. `?ghost=` takes any piece (`log`, `barrel`, `deck`, `net`, `lantern`, `bumper`, `tiller`; red where
   it may not go, such as a second tiller). `rp step 1100` more and `rp camera follow` shows it launched and drifting.
   `rp eval "window.__game.internals.game.next.slipway"` and `.ghost` give the numbers.
+- **Looking at the bear:** `rp goto "?seed=1&scenario=overboard&paused"`, `rp camera deck`, `rp act --ticks 10`,
+  `rp act --buttons jump --ticks 1`, then `rp act --ticks 30 --shot` (climbing) and `rp act --ticks 40 --shot`
+  (aboard). On `jumps`, `rp act --buttons jump --ticks 18 --shot` catches a held jump at its top. On `carry`, a tap
+  of `--buttons grab` picks up what is in reach and ahead, and `rp act --buttons throw --aim 0.5 --ticks 15` then
+  `rp act --ticks 14 --shot` throws it. `state().bear` says what it is doing, and `state().events` has the sim's
+  events for it (`bear`: in the water, climbing out; `heron`).
 
 ## 8. Debug API and URL parameters
 

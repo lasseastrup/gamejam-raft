@@ -112,38 +112,38 @@ describe('Sim', () => {
     // The lopsided raft starts the bear mid-deck, 1.4 m from the grip.
     const sim = await Sim.create({ seed: 1, scenario: 'lopsided' });
     sim.step({ ...NEUTRAL, buttons: BTN.USE });
-    expect(sim.observe().rider.steering).toBe(false);
+    expect(sim.observe().bear.steering).toBe(false);
     // Down the screen is upstream, toward the stern of a raft that points downstream.
     for (let i = 0; i < ticksFor(0.3); i++) sim.step({ mx: 0, my: -1, buttons: 0, aim: 0 });
     sim.step(NEUTRAL);
-    expect(sim.observe().rider.nearTiller).toBe(true);
+    expect(sim.observe().bear.nearTiller).toBe(true);
     sim.step({ ...NEUTRAL, buttons: BTN.USE });
-    expect(sim.observe().rider.steering).toBe(true);
+    expect(sim.observe().bear.steering).toBe(true);
     for (let i = 0; i < ticksFor(0.6); i++) sim.step(NEUTRAL);
-    expect(sim.observe().rider.atTiller).toBe(true);
+    expect(sim.observe().bear.atTiller).toBe(true);
     sim.dispose();
   });
 
   it('Use takes the tiller and lets it go, once per press however long it is held', async () => {
     const sim = await Sim.create({ seed: 1 });
     for (let i = 0; i < 10; i++) sim.step({ ...NEUTRAL, buttons: BTN.USE });
-    expect(sim.observe().rider.steering).toBe(true);
+    expect(sim.observe().bear.steering).toBe(true);
     sim.step(NEUTRAL);
     sim.step({ ...NEUTRAL, buttons: BTN.USE });
-    expect(sim.observe().rider.steering).toBe(false);
+    expect(sim.observe().bear.steering).toBe(false);
     sim.dispose();
   });
 
   it('away from the tiller, the stick walks the bear over the deck and leaves the raft to the river', async () => {
     const sim = await Sim.create({ seed: 1 });
-    const start = sim.observe().rider;
+    const start = sim.observe().bear;
     for (let i = 0; i < ticksFor(0.5); i++) sim.step({ mx: 1, my: 0, buttons: 0, aim: 0 });
-    const walked = sim.observe().rider;
+    const walked = sim.observe().bear;
     expect(walked.steering).toBe(false);
     expect(walked.x - start.x).toBeGreaterThan(0.8);
-    // It stops at the deck's edge rather than walking off.
-    for (let i = 0; i < ticksFor(3); i++) sim.step({ mx: 1, my: 0, buttons: 0, aim: 0 });
-    expect(sim.observe().rider.x).toBeLessThan(1.5);
+    // Running on, it runs off the deck's edge into the river (slower, it would stop there: bear.test.ts).
+    for (let i = 0; i < ticksFor(1.5); i++) sim.step({ mx: 1, my: 0, buttons: 0, aim: 0 });
+    expect(sim.observe().bear.inWater).toBe(true);
     sim.dispose();
   });
 

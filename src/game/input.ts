@@ -2,6 +2,7 @@
 // tell them apart.
 import { DT } from '../sim/core/time.ts';
 import { BTN, type InputFrame } from '../sim/input.ts';
+import { THROW } from '../sim/rules/bear.ts';
 import type { TouchControls } from './touch.ts';
 
 /** Keyboard directions blend over this many seconds, so turning with keys is smooth. */
@@ -31,6 +32,8 @@ export class Input {
   private kx = 0;
   private ky = 0;
   private padStartWasDown = false;
+  /** The throw's charge, 0–1: it fills while Throw is held (docs/GAME-DESIGN.md §3). */
+  private charge = 0;
 
   constructor() {
     window.addEventListener('keydown', (e) => {
@@ -92,6 +95,7 @@ export class Input {
       }
       buttons |= this.touch.buttons;
     }
-    return { mx, my, buttons, aim: 0 };
+    this.charge = buttons & BTN.THROW ? Math.min(1, this.charge + DT / THROW.charge) : 0;
+    return { mx, my, buttons, aim: this.charge };
   }
 }

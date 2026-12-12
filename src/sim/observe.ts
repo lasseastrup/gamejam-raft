@@ -1,5 +1,6 @@
 // What a bot (or an agent) sees: plain numbers about the bear, the raft and the river ahead. Bots decide from this
 // alone and answer with an InputFrame, exactly as a person would.
+import type { BearObservation } from './bear/types.ts';
 import type { RiverField } from './river/field.ts';
 
 export interface RaftObservation {
@@ -40,20 +41,7 @@ export interface RaftObservation {
   load: number;
 }
 
-/** The bear's stand-in on the deck (M2 brings the bear). */
-export interface RiderObservation {
-  /** Its feet, in the raft's frame: x to the right, z toward the stern. */
-  x: number;
-  z: number;
-  /** m/s over the deck. */
-  speed: number;
-  /** At the tiller or stepping to its grip: the stick works the oar instead of walking. Use takes and leaves it. */
-  steering: boolean;
-  /** At the grip with hold of the oar. */
-  atTiller: boolean;
-  /** Near enough to the grip for Use to take the tiller. */
-  nearTiller: boolean;
-}
+export type { BearObservation, GrabbableObservation } from './bear/types.ts';
 
 /** A piece afloat besides the raft: driftwood, or cells broken off it. */
 export interface AfloatObservation {
@@ -77,7 +65,7 @@ export interface CargoObservation {
   /** letters, parcel, fragile, heavy, perishable or live. */
   kind: string;
   /** On the raft, in the river beside it, or gone (sunk, or drifted out of reach). */
-  where: 'aboard' | 'overboard' | 'lost';
+  where: 'aboard' | 'overboard' | 'carried' | 'lost';
   /** Held fast under a net. */
   netted: boolean;
   /** Where it is in the world (0, 0 once lost), and on the deck in the raft's frame while aboard. */
@@ -103,7 +91,8 @@ export interface Observation {
   time: number;
   seed: number;
   raft: RaftObservation;
-  rider: RiderObservation;
+  /** The bear: its state, where it is, in the water or not, what it carries and what it could grab (bear/types.ts). */
+  bear: BearObservation;
   tiller: TillerObservation;
   /** Everything afloat the sim keeps besides the raft (within LOOSE.range of it), nearest first. */
   afloat: AfloatObservation[];

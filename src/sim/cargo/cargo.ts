@@ -25,8 +25,11 @@ import { BODY, LOOSE } from '../rules/raft.ts';
 import { GRAVITY, WATER_DENSITY } from '../rules/world.ts';
 import { emptySample, type RiverField } from '../river/field.ts';
 
-/** Where a package is: on the raft, in the river beside it, or gone (sunk, or drifted out of reach). */
-export type CargoWhere = 'aboard' | 'overboard' | 'lost';
+/**
+ * Where a package is: on the raft, in the river beside it, in the bear's paws (bear/carry.ts), or gone (sunk,
+ * drifted out of reach, or taken by the heron).
+ */
+export type CargoWhere = 'aboard' | 'overboard' | 'carried' | 'lost';
 
 /** What the renderer draws of a package. */
 export interface CargoSnapshot {
@@ -67,7 +70,10 @@ export class Package {
   readonly half: Vec;
   /** m³. */
   readonly volume: number;
-  /** Its own body while it slides or floats; null while it is held on the deck, as a collider on the raft's body. */
+  /**
+   * Its own body while it slides or floats; null while it is held on the deck, as a collider on the raft's body, or
+   * carried, as a collider of its own that meets nothing.
+   */
   body: RigidBody | null = null;
   collider: Collider | null = null;
   where: CargoWhere = 'aboard';
@@ -82,6 +88,8 @@ export class Package {
   still = 0;
   /** m/s: while held by its grip, how fast it would be sliding by now from what friction could not hold. */
   slip = 0;
+  /** Let go by the bear (thrown or dropped) and not yet at rest: if it comes down on the deck, it is aboard again. */
+  byBear = false;
   segment = 0;
 
   constructor(id: number, kind: PackageKind) {
@@ -99,6 +107,12 @@ export class Package {
 
 const sample = emptySample();
 const force = { x: 0, y: 0, z: 0 };
+const WHERE: readonly CargoWhere[] = ['aboard', 'overboard', 'lost', 'carried'];
+/**
+ * Marks a package's own body (its `userData`), so the bear's character controller can tell it apart from inside its
+ * filter, where asking Rapier anything about a collider is not allowed (bear/body.ts).
+ */
+export const PACKAGE_BODY = 'package';
 
 export class Cargo {
   readonly packages: Package[] = [];
@@ -164,7 +178,7 @@ export class Cargo {
     // The deck's up, in the world.
     const nx = r[1], ny = r[4], nz = r[7];
     for (const p of this.packages) {
-      if (p.where === 'lost') continue;
+      if (p.where === 'lost' || p.where === 'carried') continue;
       const c = p.collider!;
       const ct = c.translation();
       const x = ct.x, y = ct.y, z = ct.z;
@@ -255,6 +269,19 @@ export class Cargo {
           this.rest(p, lx, ly, lz, x - com.x, y - com.y, z - com.z, v, w);
         }
       } else {
+        // Thrown by the bear from the water onto the deck: aboard again, and held once it rests. (Anything else that
+        // went over the side stays overboard.)
+        const dx = x - t.x, dy = y - t.y, dz = z - t.z;
+        const lx = r[0] * dx + r[3] * dy + r[6] * dz;
+        const ly = r[1] * dx + r[4] * dy + r[7] * dz;
+        const lz = r[2] * dx + r[5] * dy + r[8] * dz;
+        if (p.byBear && cellAt(this.raft.hull, lx, lz) >= 0 && ly > reachUp(p, c.rotation()) - CARGO.restGap && ly < CARGO.aboardHeight) {
+          p.byBear = false;
+          p.where = 'aboard';
+          p.still = 0;
+          events.push({ tick, type: 'cargo', what: 'aboard', id: p.id, kind: p.kind });
+          continue;
+        }
         const far = (x - t.x) * (x - t.x) + (z - t.z) * (z - t.z);
         const sank = y + p.half.y < sample.surfaceY - CARGO.sunkDepth;
         if (sank || far > LOOSE.range * LOOSE.range) {
@@ -279,6 +306,132 @@ export class Cargo {
     }
   }
 
+  /** The package with this id, if there is one. */
+  find(id: number): Package | null {
+    for (const p of this.packages) if (p.id === id) return p;
+    return null;
+  }
+
+  /**
+   * The bear picks package `id` up, off the deck (out of a net too) or out of the water: from now on it rides in the
+   * bear's paws as a collider that meets nothing, placed by carryTo, until letGo. Null if it cannot be picked up.
+   */
+  pickUp(id: number): Package | null {
+    const p = this.find(id);
+    if (!p || p.where === 'lost' || p.where === 'carried') return null;
+    // Where it is, read before its collider goes (a held package's is the raft's; a loose one's, its own body's).
+    const at = p.collider ? p.collider.translation() : { x: 0, y: 0, z: 0 };
+    if (p.held) {
+      this.raft.unstow(p.id);
+      p.held = null;
+    } else if (p.body) {
+      this.world.removeRigidBody(p.body);
+      p.body = null;
+    }
+    p.collider = this.world.createCollider(RAPIER.ColliderDesc.cuboid(p.half.x, p.half.y, p.half.z)
+      .setTranslation(at.x, at.y, at.z)
+      .setCollisionGroups(0));
+    p.where = 'carried';
+    p.still = 0;
+    p.slip = 0;
+    return p;
+  }
+
+  /** Puts a carried package at (x, y, z) in the world, turned `yaw`. */
+  carryTo(p: Package, x: number, y: number, z: number, yaw: number): void {
+    const c = p.collider!;
+    c.setTranslation({ x, y, z });
+    c.setRotation(quatOfYaw(yaw));
+  }
+
+  /**
+   * The bear lets go of a carried package where it is, moving at `v` (world): a body of its own again, aboard if it is
+   * over the deck and overboard if not. Set down on a cell with a net that has room (`net`), the net takes it. Given
+   * `events`, a package that goes overboard so (dropped over the side) is logged.
+   */
+  letGo(p: Package, v: Vec, net: boolean, tick = 0, events: EventLog | null = null): void {
+    const c = p.collider!;
+    const at = c.translation(), q = c.rotation();
+    this.world.removeCollider(c, false);
+    p.collider = null;
+    const raft = this.raft.body;
+    const t = raft.translation(), r = matrix(raft.rotation());
+    const dx = at.x - t.x, dy = at.y - t.y, dz = at.z - t.z;
+    const lx = r[0] * dx + r[3] * dy + r[6] * dz;
+    const ly = r[1] * dx + r[4] * dy + r[7] * dz;
+    const lz = r[2] * dx + r[5] * dy + r[8] * dz;
+    const slot = this.raft.slotAt(lx, lz);
+    p.where = slot >= 0 && ly > -CARGO.overboardDrop ? 'aboard' : 'overboard';
+    p.byBear = true;
+    if (p.where === 'overboard' && events) events.push({ tick, type: 'cargo', what: 'overboard', id: p.id, kind: p.kind, why: 'dropped' });
+    if (net && p.where === 'aboard' && this.raft.nets.includes(slot) && this.raft.nettedOn(slot).length < NET.holds) {
+      this.hold(p, lx, NET.thickness + p.half.y, lz, relative(raft.rotation(), q), true);
+      return;
+    }
+    this.bodyAt(p, at, q, v);
+  }
+
+  /** The heron's fee: package `id` is gone, wherever it was. */
+  take(id: number, tick: number, events: EventLog): void {
+    const p = this.find(id);
+    if (!p || p.where === 'lost') return;
+    if (p.held) {
+      this.raft.unstow(p.id);
+      p.held = null;
+    } else if (p.body) {
+      this.world.removeRigidBody(p.body);
+    } else if (p.collider) {
+      this.world.removeCollider(p.collider, false);
+    }
+    p.body = p.collider = null;
+    p.where = 'lost';
+    events.push({ tick, type: 'cargo', what: 'lost', id: p.id, kind: p.kind, why: 'heron' });
+  }
+
+  /**
+   * A ground pound at (x, z) on the deck (raft frame): packages held by their grip within `radius` m jump up off it
+   * at `speed` m/s. Netted ones stay put.
+   */
+  pop(x: number, z: number, radius: number, speed: number): number[] {
+    const out: number[] = [];
+    const motion = motionAt(this.raft.body);
+    for (const p of this.packages) {
+      const h = p.held;
+      if (!h || h.net) continue;
+      if ((h.x - x) * (h.x - x) + (h.z - z) * (h.z - z) > radius * radius) continue;
+      this.raft.unstow(p.id);
+      p.held = null;
+      this.loosen(p, h.x, h.y + 0.02, h.z, h.turn, motion);
+      const b = p.body!;
+      const v = b.linvel();
+      b.setLinvel({ x: v.x, y: v.y + speed, z: v.z }, true);
+      p.before.y += speed;
+      out.push(p.id);
+    }
+    return out;
+  }
+
+  /** The bear runs into package `id`, held by its grip on the deck: it breaks free and slides on at `v` (world). */
+  shove(id: number, v: Vec): void {
+    const p = this.find(id);
+    const h = p?.held;
+    if (!p || !h || h.net) return;
+    this.raft.unstow(p.id);
+    p.held = null;
+    this.loosen(p, h.x, h.y + 0.01, h.z, h.turn, motionAt(this.raft.body));
+    p.body!.setLinvel(v, true);
+    p.before.x = v.x;
+    p.before.y = v.y;
+    p.before.z = v.z;
+  }
+
+  /** The package whose collider this is, if any. */
+  owner(collider: Collider): Package | null {
+    const handle = collider.handle;
+    for (const p of this.packages) if (p.collider && p.collider.handle === handle) return p;
+    return null;
+  }
+
   /** How many packages are `where`. */
   count(where: CargoWhere): number {
     let n = 0;
@@ -288,8 +441,8 @@ export class Cargo {
 
   hash(h: Hasher): void {
     for (const p of this.packages) {
-      h.nums([p.id, p.where === 'aboard' ? 0 : p.where === 'overboard' ? 1 : 2, p.held ? (p.held.net ? 2 : 1) : 0]);
-      h.nums([p.wet, p.condition, p.still]);
+      h.nums([p.id, WHERE.indexOf(p.where), p.held ? (p.held.net ? 2 : 1) : 0]);
+      h.nums([p.wet, p.condition, p.still, p.byBear ? 1 : 0]);
       if (p.held) h.nums([p.held.x, p.held.y, p.held.z, p.held.turn.x, p.held.turn.y, p.held.turn.z, p.held.turn.w, p.slip]);
       if (p.body) {
         const t = p.body.translation(), q = p.body.rotation(), v = p.body.linvel(), w = p.body.angvel();
@@ -383,6 +536,7 @@ export class Cargo {
   /** Holds `p` on the deck at (x, y, z) in the raft's frame, turned `turn`: by a net, or only by its grip. */
   private hold(p: Package, x: number, y: number, z: number, turn: Quat, net: boolean): void {
     p.held = { x, y, z, turn, net };
+    p.byBear = false;
     p.slip = 0;
     p.collider = this.raft.stow(p.id, p.half, p.spec.mass, x, y, z, turn, net);
   }
@@ -403,6 +557,7 @@ export class Cargo {
       .setRotation(mul(q, turn))
       .setAngularDamping(CARGO.spinDamping)
       .setCcdEnabled(true));
+    body.userData = PACKAGE_BODY;
     p.collider = this.world.createCollider(RAPIER.ColliderDesc.cuboid(p.half.x, p.half.y, p.half.z)
       .setMass(p.spec.mass)
       .setFriction(CARGO.friction)
@@ -418,6 +573,33 @@ export class Cargo {
     body.setLinvel(p.before, true);
     body.setAngvel({ x: motion.wx, y: motion.wy, z: motion.wz }, true);
   }
+
+  /** Makes `p` a body of its own at `at` in the world, turned `q`, moving at `v`. */
+  private bodyAt(p: Package, at: Vec, q: Quat, v: Vec): void {
+    const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(at.x, at.y, at.z)
+      .setRotation(q)
+      .setAngularDamping(CARGO.spinDamping)
+      .setCcdEnabled(true));
+    body.userData = PACKAGE_BODY;
+    p.collider = this.world.createCollider(RAPIER.ColliderDesc.cuboid(p.half.x, p.half.y, p.half.z)
+      .setMass(p.spec.mass)
+      .setFriction(CARGO.friction)
+      .setRestitution(CARGO.restitution)
+      .setCollisionGroups(GROUPS.cargo), body);
+    p.body = body;
+    p.still = 0;
+    body.setLinvel(v, true);
+    p.before.x = v.x;
+    p.before.y = v.y;
+    p.before.z = v.z;
+  }
+}
+
+/** A body's motion now, as damage.ts's Motion. */
+function motionAt(b: RigidBody): Motion {
+  const v = b.linvel(), w = b.angvel(), c = b.worldCom();
+  return { vx: v.x, vy: v.y, vz: v.z, wx: w.x, wy: w.y, wz: w.z, cx: c.x, cy: c.y, cz: c.z };
 }
 
 /** The rotation `b` then `a`. */

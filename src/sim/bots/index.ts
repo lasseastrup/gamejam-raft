@@ -18,7 +18,8 @@ function idle(): Bot {
 }
 
 /**
- * Steers as a person would: walks to the tiller and takes it (Use), then reads the boulders ahead and picks a line
+ * Steers as a person would: walks to the tiller and takes it (Use), climbing back aboard first if it fell in, then
+ * reads the boulders ahead and picks a line
  * through them wide enough for its raft (river/lines.ts), which keeps to the middle where nothing is in the way. A raft
  * crosses the current only by rowing at an angle to it, so the bot ferries: with boulders ahead it back-ferries, the
  * stern angled toward where the line will be and the oar pulling back, which crosses faster than rowing ahead and
@@ -34,11 +35,8 @@ function helmsman(): Bot {
   return {
     name: 'helmsman',
     next(obs) {
-      const r = obs.raft, rider = obs.rider;
-      if (!rider.steering) {
-        if (rider.nearTiller) return { ...NEUTRAL, buttons: BTN.USE };
-        return walkTo(obs, obs.tiller.x, obs.tiller.z);
-      }
+      const r = obs.raft, bear = obs.bear;
+      if (!bear.steering) return toTiller(obs);
       const river = obs.river;
       // The steepest line it trusts itself to follow: what back-ferrying crosses, over how fast the water carries it.
       const slope = Math.max(HELM.minSlope, Math.min(HELM.maxSlope, HELM.ferrySpeed / Math.max(1, r.flowSpeed - HELM.backSpeed)));
@@ -91,22 +89,49 @@ function helmsman(): Bot {
  * off per rad/s of turning, and rows only within `rowWithin` rad of its heading. It back-ferries with boulders
  * within `rocksAhead` m or when more than `backOff` m off the line, pulling `backRow`, and otherwise rows `row`
  * ahead, both `rowOffLine` harder per m off the line. Slower than `pinnedSpeed` m/s for `pinnedTicks` ticks in
- * moving water, it is pinned, and works free for `freeTicks` ticks.
+ * moving water, it is pinned, and works free for `freeTicks` ticks. Walking to the tiller, it eases off the stick
+ * within `slowWithin` m of the grip.
  */
 const HELM = {
   plan: 50, replan: 10, margin: 0.8, ferrySpeed: 0.35, backSpeed: 0.8, minSlope: 0.06, maxSlope: 0.35,
   leadTime: 3, leadMin: 8, look: 4, lookPerSpeed: 1, cross: 0.5, crossDamp: 0.8, maxCross: 1, turn: 2.5, damp: 4,
   rowWithin: 0.5, rocksAhead: 40, backOff: 2, backRow: 0.6, row: 0.4, rowOffLine: 0.25,
-  pinnedSpeed: 0.4, pinnedTicks: 75, freeTicks: 150,
+  pinnedSpeed: 0.4, pinnedTicks: 75, freeTicks: 150, slowWithin: 2,
 } as const;
 
-/** Walks the bear toward a spot on the deck (raft frame), with the stick relative to the view as a person's is. */
-function walkTo(obs: Observation, x: number, z: number): InputFrame {
-  const dx = x - obs.rider.x, dz = z - obs.rider.z;
+/**
+ * Gets the bear back to the tiller and takes it: up from the water (swimming to the raft and climbing out), up from
+ * hanging on an edge, then over the deck to the grip, slowing as it comes so it does not run off the stern. Buttons
+ * are pressed on every other tick, since the sim acts on a press, not on a held button.
+ */
+function toTiller(obs: Observation): InputFrame {
+  const bear = obs.bear;
+  const tap = obs.tick % 2 === 0;
+  switch (bear.state) {
+    case 'stunned':
+    case 'climb':
+      return { ...NEUTRAL };
+    case 'hang':
+      return { ...NEUTRAL, buttons: tap ? BTN.JUMP : 0 };
+    case 'swim':
+      if (bear.canClimb) return { ...NEUTRAL, buttons: tap ? BTN.JUMP : 0 };
+      return walkTo(obs, 0, 0, 0);
+  }
+  if (!bear.onRaft) return walkTo(obs, 0, 0, 0);
+  if (bear.nearTiller) return { ...NEUTRAL, buttons: tap ? BTN.USE : 0 };
+  return walkTo(obs, obs.tiller.x, obs.tiller.z, HELM.slowWithin);
+}
+
+/**
+ * Walks (or swims) the bear toward a spot in the raft's frame, with the stick relative to the view as a person's
+ * is: all the way over, easing off within `slow` m.
+ */
+function walkTo(obs: Observation, x: number, z: number, slow: number): InputFrame {
+  const dx = x - obs.bear.x, dz = z - obs.bear.z;
   const d = Math.sqrt(dx * dx + dz * dz);
   if (d < 0.05) return { ...NEUTRAL };
   const c = cos(obs.raft.yaw), s = sin(obs.raft.yaw);
-  const k = Math.min(1, d) / d;
+  const k = (slow > 0 ? Math.min(1, d / slow) : 1) / d;
   const stick = worldToStick((dx * c + dz * s) * k, (-dx * s + dz * c) * k, obs.viewYaw);
   return { mx: stick.mx, my: stick.my, buttons: 0, aim: 0 };
 }

@@ -9,8 +9,8 @@ import { BEAR } from '../rules/bear.ts';
 import { Sim } from '../sim.ts';
 import { levelLift, restDeckY } from './water.ts';
 
-const RIGHT: InputFrame = { mx: 1, my: 0, buttons: 0, aim: 0 };
-const LEFT: InputFrame = { mx: -1, my: 0, buttons: 0, aim: 0 };
+const RIGHT: InputFrame = { mx: 0.3, my: 0, buttons: 0, aim: 0 };
+const LEFT: InputFrame = { mx: -0.3, my: 0, buttons: 0, aim: 0 };
 
 function run(sim: Sim, input: InputFrame, seconds: number): void {
   for (let i = 0; i < ticksFor(seconds); i++) sim.step(input);
@@ -92,15 +92,20 @@ describe('floating', () => {
 });
 
 describe('the bear aboard', () => {
+  // Walking slowly toward a side, the bear stops at the edge (it would run off it: docs/BEAR.md §4, teeter).
+  const toEdge = (sim: Sim, input: InputFrame) => {
+    for (let i = 0; i < ticksFor(5) && sim.observe().bear.state !== 'teeter'; i++) sim.step(input);
+  };
   const heelAtEdges = async (scenario: string) => {
     const sim = await Sim.create({ seed: 1, scenario });
     run(sim, NEUTRAL, 3);
-    run(sim, RIGHT, 1.5);
+    toEdge(sim, RIGHT);
     run(sim, NEUTRAL, 5);
     const right = sim.observe().raft.heel;
-    run(sim, LEFT, 1.5);
+    toEdge(sim, LEFT);
     run(sim, NEUTRAL, 5);
     const left = sim.observe().raft.heel;
+    expect(sim.observe().bear.onRaft).toBe(true);
     sim.dispose();
     return { right, left };
   };
@@ -122,13 +127,13 @@ describe('the bear aboard', () => {
     // which is real but not what this checks), one bear walks toward the bow and stops; the other stands still.
     run(walker, NEUTRAL, 25);
     run(stander, NEUTRAL, 25);
-    const before = walker.observe().rider.z;
+    const before = walker.observe().bear.z;
     run(walker, { mx: 0, my: 1, buttons: 0, aim: 0 }, 0.4);
     run(stander, NEUTRAL, 0.4);
     run(walker, NEUTRAL, 0.3);
     run(stander, NEUTRAL, 0.3);
     const a = walker.observe(), b = stander.observe();
-    const walked = a.rider.z - before;
+    const walked = a.bear.z - before;
     expect(walked).toBeLessThan(-0.8);
     // Along the raft (its forward is -z in its own frame), the raft moved back by the bear's share of the walk.
     const fx = -Math.sin(a.raft.yaw), fz = -Math.cos(a.raft.yaw);

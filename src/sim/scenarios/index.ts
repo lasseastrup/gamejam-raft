@@ -19,10 +19,15 @@ export interface ScenarioStart {
   layout: readonly string[];
   /** Dead weight on the deck. */
   ballast?: readonly Ballast[];
-  /** Where the bear stands, in the raft's frame (x right, z toward the stern); the tiller's grip by default. */
-  rider?: { x: number; z: number };
+  /**
+   * Where the bear starts, in the raft's frame (x right, z toward the stern): on the deck there, or swimming in the
+   * water there. The tiller's grip by default.
+   */
+  bear?: { x: number; z: number; swimming?: boolean };
   /** The raft's speed as a fraction of the water's at the start. */
   carried: number;
+  /** rad/s the raft turns at the start (positive turns the bow left). */
+  spin?: number;
   /** Cells (i, j) with a cargo net, and the packages aboard (a netted one goes under the net of the cell below it). */
   nets?: readonly (readonly [number, number])[];
   cargo?: readonly Load[];
@@ -111,7 +116,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   lopsided: {
     name: 'lopsided',
     description: 'Logs on the left, planks on the right: nothing holds the right side up, so the raft lists to it.',
-    start: { raft: at(14), layout: ['LLD', 'LLD', 'LLD', 'LLD'], rider: { x: 0, z: 0 }, carried: 0 },
+    start: { raft: at(14), layout: ['LLD', 'LLD', 'LLD', 'LLD'], bear: { x: 0, z: 0 }, carried: 0 },
   },
   planks: {
     name: 'planks',
@@ -179,7 +184,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   soaked: {
     name: 'soaked',
     description: 'Letters on a plank raft beside the bear at its stern corner: the corner goes awash, and the letters soak, float off and are ruined.',
-    start: { raft: at(14), layout: ['DDD', 'DDD', 'DDD', 'DDD'], rider: { x: 1.2, z: 1.6 }, carried: 0, cargo: [{ kind: 'letters', x: 0.65, z: 1.6 }] },
+    start: { raft: at(14), layout: ['DDD', 'DDD', 'DDD', 'DDD'], bear: { x: 1.2, z: 1.6 }, carried: 0, cargo: [{ kind: 'letters', x: 0.65, z: 1.6 }] },
   },
   drop: {
     name: 'drop',
@@ -200,14 +205,14 @@ export const SCENARIOS: Record<string, Scenario> = {
     description: 'The post office\'s slipway at the head of the slipway river: a 2 × 2 log raft with its tiller held in the slip, and the starter pile on the jetty. It stays there until the lever is pulled.',
     river: 'slipway',
     slipway: SLIPWAY_AT,
-    start: { raft: at(14), layout: ['LL', 'LL'], carried: 0 },
+    start: { raft: at(14), layout: ['LL', 'LL'], carried: 0, bear: { x: 0, z: -0.4 } },
   },
   'slipway-build': {
     name: 'slipway-build',
     description: 'The slipway building itself: every two seconds a piece comes off the pile and goes in, the battered log too, then the lever is pulled and the raft floats off down the river.',
     river: 'slipway',
     slipway: SLIPWAY_AT,
-    start: { raft: at(14), layout: ['LL', 'LL'], carried: 0 },
+    start: { raft: at(14), layout: ['LL', 'LL'], carried: 0, bear: { x: 0, z: -0.4 } },
     script: [
       { t: 2, build: 'log', at: [2, 0] },
       { t: 4, build: 'log', at: [2, 1] },
@@ -220,6 +225,48 @@ export const SCENARIOS: Record<string, Scenario> = {
       { t: 18, build: 'lantern', at: [-1, 0] },
       { t: 21, launch: true },
     ],
+  },
+  overboard: {
+    name: 'overboard',
+    description: 'The bear in the water beside the starter raft, 0.7 m off its right side: Jump climbs back aboard.',
+    start: { raft: at(14), layout: STARTER, carried: 0, bear: { x: 2.2, z: 0, swimming: true } },
+  },
+  'swim-back': {
+    name: 'swim-back',
+    description: 'The bear swimming 10 m behind the raft in the lab river\'s glide, both moving with the water, a parcel and letters aboard: it swims back and climbs aboard (or, swimming off upstream, the heron fetches it).',
+    river: 'lab',
+    start: {
+      raft: at(14),
+      layout: STARTER,
+      carried: 1,
+      bear: { x: 0, z: 12, swimming: true },
+      cargo: [{ kind: 'parcel', x: -0.5, z: -0.5 }, { kind: 'letters', x: 0.5, z: -0.5 }],
+    },
+  },
+  jumps: {
+    name: 'jumps',
+    description: 'The bear in the middle of a 5 × 6 log raft at rest at the top of the run\'s river: room to run, jump, long-jump and pound.',
+    start: { raft: at(14), layout: ['LLLLL', 'LLLLL', 'LLLLL', 'LLLLL', 'LLLLL', 'LLLLL'], carried: 0, bear: { x: 0, z: 0 } },
+  },
+  spin: {
+    name: 'spin',
+    description: 'The bear standing off-centre on the starter raft as the raft spins at 1.5 rad/s at the top of the run\'s river: it rides the turn without creeping.',
+    start: { raft: at(14), layout: STARTER, carried: 0, spin: 1.5, bear: { x: 0.8, z: -0.6 } },
+  },
+  carry: {
+    name: 'carry',
+    description: 'Letters, a parcel and a stove beside the bear on the starter raft, and a log afloat off its right side, all moving with the water: grab, carry, drop and throw.',
+    start: {
+      raft: at(14),
+      layout: STARTER,
+      carried: 1,
+      cargo: [
+        { kind: 'letters', x: -0.6, z: 1.2 },
+        { kind: 'parcel', x: 0.75, z: 0.6 },
+        { kind: 'heavy', x: 0, z: 0.1 },
+      ],
+    },
+    driftwood: [{ s: 12.55, d: 2.35, yaw: 0, piece: 'log' }],
   },
   sinking: {
     name: 'sinking',

@@ -111,12 +111,15 @@ supplies the targets for how running should feel, not the code.
 - **Jolts.** When the ground lurches (a rock strike, a waterfall landing), the part of its acceleration at the feet
   above 12 m/s² pushes the bear the other way. The bear slides, stumbles above 25 m/s², and is thrown into the air
   by the hardest hits. At the tiller it holds on: only jolts above 40 m/s² knock it loose. So the tiller is the safe
-  place to be when the rocks come.
+  place to be when the rocks come. The jolt is the change in its ground's velocity under its feet over 0.1 s,
+  sideways and upward (falling away is not a jolt). Measured on 12 generated runs: at the tiller the helmsman met at
+  most 30 m/s² and was never knocked off; standing by the tiller doing nothing, the bear stumbled on most runs and
+  fell in on about half. A rock strike at 4 m/s (scenario `knock`) throws it (46 m/s²).
 - **Its weight presses the raft.** The bear pushes on the deck under its paws with 120 kg at real gravity (its own
   jump gravity is a feel number and does not count). Take-offs and landings push with their impulse. So the raft
   dips where the bear stands and bobs when it jumps, and a ground pound dunks that corner. Packages it runs into
   get pushed.
-- **How the push is done (built with the stand-in, `src/sim/rider.ts`; M2 keeps it).** The buoyancy is physical
+- **How the push is done** (`weigh` and `press` in `src/sim/bear/bear.ts`). The buoyancy is physical
   ([GAME-DESIGN §4](GAME-DESIGN.md#4-the-raft-health-cargo-bay-and-speed-in-one-grid)), so the bear only has to
   weigh and push honestly. While it stands on the raft, the raft's body carries it as extra mass at its feet
   (`Raft.carry`, Rapier's additional mass properties): the bear balances over its feet, so its weight presses
@@ -137,9 +140,9 @@ supplies the targets for how running should feel, not the code.
 | Dive | Grab in the air, paws empty | A forward belly dive that catches any package or piece it touches. On the deck it turns into a belly slide (Jump hops up out of it); into the river, it is a clean dive. |
 | Edge grab | automatic | Falling past an edge at chest height (a dock, a high deck, a crate stack) catches it. Sideways shimmies, Jump climbs up, Crouch lets go. |
 | Teeter | automatic | Walking slower than 1.5 m/s toward a drop of more than 0.5 m, or toward water, stops the bear at the edge with a wobble. Pushing on for 0.4 s, running or jumping goes over. |
-| Swim | deep water | Over 1.1 m deep the bear swims at 2 m/s relative to the water. Jump hops; within 1 m of the raft or a dock, Jump climbs out. In the shallows it wades at half speed. |
-| Carry | Grab | Heavy packages take both paws: speed × 0.6, as Featherless's burden, and no jumping. With anything else the bear jumps 80 % as high and cannot long-jump or dive. Grab in the air drops what it holds. |
-| Throw | Throw | On the ground or in the air ([GAME-DESIGN §3](GAME-DESIGN.md#3-on-the-raft-a-playful-bear)). |
+| Swim | deep water | Over 1.1 m deep the bear swims at 2 m/s relative to the water. Jump hops; within 1 m of the raft or a dock, Jump climbs out (Climb_Low or Climb_High by the edge's height, 1.3 s). In the shallows it wades at half speed. |
+| Carry | Grab | Grab takes the nearest package or piece in reach, what lies ahead of it first: a package within 0.8 m, a piece afloat within 1.5 m of the deck's edge. Heavy packages take both paws: speed × 0.6, as Featherless's burden, no jumping and no throwing. With anything else the bear jumps 80 % as high and cannot long-jump or dive. Grab again sets it down in front (a piece goes to the builder first, when there is one); Grab in the air or in the water lets go. |
+| Throw | Throw | On the ground or in the air ([GAME-DESIGN §3](GAME-DESIGN.md#3-on-the-raft-a-playful-bear)). Holding Throw sets the aim (0–1; keys and pads charge it fully in 0.5 s): from 2 m to 9 m at 35°. Let go, and the package leaves 0.2 s into the throw, along its facing and with its own motion. |
 | Stations | Use | The bear steps to the tiller's grip in 0.3 s, and the stick works the oar. Use or Jump lets go. |
 
 Later, if the owner likes the moves: a backflip (Crouch then Jump, standing: the highest jump), a side flip out of a
@@ -166,21 +169,53 @@ gravities and launch speeds are derived from the heights and times, so tuning re
 | Swim | 2 m/s, about a second to full speed | none (its `lagoon` prototype: 2.1 m/s) |
 | Weight on the deck | 120 kg | 70 kg, and at most 250 N pushed back into a platform |
 
-**One tick, for each bear:**
+**One tick.** Rapier steps the world first, and the bear ticks right after it (`Sim.step`, then `Bear.tick`). Its
+ground probes, ledge rays and character controller are scene queries, and those see only what the last step built,
+so the bear moves through the world as it now is. What it pushes and weighs goes into the next step. A collider
+removed is gone from the queries at once; one created shows up only after the next step.
 
-1. Read its `InputFrame`.
-2. Re-place it on its ground (that body's motion over the last physics step), then apply any jolt.
-3. Pick its state (ground, air, long jump, pound, dive, slide, hang, climb, swim, station, stunned) and work out the
-   velocity it wants.
-4. Move the capsule through the character controller, and find the new ground.
-5. Push the ground with the bear's weight and impulses, and push the packages it bumps.
-6. Write its part of the snapshot: position, facing, velocity relative to the ground, state and time in it, carry
-   style, and events (took off, landed, pounded, dove, caught, splashed) for animation and sound.
-
-Then Rapier steps the world.
+1. The water's, the oar's and the cargo's forces; `world.step()`.
+2. The bear is re-placed on its ground (that body's motion over the step, turning with it), then reads the ground's
+   velocity at its feet and the jolt, and counts its timers down.
+3. The transitions that come from input and jolts, in table order (the first that applies wins), then what its paws
+   do: Use on what is not a station, Grab, Throw.
+4. The state's own tick: the velocity it wants, the move through the character controller, the new ground.
+5. The transitions that come from the move (landing, walking off, teetering, deep water), then what it carries goes
+   to its paws, its weight to what holds it up (the raft's extra mass, at its feet), and the heron counts.
+6. Damage, cargo, the loose pieces, the view and the outcome, as before. Its part of the snapshot: position, facing
+   and its frame on the body it rides, velocity relative to the ground, state and time in it, carry style and aim,
+   the station, the water, the jolt, and events (took off, landed, pounded, dove, caught, splashed, climbed,
+   stumbled, knocked, threw, rescued) for animation and sound.
 
 **Each state is a small module** in `src/sim/bear/states/` with enter, tick and exit, and one table in one file
-holds every transition. An agent can read the whole moveset in two places.
+(`transitions.ts`) holds every transition. An agent can read the whole moveset in two places.
+
+**What is built** (M2, in `src/sim/bear/`, numbers in `src/sim/rules/bear.ts`):
+
+- `bear.ts`, the bear: its tick, ground, jolts, weight, paws, the heron, snapshot, observation and hash. `body.ts`:
+  the capsule (its own collision group, which nothing else collides with) and the character controller. Its filter
+  reads only the JavaScript side (a package's body is marked in `userData`): asking Rapier about a collider from
+  inside a query fails.
+- `moves.ts`, the feel maths; `ledges.ts`, the edges ahead and the edges it can climb out onto; `water.ts`, depth and
+  flow under it; `usables.ts`, the stations (the tiller now; the anchor and sail later add one entry each).
+- `climbs.ts` and `rules/climbs.json`, the climb clip contract: the root's path through Climb_Low and Climb_High,
+  which the sim follows exactly, so the clips line up with the edge.
+- Hooks for what comes next: `BearWorld.placePiece` (Grab with a piece: the builder's `findSlot` and place; until
+  then the piece is set down), `BearWorld.throwTarget` (bends a throw onto a dock's basket in range; none yet). Docks
+  need nothing: the bear climbs out onto any solid edge 0.5–1.8 m above its feet, as onto the raft.
+- The stand-in capsule (`src/render/standin.ts`) follows the snapshot until the rigged bear: on the drawn raft while
+  it rides it, lying down in a dive or slide, on its side when knocked down.
+- Tests (`bear.test.ts`) hold the numbers: 90 % of run speed in 0.2 s; stopped in 0.4 s; turned back in 0.24 s; a
+  tap jump 0.61 m, a held one 1.50 m at 0.36 s; a long jump of about 6.1 m in 0.88 s; the pound and the dive; coyote
+  time and the jump buffer; riding a drifting raft and one spinning at 1.5 rad/s with no creep (under 0.01 cm in
+  10 s); a jump from a raft at 3.9 m/s landing 7 cm from its take-off; teetering; swimming 2.00 m/s relative to the
+  water; climbing out within 1 m of the raft, and onto a dock; the heron; the jump's push on the raft; the tiller;
+  grab, put down, heavy and light loads, a drop in the air, the throw, and a piece picked out of the water.
+- Scenarios: `overboard`, `swim-back`, `jumps`, `carry` and `spin`
+  ([PLAYTESTING §7](PLAYTESTING.md#7-dev-pages-and-scenarios)).
+
+Not built yet: shimmying and hanging have no scenario with an edge high enough to test them; wading has not been
+seen on a real bank; `dev/bear.html` and its debug menu are the animation agent's.
 
 ## 5. The animation runtime
 

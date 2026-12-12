@@ -64,8 +64,8 @@ a package in mid-air.
 
 | Verb | What it does |
 |---|---|
-| **Grab** | Pick up a package or piece, place it in a snap slot, drop it, or pull something floating aboard from the raft's edge. **In the air, Grab dives**: catch a package flying past, or belly-flop into the river. |
-| **Throw** | Hold to aim (an arc appears and snaps onto a dock's basket in range), release to throw. |
+| **Grab** | Pick up a package or piece, place it in a snap slot, put it down, or pull something floating aboard from the raft's edge. **In the air, Grab dives**: catch a package flying past, or belly-flop into the river. With full paws, Grab in the air lets go. |
+| **Throw** | Hold to aim (an arc appears and snaps onto a dock's basket in range), release to throw. A heavy package cannot be thrown. |
 | **Use** | Take or leave a station: the **tiller**, later the anchor and sail. Also tie up to and cast off from a dock post. |
 
 **The tiller** is a stern sweep oar, not a rudder. A raft drifting at the river's speed has no water flowing past a
@@ -104,11 +104,16 @@ away from the tiller is a bet: that parcel, or the rock coming up?
 **Edges and water.**
 
 - **Edges.** Walking slowly into an edge stops the bear, teetering. Pushing on, running or jumping takes it over.
-  Slipping off with its paws near the deck catches the edge, and Jump climbs back up.
+  Off the raft that is into the river (the deck rides low on the water); falling past a higher edge, a dock's
+  or a crate stack's, its paws catch it, and Jump climbs up.
 - **Swimming.** In the river the bear swims at 2 m/s relative to the water. Bear and raft both drift with the river,
-  so swimming back is fair, and Jump within 1 m of the raft pops it back aboard.
+  so swimming back is fair, and Jump within 1 m of the raft or a dock climbs back out.
 - **Rescue.** If the bear is more than 40 m from the raft for 15 s, a heron drops it back aboard and keeps one
   random package as its fee. The bear never drowns.
+
+All of this is built (M2, [BEAR §4](BEAR.md#4-the-controller)) and drawn by a stand-in capsule until the rigged
+bear arrives. Still to come with their features: placing pieces in snap slots (the builder), the arc snapping onto
+baskets (docks), and the anchor and sail stations.
 
 ## 4. The raft: health, cargo bay and speed in one grid
 

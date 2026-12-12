@@ -63,14 +63,22 @@ export class Hud {
     const progress = Math.max(0, Math.min(1, obs.raft.s / length));
     this.fill.style.width = `${(progress * 100).toFixed(1)}%`;
     this.label.textContent = `${Math.round(obs.raft.s)} / ${Math.round(length)} m · ${obs.raft.speed.toFixed(1)} m/s`;
-    // Until the bear has its own controls (M2), say what the stick does now and how to switch.
-    const key = '<span class="key"> (Q)</span>';
-    const rider = obs.rider;
-    const hint = rider.steering
-      ? `At the tiller: left and right turn, up rows, down back-rows · Use${key} lets go`
-      : rider.nearTiller
-        ? `Use${key} takes the tiller`
-        : 'The stick walks the bear · the tiller is at the stern';
+    // Say what the controls do now.
+    const key = (k: string) => `<span class="key"> (${k})</span>`;
+    const bear = obs.bear;
+    const hint = bear.steering
+      ? `At the tiller: left and right turn, up rows, down back-rows · Use${key('Q')} lets go`
+      : bear.canClimb
+        ? `Jump${key('Space')} climbs out`
+        : bear.swimming
+          ? 'Swim back to the raft and jump by its edge'
+          : bear.carry === 'heavy'
+            ? `Grab${key('E')} puts it down · too heavy to throw`
+            : bear.carrying
+              ? `Grab${key('E')} puts it down · hold Throw${key('F')} to aim, let go to throw`
+              : bear.nearTiller
+                ? `Use${key('Q')} takes the tiller`
+                : 'The stick runs · Jump, Grab and Throw · the tiller is at the stern';
     if (hint !== this.hintText) this.hint.innerHTML = this.hintText = hint;
     const outcome = obs.outcome as Outcome | null;
     if (outcome !== this.shownOutcome) {

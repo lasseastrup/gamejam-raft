@@ -34,6 +34,8 @@ export class Loose {
   solid: boolean;
   /** Where driftwood waits, caught in the slack water, until the raft draws near; null once it floats free. */
   snag: { x: number; z: number } | null = null;
+  /** In the bear's paws: it touches nothing and the water leaves it alone until it is set down (bear/carry.ts). */
+  held = false;
   private readonly colliders: Collider[];
 
   /** Built where it starts (`at`, `q`), so Rapier works out its centre of mass there. */
@@ -87,6 +89,29 @@ export class Loose {
     if (snagged) l.snag = { x: d.x, z: d.z };
     else l.body.setLinvel({ x: at.flowX, y: 0, z: at.flowZ }, true);
     return l;
+  }
+
+  /** The bear lifts it: kinematic, meeting nothing, placed by carryTo until setDown. */
+  lift(): void {
+    this.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+    for (const c of this.colliders) c.setCollisionGroups(0);
+    this.snag = null;
+    this.held = true;
+  }
+
+  /** Puts a lifted piece at (x, y, z) in the world, turned `q`. */
+  carryTo(x: number, y: number, z: number, q: { x: number; y: number; z: number; w: number }): void {
+    this.body.setTranslation({ x, y, z }, true);
+    this.body.setRotation(q, true);
+  }
+
+  /** The bear lets go of it where it is, moving at `v`: a body of its own again, meeting everything. */
+  setDown(v: { x: number; y: number; z: number }): void {
+    this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    this.held = false;
+    this.harden();
+    this.body.setLinvel(v, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
   }
 
   /** From now on it meets the raft. */
