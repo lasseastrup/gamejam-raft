@@ -83,7 +83,8 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   - the world's gameplay parts generated synchronously from the seed. Only meshes stream in a worker, and they are
     render-only.
 - **A run is a file:** version, seed and input log. Replays and bug reports are just that file. A state hash every
-  second makes divergence easy to find.
+  second makes divergence easy to find. A run whose rules were changed with the debug menu says so (`tuned`: the
+  rule paths and the values they were given), since played on the code's rules it need not keep to its hashes.
 - **Co-op-ready.**
   - The sim holds a list of bears, each with its own `InputFrame` per tick.
   - Observations are per bear.
@@ -183,6 +184,13 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   `RUN.capsizeDegrees` for `capsizeSeconds` has capsized. Both end the run (`rules/run.ts`).
 - **Rocks and banks.** Static colliders built from the field (`physics/banks.ts`): a pillar for each boulder, from
   below the bed to above any deck, and boxes every 3 m along both banks.
+- **Blocks** (`physics/blocks.ts`, M3b): fixed boxes a scenario stands in the river (`Scenario.blocks`: s, d, the
+  top's height over the surface, width, length, depth, and a turn and a tip for a ramp). The bear finds ground and
+  edges on them by probing, as on any collider. The `yard` scenario (the bear's yard, on the still `yard` river) is
+  built of them; the snapshot hands the placed blocks to the renderer (`Snapshot.blocks`, the same list every tick),
+  which draws them as plain stone. A scenario may also start the bear ashore at a point (`start.ashore`: s, d, the
+  top it stands on and its facing) and be `endless` (no stuck, no timeout: a place to play). Dev pages may hand
+  `Sim.create` a `Scenario` object of their own (the bear playground's films do); a replay cannot name one.
 - **Damage** (`raft/damage.ts`, numbers in `DAMAGE`, [GAME-DESIGN §4](GAME-DESIGN.md#4-the-raft-health-cargo-bay-and-speed-in-one-grid)).
   After each step it reads the contacts of every raft collider (`contactPairsWith`, then `contactPair`'s
   manifolds). Only rock and banks (static colliders) knock; something afloat only ever strains, and packages never wear it. A **knock** costs the cell 4 × (v − 1)² HP, v the fastest closing speed at the

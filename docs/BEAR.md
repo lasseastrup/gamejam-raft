@@ -100,6 +100,17 @@ supplies the targets for how running should feel, not the code.
 - **A kinematic capsule** (0.35 m radius, 1.5 m tall), moved by Rapier's character controller. It slides along
   walls, steps up 0.3 m, snaps to the ground within 0.2 m, and walks on slopes up to 30°. It slides down anything
   steeper, so a raft listing past 30° throws everything to its low side, bear included.
+  - **Steps are climbed by hand** (`stepUp` in `bear.ts`, M3b). Rapier's autostep never lifted the capsule: its round
+    foot meets a riser's edge as a slope too steep to climb. So a move a riser stops is tried again from the top of
+    the ground just past the capsule's front, when that is no more than 0.3 m up (fixed ground, the raft or a loose
+    piece; never a package, which the controller walks through). The yard's 0.15 m steps go up at a walk.
+  - **It hovers 1 cm** (`BEAR.hover`, M3b) above its skin. Resting exactly at skin height on the coplanar cell boxes
+    of a turned raft, the controller found a hit at no distance pointing up at some seams and returned no movement in
+    those directions: the bear stuck mid-raft with a log in its paws. A millimetre was enough; a centimetre is safe.
+  - **It walks over a crack** (M3b): with no ground under its feet, it stands on the ground half a crack (`EDGE.crack`,
+    0.3 m) ahead or behind, and a drop is a drop only if there is none a crack past the edge either. The 0.15 m of
+    water between the slipway's jetty and the raft in its slip is such a crack; the jetty's deck is level with the
+    raft's, so there is no step to make there.
 - **It rides what it stands on**: the raft, a dock, a floating log, a stack of packages. While grounded, the bear's
   position and facing are kept in that body's frame and re-placed after each physics step. So it moves, rises and
   turns with the raft exactly, and the character controller only has to resolve the bear's own steps. Featherless
@@ -200,11 +211,20 @@ removed is gone from the queries at once; one created shows up only after the ne
   flow under it; `usables.ts`, the stations (the tiller now; the anchor and sail later add one entry each).
 - `climbs.ts` and `rules/climbs.json`, the climb clip contract: the root's path through Climb_Low and Climb_High,
   which the sim follows exactly, so the clips line up with the edge.
-- Hooks for what comes next: `BearWorld.placePiece` (Grab with a piece: the builder's `findSlot` and place; until
-  then the piece is set down), `BearWorld.throwTarget` (bends a throw onto a dock's basket in range; none yet). Docks
-  need nothing: the bear climbs out onto any solid edge 0.5–1.8 m above its feet, as onto the raft.
-- The stand-in capsule (`src/render/standin.ts`) follows the snapshot until the rigged bear: on the drawn raft while
-  it rides it, lying down in a dive or slide, on its side when knocked down.
+- Building by hand (M3b): `BearWorld.build`, the sim's `Builder`. Grab by the slipway's pile takes a piece off it
+  (a piece in the paws has no body of its own), Grab by a single-cell piece afloat takes it out of the water, and
+  Grab with a piece builds it in where its ghost shows green; with nowhere to fit it, the piece goes back on the pile
+  if the bear stands by it, or is set down (a float piece afloat again, from 'bear'). Use at the slipway's lever
+  launches the raft. `BearWorld.throwTarget` (bends a throw onto a dock's basket in range) is the post milestone's.
+  Docks need nothing: the bear climbs out onto any solid edge 0.5–1.8 m above its feet, as onto the raft.
+- In the game the rigged bear (`BearView`) draws from the snapshot (M3b): on the drawn raft or loose piece it rides,
+  its feet on the drawn deck and its paws on the drawn oar's grips, what it carries in its paws. The stand-in capsule
+  is gone.
+- **The bear's yard** (M3b): the `yard` scenario, where `dev/bear.html` and the filmstrips run this controller
+  ([PLAYTESTING §7](PLAYTESTING.md#7-dev-pages-and-scenarios)). Hanging needs an edge more than about 1.8 m up: the
+  paws are 1.52 m over the feet (`climbs.json` hang.up), and a falling bear catches only an edge its paws pass on the
+  way down, so the yard's wall is 2.2 m. Climb_Low is the climb out of the water (onto the raft or the quay); from
+  the ground there is no climb but from a hang.
 - Tests (`bear.test.ts`) hold the numbers: 90 % of run speed in 0.2 s; stopped in 0.4 s; turned back in 0.24 s; a
   tap jump 0.61 m, a held one 1.50 m at 0.36 s; a long jump of about 6.1 m in 0.88 s; the pound and the dive; coyote
   time and the jump buffer; riding a drifting raft and one spinning at 1.5 rad/s with no creep (under 0.01 cm in

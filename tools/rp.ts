@@ -3,7 +3,8 @@
 //   npm run rp -- state                                  where everything is
 //   npm run rp -- act --move 0,1 --ticks 50 --shot       hold the stick up the screen for 1 s, then a screenshot
 //   npm run rp -- act --buttons jump,grab --ticks 5
-//   npm run rp -- step 100 | advance 10                  ticks, or seconds, with the run's own driver
+//   npm run rp -- step 100 | advance 10                  ticks of the given input (none: a still stick, not the
+//                                                        bot), or seconds with the run's own driver (its bot too)
 //   npm run rp -- shot --name narrows --camera wide --time 18
 //   npm run rp -- reset --seed 3 --scenario narrows --bot helmsman
 //   npm run rp -- goto "?seed=4&quality=phone"           reload the page with other URL parameters
