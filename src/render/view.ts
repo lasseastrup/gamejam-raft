@@ -119,7 +119,10 @@ export class View {
     this.resize();
   }
 
-  /** Builds the water, ground and props for a river; nothing happens if it is the river already shown. */
+  /**
+   * Builds the water, ground and props for a river, the whole of it at once; nothing happens if it is the river
+   * already shown. Streaming chunks round the raft would start here (docs/ARCHITECTURE.md §6 says why not yet).
+   */
   setRiver(river: RiverField): void {
     if (river === this.river) return;
     this.clearRiver();
@@ -130,6 +133,7 @@ export class View {
     this.terrain = new TerrainView(river, this.quality.terrainStep, this.quality.tier === 'phone' ? 128 : 256);
     const q = this.quality;
     this.props = new PropsView(river, this.terrain.ground, { trees: q.trees, rocks: q.rocks, grass: q.grass }, this.terrain.textures);
+    this.rig.setWorld(river, this.terrain.ground);
     this.spray = new SprayView(river, this.quality.spray, this.quality.spray / 900, this.waterTextures.foam);
     this.scene.add(this.water.group, this.terrain.group, this.props.group, this.spray.mesh);
     this.rig.snap();
@@ -225,7 +229,7 @@ export class View {
       }
       this.rig.focus.copy(this.freeFocus);
     } else {
-      this.rig.update(this.target, yaw, dt, aspect);
+      this.rig.update(this.target, yaw, aspect, prev, next, a);
     }
     // The wakes step on game time, so a paused game holds them still and a sped-up one runs them faster.
     const gameDt = MathUtils.clamp(time - this.lastTime, 0, 0.1);
@@ -258,6 +262,8 @@ export class View {
     const water = this.water;
     water?.update(time, this.sky);
     this.props?.update(time);
+    this.props?.setFade(this.freeFocus ? 0 : this.rig.fadeDistance);
+    this.props?.setSight(this.freeFocus ? null : this.rig.sight);
     const post = this.post;
     post.exposure = this.sky.exposure;
     post.toneMap = LOOK.toneMap;

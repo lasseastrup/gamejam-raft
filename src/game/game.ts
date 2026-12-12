@@ -94,6 +94,7 @@ export class Game {
     this.replayUrl = null;
     this.hud.setReplay(null);
     this.view.setRiver(sim.river);
+    this.view.rig.setEvents(sim.events);
     this.view.rig.snap();
   }
 

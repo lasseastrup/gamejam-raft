@@ -132,10 +132,12 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
     snapshot plus every dock's post, basket and deck as `DockView`, the run's sections, and `deck`, the raft's cells
     and nets with their room, for bots finding their way about the deck).
 - **The view's yaw lives in the sim.** The stick is camera-relative ("up the screen" is "away from the camera"), so
-  the camera's heading is part of what an input means. The sim turns its `viewYaw` toward the river's heading 14 m
-  ahead with a critically damped spring (`rules/view.ts`), and the renderer's camera takes that yaw. A replay
-  therefore means the same thing in Node and in every browser. The camera's distance, pitch and smoothing stay the
-  renderer's own.
+  the camera's heading is part of what an input means. The sim turns its `viewYaw` toward the chord from the
+  centreline at the raft to the centreline 35 m + 4 s × speed further down, with a critically damped spring capped
+  at 10°/s (`rules/view.ts`), and the renderer's camera takes that yaw exactly. A replay therefore means the same
+  thing in Node and in every browser. The camera's distance, pitch, look-ahead, smoothing and shake stay the
+  renderer's own (`render/camera.ts`); they run on the snapshots' ticks, so a stepped playtest takes the same
+  picture every time.
 
 ## 4. Physics
 
@@ -362,14 +364,25 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
 
   Not yet:
   - baked grids and the GLSL twin (M1);
-  - streaming chunks (M3b).
+  - streaming chunks: measured in M3b and not needed yet (§6).
 
 ## 6. Rendering structure
 
 `src/render/` mirrors the sim: views for river chunks, terrain, raft, bear, packages and effects. It reads a
-snapshot each frame and interpolates, and it never writes to the sim. River and terrain meshes for chunks ahead of
-the raft are built in a Web Worker and thrown away behind it (from M3b; today's 1 km river is built whole at
-load).
+snapshot each frame and interpolates, and it never writes to the sim.
+
+**The whole river is built at load** (`View.setRiver`), not streamed. M3b measured it on the phone tier
+(2026-12-12, [LOOK §7](LOOK.md#7-quality-tiers-and-budgets)): the longest of 300 generated rivers (1.3 km) takes
+0.6 s of building on the dev machine and 3 s with the CPU slowed 4× (a mid-range phone), holds 17–22 MB of
+geometry and a 15 MB heap, and draws 105 calls and 241 k triangles on average along the run (129 and 303 k at
+most) against the phone's 150 and 400 k, because three.js culls the water's 48 m chunks, the banks' 48 m chunks
+and the ground's 32 m tiles on its own. A five-stretch river (1.8 km) builds in 0.8 s (4 s slowed). Streaming
+would cost seams and popping for no gain yet. When it is needed (M5's 2.2 km rivers on slow phones, or bigger
+worlds), the seam is `View.setRiver`: water (`water/layout.ts`), banks and ground (`terrain.ts`) are already cut
+into chunks along s, so a worker builds the chunks within a few hundred metres of the raft and the view adds and
+drops them. The props are the exception: one instanced mesh per kind for the whole river, never culled, with a
+fixed count per tier, so a longer river gets sparser forest (a 2.2 km river would have 60 % of today's density);
+cutting them into chunks along the river comes first.
 
 What M0 settled ([LOOK.md](LOOK.md) has the reasons):
 

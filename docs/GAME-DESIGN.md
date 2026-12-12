@@ -471,20 +471,35 @@ with Go again (a new river unless the number was chosen) and Title.
 
 ## 9. Camera
 
-A river camera sits behind and above the raft:
+A river camera sits behind and above the raft (`src/render/camera.ts`; its yaw is the sim's, `src/sim/rules/view.ts`):
 
-- **Framing.** Pitched 38–48° down, 14–24 m away by raft size and speed. It looks 8–20 m ahead along the current,
-  so the next hazard is always in view.
-- **Turning.** It follows the river's direction through a slow, critically damped spring and leans into bends, so
-  downstream is always up the screen. It turns slowly enough that holding the stick keeps the bear going the same
-  way on screen.
-- **Terrain.** It rises over high banks.
-- **Other views.** At landings and the post office it comes closer for building. Near a dock it widens to frame the
-  basket.
-- **Shake.** Big hits shake it (a trauma model).
+- **Framing.** 41–48° above the raft and 16–24 m from it, by raft size and speed. It aims 8–18 m ahead of the raft
+  along the current, so its own line of sight is shallower (about 25–35° down) and the raft rides low on the screen,
+  74–80 % of the way down in landscape, with the next hazard in view. The top of the screen stays below the
+  horizon and shows at most 200 m of river past the raft.
+- **Turning.** The view's yaw turns toward the river ahead, not the river where the raft is: toward the chord from
+  the centreline at the raft to the centreline 35 m + 4 s × speed further down, through a critically damped spring
+  (0.8 rad/s), never faster than 10°/s. So it leans into bends before the raft reaches them, and downstream stays up
+  the screen: on today's rivers the river 50 m ahead stays within 6° of straight up (95 % of the time; 10° at
+  worst). It turns at 1.4°/s (95 %; 3.5°/s at most), slowly enough that holding the stick keeps the bear going the
+  same way on screen.
+- **Terrain.** It rises (quickly; it sinks back slowly) so the line from it to the bear's head clears the banks, and
+  the lip of a fall the raft has just gone down, by 1 m. On today's rivers only the falls need it (7–13 m for about
+  10 s below each one, so the raft never drops out of sight); the banks are too low to come between. Trees between
+  it and the raft thin out (a screen-door fade) instead of filling a corner of the picture, and a low bridge's deck
+  goes see-through round the bear while the raft passes under it, so a duck under the planks stays in view.
+- **Other views.** Building, while the raft is held in the post office's slip or stopped at a landing's post: 11 m
+  away, 52° up, turned toward the jetty or the post. Near a dock, from 45 m before it to 15 m past: up to 20 % wider,
+  and sliding toward the basket so the throw is in view. When the bear is more than 4 m from the raft (overboard,
+  ashore) it leans toward the bear and widens.
+- **Shake.** Big hits shake it: each hit adds trauma by its speed (none below 0.8 m/s, full at 4 m/s), a cell broken
+  off adds a little, trauma fades in about half a second, and the shake goes as its square, so small knocks barely
+  stir it. Off for players who ask the system for reduced motion.
 
-Bear movement is relative to the camera's yaw. On a phone in portrait the camera pulls back a little further and
-looks further ahead, so the river ahead still fits.
+Bear movement is relative to the camera's yaw. On a phone held upright the camera pulls back 60 %, widens its lens
+by 30 % and looks 5° steeper, so the banks still show beside a narrow screen and the raft rides above the thumbs'
+buttons (no lower than 64 % of the way down); the river ahead shows about 100 m at rest and the full 200 m at speed.
+The tools keep their fixed `wide`, `top` and `deck` views.
 
 ## 10. First-version numbers
 
