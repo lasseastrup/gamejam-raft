@@ -5,11 +5,12 @@
 // narrow or shallow it runs fast, and where it is wide and deep it runs slow, without a speed set per stretch. Around
 // a boulder the water parts as potential flow round a cylinder, and idles in a wake behind it. At a waterfall the
 // surface draws down into the lip and drops to the plunge pool, which boils white and slack below it. Where it runs
-// fast it stands in waves (waves.ts). At a fork an island parts it into two channels, each carrying its share.
+// fast it stands in waves (waves.ts). At a fork an island parts it into two channels, each carrying its share. In a
+// jetty's lee the water slows into an eddy.
 import { atan2, exp, PI } from '../core/dmath.ts';
 import { GRAVITY } from '../rules/world.ts';
-import { BOULDERS, FALLS, WAVES } from '../rules/river.ts';
-import type { Boulder, CentrePoint, Fall, Fork, Island, RiverField, RiverSample } from './field.ts';
+import { BOULDERS, DOCKS, FALLS, WAVES } from '../rules/river.ts';
+import type { Boulder, CentrePoint, Dock, Fall, Fork, Island, RiverField, RiverSample } from './field.ts';
 import { standingWaveSlope } from './waves.ts';
 
 /** A value along the river: piecewise linear between keys at s (m), eased with smoothstep. */
@@ -35,6 +36,17 @@ export interface RiverSpec {
   falls?: readonly { s: number; drop: number }[];
   /** Forks, in order: there `width` is the two channels' water together, and the island adds its own. */
   forks?: readonly ForkSpec[];
+  /** Jetties, in order: where along the river, which bank, how far out and how long; the field places them. */
+  docks?: readonly DockSpec[];
+}
+
+export interface DockSpec {
+  kind: Dock['kind'];
+  stretch: number;
+  s: number;
+  side: -1 | 1;
+  reach: number;
+  length: number;
 }
 
 /** One channel of a fork: its full width and deepest depth (m), and its share of the discharge. */
@@ -156,6 +168,11 @@ export class PolylineRiver implements RiverField {
   readonly boulders: readonly Boulder[];
   readonly falls: readonly Fall[];
   readonly forks: readonly Fork[];
+  readonly docks: readonly Dock[];
+  // What eddy() last found: the share of its speed the water keeps, and the outward flow it adds, as a share of that
+  // speed. Fields rather than a returned pair, as sample() runs thousands of times a tick.
+  private eddySlow = 1;
+  private eddyTurn = 0;
   private readonly spec: RiverSpec;
   private readonly drops: readonly { s: number; drop: number }[];
   private readonly forkSpecs: readonly ForkSpec[];
@@ -227,6 +244,45 @@ export class PolylineRiver implements RiverField {
       const top = this.surfaceAt(f.s - 1e-9), bottom = this.surfaceAt(f.s);
       return { s: f.s, x: c.x, z: c.z, tx: c.tx, tz: c.tz, halfWidth: this.halfW[i], top, bottom, drop: top - bottom, speed: this.meanSpeed[i] };
     });
+    this.docks = (spec.docks ?? []).map((d, id) => this.placeDock(d, id));
+  }
+
+  /** A jetty where its spec says, on the bank as the field has it there. */
+  private placeDock(d: DockSpec, id: number): Dock {
+    const c = this.centre(d.s);
+    const edge = this.halfWidth(d.s);
+    // Across the river (right of downstream is (-tz, tx)) and along it, to world.
+    const at = (across: number, along: number) => ({ x: c.x - c.tz * across + c.tx * along, z: c.z + c.tx * across + c.tz * along });
+    const mid = at(d.side * (edge + 1 - (d.reach + 1) / 2), 0);
+    const post = at(d.side * (edge - d.reach + 0.3), d.length / 2 - 0.3);
+    const basket = at(d.side * (edge - 0.9), 0);
+    return {
+      id, kind: d.kind, stretch: d.stretch, s: d.s, side: d.side, reach: d.reach, length: d.length, edge,
+      x: mid.x, z: mid.z, tx: c.tx, tz: c.tz, deckY: c.y + DOCKS.deck,
+      postX: post.x, postZ: post.z, basketX: basket.x, basketZ: basket.z,
+    };
+  }
+
+  /**
+   * How much a jetty slows the water at (s, d), as a factor on the flow: still beside it and in its lee, easing back
+   * to the river's own speed upstream of it, out toward the channel and downstream.
+   */
+  private eddy(s: number, d: number): void {
+    let k = 1, turn = 0;
+    for (const dock of this.docks) {
+      const along = s - (dock.s + dock.length / 2);
+      const lee = DOCKS.lee * dock.reach, ahead = DOCKS.approach * dock.reach;
+      if (along < -dock.length - ahead || along > lee) continue;
+      const out = dock.edge - dock.side * d;
+      if (out > dock.reach + DOCKS.beside) continue;
+      const a = along < -dock.length ? smooth((along + dock.length + dock.reach) / dock.reach) : along > lee / 2 ? 1 - smooth((along - lee / 2) / (lee / 2)) : 1;
+      const b = out <= dock.reach ? 1 : 1 - smooth((out - dock.reach) / DOCKS.beside);
+      k = Math.min(k, 1 - (1 - DOCKS.slack) * a * b);
+      // Ahead of its face the water turns out toward the channel to pass the tip: fully by half a reach out.
+      if (along < -dock.length) turn -= dock.side * DOCKS.turn * b * smooth((along + dock.length + ahead) / (ahead - dock.reach / 2));
+    }
+    this.eddySlow = k;
+    this.eddyTurn = turn;
   }
 
   /**
@@ -421,6 +477,12 @@ export class PolylineRiver implements RiverField {
         out.slopeX += along * ux - across * uz;
         out.slopeZ += along * uz + across * ux;
       }
+      if (this.docks.length > 0) {
+        // Round a jetty: the water ahead of it turns out at a share of its free speed, and slows into its lee.
+        this.eddy(s, d);
+        cross = cross * this.eddySlow + this.eddyTurn * v;
+        v *= this.eddySlow;
+      }
       out.flowX = ux * v - uz * cross;
       out.flowZ = uz * v + ux * cross;
       let turb = (v - 2.6) / 2.4;
@@ -503,3 +565,9 @@ export class PolylineRiver implements RiverField {
 
 /** Half a turn, for tests that compare headings. */
 export const HALF_TURN = PI;
+
+/** 0 below 0, 1 above 1, easing between. */
+function smooth(t: number): number {
+  const c = t < 0 ? 0 : t > 1 ? 1 : t;
+  return c * c * (3 - 2 * c);
+}

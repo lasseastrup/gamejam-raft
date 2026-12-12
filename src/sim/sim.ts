@@ -9,7 +9,7 @@ import { Rng } from './core/rng.ts';
 import { DT, secondsFor, ticksFor } from './core/time.ts';
 import { type InputFrame, quantize } from './input.ts';
 import type { Observation } from './observe.ts';
-import { buildBanks, buildBoulders, buildIslands } from './physics/banks.ts';
+import { buildBanks, buildBoulders, buildDocks, buildIslands } from './physics/banks.ts';
 import { initPhysics, RAPIER, type World } from './physics/rapier.ts';
 import { matrix, restDeckY } from './physics/water.ts';
 import { emptyMotion, type Knock, motionOf, Wear } from './raft/damage.ts';
@@ -96,6 +96,8 @@ export class Sim {
   private nextDrift = 0;
   /** m along the river of the raft's middle, as of the last outcome check. */
   private raftS = 0;
+  /** m along the river that counts as arriving: into the harbour's bay, or near a hand-made river's end. */
+  private readonly finishS: number;
   private cellsLost = 0;
   /** The last hit, which knocks within DAMAGE.hitMerge of it join. */
   private hitEvent: SimEvent | null = null;
@@ -127,11 +129,13 @@ export class Sim {
     const generated = def.river ? null : generatedRiver(this.seed);
     this.river = def.river ? HAND_MADE[def.river]() : generated!.river;
     this.driftwood = def.driftwood ? placeDriftwood(this.river, def.driftwood) : generated?.driftwood ?? [];
+    this.finishS = generated ? generated.harbour + RUN.harbourIn : this.river.length - RUN.finishMargin;
     this.world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
     this.world.timestep = DT;
     buildBanks(this.world, this.river);
     buildBoulders(this.world, this.river);
     buildIslands(this.world, this.river);
+    buildDocks(this.world, this.river);
     const c = this.river.centre(start.raft.s);
     const heading = this.river.heading(start.raft.s);
     const yaw = heading + start.raft.yawOffset;
@@ -340,7 +344,7 @@ export class Sim {
     const up = 1 - 2 * (q.x * q.x + q.z * q.z);
     this.tippedTicks = up < CAPSIZE_UP ? this.tippedTicks + 1 : 0;
     if (this.tippedTicks >= ticksFor(RUN.capsizeSeconds)) return this.end('capsized');
-    if (sample.s >= this.river.length - RUN.finishMargin) return this.end('finished');
+    if (sample.s >= this.finishS) return this.end('finished');
     const speed = Math.sqrt(v.x * v.x + v.z * v.z);
     this.slowTicks = speed < RUN.stuckSpeed ? this.slowTicks + 1 : 0;
     if (this.slowTicks >= ticksFor(RUN.stuckSeconds)) return this.end('stuck');

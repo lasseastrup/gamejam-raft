@@ -40,6 +40,12 @@ What the bear earns buys better pieces and boons for the next morning.
 
   The clock runs, so lingering costs daylight.
 - **The harbour** at the river mouth: the last deliveries, then the run summary.
+- **Built so far** (`src/sim/river/generate.ts`, numbers in `RIVER`, `STRETCHES` and `DOCKS`): every seed's river
+  is a run's. It starts with the post office's pool (36–44 m, slow), then three stretches of 240–410 m (310 on
+  average), a landing after each of the first two and the harbour's bay at the mouth: 1.0–1.4 km in all. Each
+  stretch starts with a glide; the first never has a waterfall, and fewer narrows and rapids. Each stretch has two
+  docks, a landing a trading post's longer jetty, the harbour a pier, and reaching 20 m into the harbour's bay ends
+  the run. The phases, the clock, the shop, boons and contracts are still to come (M4).
 - **The clock.** The run starts at 07:00. One game hour lasts 70 s, so dusk comes about 15 minutes in. After dark
   the river is harder to read (lanterns help), and arriving late still counts. The light moving from dawn to dusk
   over a run is also one of the game's best looks.
@@ -193,8 +199,10 @@ packages that are not netted).
 **Built so far** (`src/sim/river/generate.ts`, numbers in `src/sim/rules/river.ts`; any seed's river drawn by
 `dev/river.html`):
 
-- **The chain.** A run's river is about 1 km. It starts with a glide and ends with a landing, and in between chains
-  glides, bends, rock gardens, rapids and narrows. Fast water always gives way to calmer water.
+- **The chain.** A run's river is laid out as §2 says: the post office's pool, three stretches with a landing
+  between each two, and the harbour. Each stretch starts with a glide and chains glides, bends, rock gardens,
+  rapids, narrows, waterfalls and forks; fast water always gives way to calmer water, and the first stretch is the
+  gentlest.
 - **The flow.** The discharge is 60–100 m³/s, the same for every segment, so each segment's depth follows from its
   width and speed (0.9–4.5 m deep). The river turns through arcs, never tighter than 1.6 widths, and never heads
   more than 66° from where it started, so it cannot loop back over itself.
@@ -252,6 +260,14 @@ on its cell holds two) keeps its packages fast, but they feel every jolt the raf
 when the raft rams a rock at 4 m/s, while loose ones slide on toward the bow. Letters are ruined after 2 s wet, and
 fragile goods break on a jolt over 4 m/s, as from a drop of about 0.8 m. Still to come: carrying, netting and
 throwing (M3b), pay and the other conditions (M4), the net's HP, and the plank deck's better grip.
+
+**Docks** (built: `RiverField.docks`, numbers in `DOCKS`, `src/sim/rules/river.ts`). Two per stretch, in its calm
+water: on either bank of a glide, the inside of a bend, or the outer bank of a fork's slow channel. A dock is a plank
+jetty 3–4 m out from the bank and 2.4 m along it on piles, its deck 0.55 m above the water, with a mooring post at its
+tip and a basket on its deck. A landing has a trading post's 5 m jetty and a hut on the bank, the harbour an 8 m pier
+and a shed. Ahead of a jetty the water turns out to pass its tip, so it carries a drifting raft round the jetty
+rather than pinning it on its face. The raft bumps along a jetty's side, and in its lee the water slows to 15 % of
+its speed for four reaches downstream: an eddy to moor in. Recipients, throwing and mooring come with M4.
 
 **Delivering**
 

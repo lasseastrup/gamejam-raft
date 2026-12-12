@@ -198,8 +198,10 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   guards it.
 - **World to river coordinates** by projecting onto the centreline, with a cached segment search.
 - **Today (M3a)** every run plays the river its seed generates (`river/generate.ts`, numbers in `rules/river.ts`):
-  - it chains segments (glide, bend, rock garden, rapids, narrows, waterfall, fork, and a landing at the end) as
-    `FOLLOWS` allows, for about 1 km;
+  - it lays out a run (`STRETCHES`): the post office's pool, then stretches that each start with a glide and
+    chain segments (glide, bend, rock garden, rapids, narrows, waterfall, fork) as `FOLLOWS` allows, scaled by
+    that stretch's ramp, with a landing between each two and the harbour at the end. `GeneratedRiver` lists the
+    `stretches` and where the `harbour` starts; a run on a generated river finishes 20 m into the harbour's bay;
   - it picks one discharge for the river, a width and a speed for each segment, and the depth follows;
   - it turns the centreline through arcs, never more than `maxHeading` from the start's heading (so it cannot loop
     back over itself) and never tighter than `minRadius`;
@@ -223,6 +225,11 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
     0.45 m high, flattening toward the banks. The field adds them to `surfaceY` and the slopes, so the raft rides
     them, and reports their height and phase per place (`waveAmp`, `wavePhase`) so the renderer draws the same
     waves from `standingWave`'s formula. `depth` and `centre(s).y` stay measured from the mean surface;
+  - docks (`RiverSpec.docks`, `RiverField.docks`, `DOCKS`): jetties out from a bank (a stretch's docks, a landing's
+    trading post, the harbour's pier), each with its footprint, deck height, mooring post and basket. Ahead of a
+    jetty the field turns the water out round its tip, and in its lee slows it into an eddy. Physics stands each as a block from the bed to its deck
+    (`buildDocks`), `lines.ts` treats it as moving its bank out, and `src/render/docks.ts` draws them all as one
+    merged mesh;
   - forks (`RiverSpec.forks`, `RiverField.forks`, `island(s)`): an island parts the river into two channels that
     rejoin below it. Each channel has its own width, depth and share of the discharge (`FORKS`), so one runs fast
     and shallow and the other slow. The field blends the one channel into the two over `FORKS.ramp` m at each end,
