@@ -208,18 +208,19 @@ export class Hud {
     if (bear.carry === 'heavy') return `Grab${g('grab')} puts it down · too heavy to throw`;
     if (bear.carrying) return `Grab${g('grab')} puts it down · hold Throw${g('throw')} to aim, let go to throw`;
     if (bear.nearTiller) return `Use${g('use')} takes the tiller`;
-    if (obs.time <= OPENING_HINT_S) {
-      if (this.device === 'touch') return 'The stick runs · Jump, Grab and Throw · the tiller is at the stern';
-      const move = this.device === 'gamepad' ? 'The stick runs' : `${g('up')}${g('left')}${g('down')}${g('right')} run`;
-      return `${move} · Jump${g('jump')} · Grab${g('grab')} · Throw${g('throw')} · the tiller is at the stern`;
-    }
-    // At the post office: the pile, the lever, and what they are for.
+    // At the post office, what is in reach: the pile and the slipway's lever.
     const pile = bear.grabbables.some((x) => x.kind === 'pile' && x.inReach);
     const lever = bear.nearUsable === 'lever';
     if (pile || lever) {
       return [pile ? `Grab${g('grab')} takes a piece off the pile` : '', lever ? `Use${g('use')} pulls the lever: the raft goes` : '']
         .filter((s) => s).join(' · ');
     }
+    if (obs.time <= OPENING_HINT_S) {
+      if (this.device === 'touch') return 'The stick runs · Jump, Grab and Throw · the tiller is at the stern';
+      const move = this.device === 'gamepad' ? 'The stick runs' : `${g('up')}${g('left')}${g('down')}${g('right')} run`;
+      return `${move} · Jump${g('jump')} · Grab${g('grab')} · Throw${g('throw')} · the tiller is at the stern`;
+    }
+    // Still in the slip: what the post office is for.
     return obs.build.held ? 'Build the pile into the raft, then pull the lever by the slip' : '';
   }
 

@@ -48,8 +48,9 @@ async function boot(loading: Loading): Promise<void> {
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const ui = document.getElementById('ui') as HTMLDivElement;
   const view = new View(canvas, quality(tier), gpu);
-  // The loading screen waits for the bear's model (within settled()'s limit), so the first frame has the bear in it.
-  track(view.ready);
+  // The loading screen waits for the bear's model (within settled()'s limit), so the first frame has the bear in it. A
+  // model that fails to load leaves the run playable without a bear drawn, and says so where smoke and rp look.
+  track(view.ready).catch((e: unknown) => console.error('the bear did not load:', e));
   if (params.time !== null) view.setTime(params.time);
 
   const input = new Input();

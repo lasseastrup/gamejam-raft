@@ -195,6 +195,18 @@ export class BearBody {
     this.keep();
   }
 
+  /**
+   * Lets go of a frame body that has left the world (culled, or taken from under its feet), before anything asks that
+   * body where it is: Rapier traps on a removed body. Returns true if it let go.
+   */
+  dropGone(): boolean {
+    const b = this.frame;
+    if (!b || this.world.getRigidBody(b.handle)) return false;
+    this.frame = null;
+    this.keep();
+    return true;
+  }
+
   /** Takes the local pose from the world pose, after the bear moved itself. */
   keep(): void {
     const b = this.frame;
@@ -236,11 +248,7 @@ export class BearBody {
    */
   follow(): number {
     const b = this.frame;
-    if (!b) return 0;
-    if (!this.world.getRigidBody(b.handle)) {
-      this.frame = null;
-      return 0;
-    }
+    if (!b || this.dropGone()) return 0;
     const t = b.translation(), q = b.rotation();
     rotate(q, this.local.x, this.local.y, this.local.z, tmp);
     const by = yawOfQuat(q);

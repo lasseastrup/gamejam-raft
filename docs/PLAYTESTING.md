@@ -332,10 +332,10 @@ yet built.
 
   It is how the owner tunes feel by hand at the gates, and hands the result to an agent. The game page builds it the
   first time backquote is pressed (the rules, LOOK and BEAR_LOOK); the bear playground has it too. A run whose sim
-  rules differ from the code at any moment is **tuned**: its end card says "tuned" and its replay keeps what was
-  changed (`Replay.tuned`, by rule path, the last value each was given), so a tuned replay is not mistaken for the
-  game's; `npm run replay` notes it. A run started on rules still changed is tuned from its first tick; Reset all (or
-  every dot) makes the next run plain again. Phones have no backquote key: the menu is a desktop tool.
+  rules differ from the code at any moment is **tuned**: its end card has a "Rules: Tuned" line and its replay keeps
+  what was changed (`Replay.tuned`, by rule path, the last value each was given), so a tuned replay is not mistaken
+  for the game's; `npm run replay` notes it. A run started on rules still changed is tuned from its first tick; Reset
+  all (or every dot) makes the next run plain again. Phones have no backquote key: the menu is a desktop tool.
 - **`?debug=render`** adds the GPU's milliseconds per pass to the `?debug` panel (frame times, draw calls,
   triangles, geometries, textures, the hash and how the raft floats), where the timer query exists: the first place
   to look when a frame goes over budget.

@@ -559,4 +559,29 @@ describe('the bear (docs/BEAR.md §4)', () => {
     expect(down?.kind).toBe('log');
     sim.dispose();
   });
+
+  it('cannot lift the piece it stands on: Grab on a log afloat leaves the log underfoot', async () => {
+    const sim = await Sim.create({ seed: 1, scenario: 'carry' });
+    // Set down on the log from above. A person gets there by climbing out of the water onto it: a chaos run did, took
+    // it from under its feet, and the next touch of the body it rode trapped in Rapier.
+    type Inner = {
+      bear: { body: { place(x: number, y: number, z: number): void; ride(b: null): void } };
+      loose: { body: { translation(): { x: number; y: number; z: number } } }[];
+    };
+    const inner = sim as unknown as Inner;
+    const t = inner.loose[0].body.translation();
+    inner.bear.body.ride(null);
+    inner.bear.body.place(t.x, t.y + 0.02, t.z);
+    // A one-cell log does not hold a bear up for long (half a second): Grab comes while it still stands on it.
+    steps(sim, NEUTRAL, 3);
+    const b = sim.observe().bear;
+    expect(b.state).toBe('ground');
+    expect(b.onRaft).toBe(false);
+    expect(b.grabbables.find((g) => g.kind === 'piece')).toBeUndefined();
+    press(sim, BTN.GRAB);
+    steps(sim, NEUTRAL, ticksFor(1));
+    expect(sim.observe().bear.carrying).toBeNull();
+    expect(sim.observe().afloat).toHaveLength(1);
+    sim.dispose();
+  });
 });

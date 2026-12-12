@@ -846,6 +846,8 @@ export class Bear {
       if (!piece) return;
       this.item = { ref, kg: massOf(piece.piece), pkg: null, piece };
     }
+    // grabbables() never offers what it stands on; should what it rode go all the same, it rides nothing now.
+    this.body.dropGone();
     this.events.push({ type: why, item: ref });
     this.holdItem();
   }
@@ -943,8 +945,11 @@ export class Bear {
     const ahead = cos((CARRY.ahead * PI) / 180);
     const swim = this.state === 'swim';
     const midY = feet.y + BEAR.height / 2;
+    // What it stands on (a crate, a log afloat) it cannot lift.
+    const under = this.body.frame ? this.body.frame.handle : -1;
     for (const p of this.w.cargo.packages) {
       if (p.where === 'lost' || p.where === 'carried' || !p.collider) continue;
+      if (p.body && p.body.handle === under) continue;
       const t = p.collider.translation();
       const dx = t.x - feet.x, dz = t.z - feet.z;
       const flat = Math.sqrt(dx * dx + dz * dz);
@@ -963,7 +968,7 @@ export class Bear {
       out.push({ kind: 'package', id: p.id, x: t.x, z: t.z, distance: side, inReach: reach, ahead: front, piece: null });
     }
     for (const l of this.w.loose) {
-      if (l.hull.cells.length > CARRY.pieceCells) continue;
+      if (l.hull.cells.length > CARRY.pieceCells || l.body.handle === under) continue;
       const m = l.middle(tmp);
       const y = l.body.translation().y;
       const dx = m.x - feet.x, dz = m.z - feet.z;
@@ -1049,6 +1054,8 @@ export class Bear {
     const fee = left.length > 0 ? left[this.heron.int(0, left.length)] : null;
     const tick = this.w.tick();
     if (fee) this.w.cargo.take(fee.id, tick, this.w.events);
+    // The fee may be the crate it stood on.
+    this.body.dropGone();
     const raft = this.w.raft;
     const p = deckMiddle(raft, tmp);
     this.go('air', this.ctxNow, (b) => {
