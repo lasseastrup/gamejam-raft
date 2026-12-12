@@ -3,10 +3,10 @@
 // it leaves the lip, it streaks and turns white as it falls and breaks up, and it is ragged at its edges. Like the
 // river it reads the scene copy, so what is behind the thin water shows through it.
 import {
-  BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, ShaderMaterial, type Texture, UniformsLib,
-  UniformsUtils, Vector2, Vector3,
+  BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, Group, Mesh, OneMinusSrcAlphaFactor, ShaderMaterial,
+  SrcAlphaFactor, type Texture, UniformsLib, UniformsUtils, Vector2, Vector3, ZeroFactor,
 } from 'three';
-import type { RiverField } from '../../sim/river/field.ts';
+import { emptySample, type RiverField } from '../../sim/river/field.ts';
 import { GRAVITY } from '../../sim/rules/world.ts';
 import { LAYER_WATER } from '../layers.ts';
 import { SHADOW_AT } from './material.ts';
@@ -71,17 +71,17 @@ varying float vViewZ;
 ${SHADOW_AT}
 
 void main() {
-  // vCurtain: how far down the fall (0 at the lip, 1 at the pool), across it (-1 to 1), m of arc from the lip, and
-  // seconds since the water there left the lip. Patterns ride on that time, so they fall with the water and stretch
-  // as it speeds up, as streaks do.
-  float down = vCurtain.x, across = vCurtain.y, arc = vCurtain.z, tau = vCurtain.w;
+  // vCurtain: how far down the fall (0 at the lip, 1 at the pool), across it (-1 to 1), how much water spills over
+  // the lip there (0 where the lip runs into the bank), and seconds since the water there left the lip. Patterns ride
+  // on that time, so they fall with the water and stretch as it speeds up, as streaks do.
+  float down = vCurtain.x, across = vCurtain.y, spill = vCurtain.z, tau = vCurtain.w;
   vec3 V = normalize(cameraPosition - vWorld);
   vec3 N = normalize(vNormal);
   if (dot(N, V) < 0.0) N = -N;
 
   // Streaks: the foam's lace drawn out down the fall, sliding at the water's speed, two layers at two scales, with
   // their contrast raised so the sheet reads as ropes of white water with darker glassy gaps between them.
-  vec2 p = vec2(across * 9.0, arc);
+  vec2 p = vec2(across * 9.0, 0.0);
   float s1 = texture2D(uFoamTex, vec2(p.x / 2.6, (tau - uTime) * 0.45)).r;
   float s2 = texture2D(uFoamTex, vec2(p.x / 1.2 + 0.37, (tau - uTime * 1.1) * 0.9)).r;
   float streak = clamp((s1 * 0.6 + s2 * 0.4 - 0.45) * 2.2 + 0.5, 0.0, 1.0);
@@ -111,10 +111,10 @@ void main() {
   vec3 foam = uFoamAlbedo * (uSunLight * (lit + back) * shadow + uSkyLight * 1.2) / PI;
   vec3 col = mix(glass, foam * mix(0.8, 1.05, streak), white);
 
-  // Ragged at the edges: the sheet thins and tears into strands.
-  float edge = 1.0 - smoothstep(0.82, 1.0, abs(across) + (streak - 0.5) * 0.25);
-  col = mix(behind, col, edge);
-  gl_FragColor = vec4(col, 0.0);
+  // Ragged at the edges: the sheet thins and tears into strands. Blended over what the water pass has drawn already
+  // (the river's surface, which the scene copy does not hold), so a thin edge never shows the bed through the water.
+  float edge = (1.0 - smoothstep(0.82, 1.0, abs(across) + (streak - 0.5) * 0.25)) * smoothstep(0.0, 1.0, spill + (streak - 0.5) * 0.4);
+  gl_FragColor = vec4(col, edge);
 }
 `;
 
@@ -139,9 +139,18 @@ export class FallsView {
       ]),
       lights: true,
       side: DoubleSide,
+      // Over the river's surface, after it: colour by the sheet's cover; alpha (where the composite puts its ambient
+      // occlusion) cleared where the sheet covers, as the water clears it.
+      transparent: true,
+      depthWrite: false,
+      blending: CustomBlending,
+      blendSrc: SrcAlphaFactor,
+      blendDst: OneMinusSrcAlphaFactor,
+      blendSrcAlpha: ZeroFactor,
+      blendDstAlpha: OneMinusSrcAlphaFactor,
     });
     for (const fall of river.falls) {
-      const g = curtainGeometry(fall.x, fall.z, fall.tx, fall.tz, fall.halfWidth, fall.top, fall.drop, fall.speed);
+      const g = curtainGeometry(river, fall);
       this.geometries.push(g);
       const mesh = new Mesh(g, this.material);
       mesh.layers.set(LAYER_WATER);
@@ -176,9 +185,20 @@ export function syncFalls(falls: FallsView, water: ShaderMaterial, env: Texture 
   f.uFoamAlbedo.value = w.uFoamAlbedo.value;
 }
 
-/** The sheet from a lip at (x, z), facing downstream (tx, tz), `halfWidth` either side, falling `drop` from `top`. */
-function curtainGeometry(x: number, z: number, tx: number, tz: number, halfWidth: number, top: number, drop: number, speed: number): BufferGeometry {
+/** The sheet from a fall's lip at (x, z), facing downstream (tx, tz), `halfWidth` either side, falling `drop` from `top`. */
+function curtainGeometry(river: RiverField, fall: RiverField['falls'][number]): BufferGeometry {
+  const { x, z, tx, tz, halfWidth, top, drop, speed } = fall;
   const cols = Math.max(8, Math.round((2 * halfWidth) / 0.7));
+  // How much water goes over the lip across it: where the bank is higher than the water just above the lip, none,
+  // so the sheet's ends do not hang in the air beside the bank.
+  const spill = new Float32Array(cols + 1);
+  const probe = emptySample();
+  for (let k = 0; k <= cols; k++) {
+    const d = (-1 + (2 * k) / cols) * halfWidth * 0.97;
+    river.sample(x - tz * d - tx * 0.6, z + tx * d - tz * 0.6, probe, -1);
+    const depth = probe.inChannel ? probe.surfaceY - probe.groundY : 0;
+    spill[k] = Math.min(1, Math.max(0, (depth - 0.05) / 0.3));
+  }
   const tEnd = Math.sqrt((2 * (drop + UNDER)) / GRAVITY);
   const n = (ROWS + 1) * (cols + 1);
   const pos = new Float32Array(n * 3);
@@ -186,15 +206,11 @@ function curtainGeometry(x: number, z: number, tx: number, tz: number, halfWidth
   const curtain = new Float32Array(n * 4);
   // Right of downstream is (-tz, tx).
   const rx = -tz, rz = tx;
-  let arc = 0, px = 0, py = 0;
   for (let j = 0; j <= ROWS; j++) {
     // Rows closer together near the lip, where the sheet bends most.
     const f = Math.pow(j / ROWS, 1.3);
     const t = f * tEnd;
     const ahead = speed * t, y = top - 0.5 * GRAVITY * t * t;
-    if (j > 0) arc += Math.hypot(ahead - px, y - py);
-    px = ahead;
-    py = y;
     // The path's direction: speed along the river, gt down. The normal is square to it, toward the downstream side.
     const vy = -GRAVITY * t, len = Math.hypot(speed, vy);
     const ny = speed / len, nf = -vy / len;
@@ -210,7 +226,7 @@ function curtainGeometry(x: number, z: number, tx: number, tz: number, halfWidth
       nor[v * 3 + 2] = tz * nf;
       curtain[v * 4] = f;
       curtain[v * 4 + 1] = u;
-      curtain[v * 4 + 2] = arc;
+      curtain[v * 4 + 2] = spill[k];
       curtain[v * 4 + 3] = t;
     }
   }

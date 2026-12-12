@@ -288,14 +288,21 @@ export class TerrainView {
     const isle: Island = { d: 0, half: 0 };
     const e = 0.35;
     const total = Math.ceil((river.length + EXTEND_UP + EXTEND_DOWN) / BANK_STEP);
+    // Rows every BANK_STEP, and either side of each lip: a lip is a step in the bed and the banks too, and a slope
+    // across a whole row's gap would let the water above the lip show over the bank beside it.
+    const rowS: number[] = [];
+    for (let r = 0; r <= total; r++) rowS.push(-EXTEND_UP + r * BANK_STEP);
+    for (const f of river.falls) rowS.push(f.s - 0.01, f.s + 0.01);
+    rowS.sort((a, b) => a - b);
+    for (let i = rowS.length - 1; i > 0; i--) if (rowS[i] - rowS[i - 1] < 0.005) rowS.splice(i, 1);
     const spot: Spot = { x: 0, z: 0, h: 0, surface: 0, ny: 1, land: 0, speed: 0, toFall: Infinity };
     const painted = new Float32Array(8);
-    for (let r0 = 0; r0 < total; r0 += BANK_CHUNK) {
-      const rows = Math.min(BANK_CHUNK, total - r0);
+    for (let r0 = 0; r0 < rowS.length - 1; r0 += BANK_CHUNK) {
+      const rows = Math.min(BANK_CHUNK, rowS.length - 1 - r0);
       const mesh = new GroundMesh((rows + 1) * cols);
       let hint = -1;
       for (let r = 0; r <= rows; r++) {
-        const s = -EXTEND_UP + (r0 + r) * BANK_STEP;
+        const s = rowS[r0 + r];
         const c = extendedCentre(river, s);
         const sc = Math.max(0, Math.min(river.length, s));
         const hw = river.halfWidth(sc);

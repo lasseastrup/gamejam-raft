@@ -1,7 +1,7 @@
 // The water's procedural textures, made at load from seeded noise (nothing downloaded, nothing to license): the
 // ripples' slopes, the foam's lace and the caustics' web. All of them tile, so the shader can slide them along the
 // flow forever.
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three';
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping, RGBAFormat, RGFormat, UnsignedByteType } from 'three';
 import { Rng } from '../../sim/core/rng.ts';
 import { valueNoise } from '../noise.ts';
 
@@ -58,11 +58,11 @@ export function waterNormalTexture(size: number, seed = 11): DataTexture {
 }
 
 /** Distances to the nearest and second-nearest of a jittered point per cell, on a grid that wraps every `cells`. */
-export function worley(x: number, y: number, cells: number, rng: Float32Array): [number, number] {
+export function worley(x: number, y: number, cells: number, rng: Float32Array, reach = 1): [number, number] {
   const ix = Math.floor(x), iy = Math.floor(y);
   let f1 = 9, f2 = 9;
-  for (let oy = -1; oy <= 1; oy++) {
-    for (let ox = -1; ox <= 1; ox++) {
+  for (let oy = -reach; oy <= reach; oy++) {
+    for (let ox = -reach; ox <= reach; ox++) {
       const cx = ix + ox, cy = iy + oy;
       const wx = ((cx % cells) + cells) % cells, wy = ((cy % cells) + cells) % cells;
       const k = (wy * cells + wx) * 2;
@@ -78,14 +78,21 @@ export function worley(x: number, y: number, cells: number, rng: Float32Array): 
 }
 
 /**
- * Foam's lace: bubbles packed in cells, with lanes of clear water between patches. High values are where foam lasts
- * longest; the shader keeps what is above 1 − foam, so thin foam breaks into lace before it is gone.
+ * Foam. R: bubbles packed in cells with lanes of clear water between patches (the waterfall's streaks and the spray
+ * use it). G: the water's foam lace, a web along the borders of warped cells of two sizes, its threads wider in some
+ * places than others and gathered into rafts by a slow noise. G is ranked (its values spread evenly over 0–1), so
+ * keeping the texels above 1 − x covers x of the water: thin foam is a broken web, thicker foam a net with holes,
+ * and thick foam a sheet with a few dark holes left, all from the one threshold.
  */
 export function foamTexture(size: number, seed = 7): DataTexture {
   const rng = new Rng(seed, 'render:foam');
   const scales = [5, 13, 31];
   const points = scales.map((n) => Float32Array.from({ length: n * n * 2 }, () => rng.range(0.1, 0.9)));
-  const data = new Uint8Array(size * size);
+  const laceRng = new Rng(seed, 'render:foam-lace');
+  const BIG = 4, SMALL = 11;
+  const lacePoints = [BIG, SMALL].map((n) => Float32Array.from({ length: n * n * 2 }, () => laceRng.range(0.05, 0.95)));
+  const data = new Uint8Array(size * size * 2);
+  const lace = new Float32Array(size * size);
   for (let j = 0; j < size; j++) {
     for (let i = 0; i < size; i++) {
       const u = i / size, v = j / size;
@@ -93,16 +100,42 @@ export function foamTexture(size: number, seed = 7): DataTexture {
       const [p1, p2] = worley(u * scales[0], v * scales[0], scales[0], points[0]);
       const patch = Math.min(1, (p2 - p1) * 1.6) * 0.55 + valueNoise(u * 6, v * 6, seed, 6) * 0.45;
       // Bubbles: bright rims, darker middles.
-      const [b1, b2] = worley(u * scales[1], v * scales[1], scales[1], points[1]);
-      const bubbles = 1 - Math.min(1, b1 * 1.25) * 0.7 + Math.min(1, (b2 - b1) * 3) * 0.0;
+      const [b1] = worley(u * scales[1], v * scales[1], scales[1], points[1]);
+      const bubbles = 1 - Math.min(1, b1 * 1.25) * 0.7;
       const [c1] = worley(u * scales[2], v * scales[2], scales[2], points[2]);
       const fine = 1 - Math.min(1, c1 * 1.3);
       const foam = patch * 0.62 + bubbles * 0.24 + fine * 0.14;
-      data[j * size + i] = Math.round(Math.max(0, Math.min(1, (foam - 0.18) * 1.45)) * 255);
+      data[(j * size + i) * 2] = Math.round(Math.max(0, Math.min(1, (foam - 0.18) * 1.45)) * 255);
+      lace[j * size + i] = laceAt(u, v, seed, BIG, SMALL, lacePoints);
     }
   }
-  const tex = new DataTexture(data, size, size, RedFormat, UnsignedByteType);
+  // Rank the lace: the n-th smallest of N texels gets n / N.
+  const order = Array.from(lace.keys()).sort((x, y) => lace[x] - lace[y]);
+  for (let n = 0; n < order.length; n++) data[order[n] * 2 + 1] = Math.round((n / (order.length - 1)) * 255);
+  const tex = new DataTexture(data, size, size, RGFormat, UnsignedByteType);
   return finish(tex);
+}
+
+/** The lace before ranking: high on the borders of warped cells, where foam gathers and lasts. */
+function laceAt(u0: number, v0: number, seed: number, big: number, small: number, points: Float32Array[]): number {
+  // Warped cells, so the web's meshes are curved and of many sizes rather than a tiling of polygons.
+  const wu = (valueNoise(u0 * 5, v0 * 5, seed + 11, 5) - 0.5) + (valueNoise(u0 * 11, v0 * 11, seed + 13, 11) - 0.5) * 0.5;
+  const wv = (valueNoise(u0 * 5, v0 * 5, seed + 12, 5) - 0.5) + (valueNoise(u0 * 11, v0 * 11, seed + 14, 11) - 0.5) * 0.5;
+  const u = u0 + wu * 0.06, v = v0 + wv * 0.06;
+  // Two cells' reach: with points this freely placed the second-nearest can lie past the next cell, and missing it
+  // leaves straight seams along the cell grid.
+  const [a1, a2] = worley(u * big, v * big, big, points[0], 2);
+  const [b1, b2] = worley(u * small, v * small, small, points[1], 2);
+  // Threads: wide in places, hair-thin in others.
+  const w1 = 0.3 + 0.7 * valueNoise(u0 * 8, v0 * 8, seed + 5, 8);
+  const w2 = 0.3 + 0.7 * valueNoise(u0 * 16, v0 * 16, seed + 6, 16);
+  const web = Math.max(Math.exp(-(a2 - a1) / (0.16 * w1)), Math.exp(-(b2 - b1) / (0.12 * w2)) * 0.45);
+  // Rafts: where the web gathers first; between them the water stays clear until the foam is thick.
+  const rafts = valueNoise(u0 * 2, v0 * 2, seed + 7, 2) * 0.5 + valueNoise(u0 * 4, v0 * 4, seed + 8, 4) * 0.3 +
+    valueNoise(u0 * 8, v0 * 8, seed + 10, 8) * 0.2;
+  const t = Math.max(0, Math.min(1, (rafts - 0.32) / 0.36));
+  const gather = 0.15 + 0.85 * t * t * (3 - 2 * t);
+  return web * 0.75 * gather + rafts * 0.25;
 }
 
 /**

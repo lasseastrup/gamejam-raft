@@ -147,6 +147,19 @@ vec4 flowSample(sampler2D tex, vec2 p, vec2 flow, float tile, float period, vec2
   return mix(a, b, w);
 }
 
+// The foam lace (G of the foam texture, ranked so its values spread evenly over 0-1), slid along the flow as
+// flowSample does. Two copies blended bunch toward the middle, which would thin the foam half-way through each
+// period, so the blend is spread back out.
+float laceSample(vec2 p, vec2 flow, float tile, float period, vec2 offset) {
+  float t = uTime / period;
+  float ph0 = fract(t);
+  float ph1 = fract(t + 0.5);
+  float w = abs(ph0 - 0.5) * 2.0;
+  float a = texture2D(uFoamTex, (p - flow * ph0 * period) / tile + offset).g;
+  float b = texture2D(uFoamTex, (p - flow * ph1 * period) / tile + offset + vec2(0.5, 0.25)).g;
+  return 0.5 + (mix(a, b, w) - 0.5) / sqrt(w * w + (1.0 - w) * (1.0 - w));
+}
+
 vec3 viewPosAt(vec2 uv, float z) {
   return vec3((uv * 2.0 - 1.0) * uProjScale * z, -z);
 }
@@ -336,24 +349,31 @@ void main() {
 
   vec3 col = mix(refracted, reflection, F) + glint * (1.0 - amount);
 
-  // Foam: its lace slides with the flow, stretched along it into streaks, and thin foam erodes into lace rather than
-  // fading as a sheet; even thick white water keeps lanes of darker water.
+  // Foam: its lace slides with the flow, stretched along it into streaks. The amount is the share of the water it
+  // covers: thin foam is a broken web, thicker foam a net with holes, thick foam a sheet with dark holes left.
   float foam = 0.0;
   if (amount > 0.01) {
-    vec2 dir = speed > 0.05 ? flow / speed : vec2(0.0, -1.0);
+    // In the river's own coordinates (s along, d across): turning world coordinates to the local flow would shear
+    // the lace wherever the flow turns, by the turn times the distance from the world's origin.
+    vec2 along = normalize(vFrame.xy);
+    vec2 fr = vec2(dot(flow, along), dot(flow, vec2(-along.y, along.x)));
     float stretch = mix(1.0, 0.6, smoothstep(0.5, 3.0, speed));
-    vec2 p = vec2(dot(vWorld.xz, dir) * stretch, dot(vWorld.xz, vec2(-dir.y, dir.x)));
-    vec2 f2 = vec2(speed * stretch, 0.0);
-    float lace = flowSample(uFoamTex, p, f2, 3.2 * uFoamScale, 2.3, vec2(0.0)).r;
-    float lace2 = flowSample(uFoamTex, p * 2.3, f2 * 2.3, 3.2 * uFoamScale, 1.6, vec2(0.21, 0.63)).r;
-    float patches = texture2D(uFoamTex, vWorld.xz / (23.0 * uFoamScale) + vec2(0.13, 0.71)).r;
-    float l = (lace * 0.62 + lace2 * 0.38) * mix(0.75, 1.15, patches);
-    // The lace's values centre near 0.45: an edge there covers about half the water, so the amount reads as coverage.
-    float edge = mix(0.72, 0.2, amount);
-    // A trace of foam shows as faint, soft flecks; thick foam has crisp edges.
-    foam = smoothstep(edge, edge + mix(0.3, 0.08, amount), l) * smoothstep(0.0, 0.35, amount);
-    // Thick foam is brighter where it piles up and greyer in its hollows.
-    foam *= mix(0.6, 1.0, smoothstep(edge, edge + 0.4, l));
+    vec2 p = vec2(vRiver.x * stretch, vRiver.y);
+    vec2 f2 = vec2(fr.x * stretch, fr.y);
+    float tile = 4.5 * uFoamScale;
+    float a = laceSample(p, f2, tile, 2.3, vec2(0.0));
+    float b = laceSample(p * 2.3, f2 * 2.3, tile, 1.6, vec2(0.21, 0.63));
+    float v = 0.5 + (a * 0.75 + b * 0.25 - 0.5) / 0.79;
+    // Thin foam covers less than its amount: a trace is a few threads, not a fifth of the water.
+    float cover = pow(amount, 1.4);
+    float t = 1.0 - cover;
+    // Soft-edged by about a pixel, so the texture's texels do not show as steps along the threads.
+    float soft = 0.05 + fwidth(v) * 0.75;
+    float sharp = smoothstep(t - soft, t + soft, v) * mix(0.7, 1.0, smoothstep(t, t + 0.3, v));
+    // Far off the lace's threads are finer than a pixel and its texture's mipmaps average them away: show the
+    // coverage instead, as a pale film.
+    float texels = length(fwidth(p)) / tile * 256.0;
+    foam = mix(sharp, cover * 0.75, smoothstep(3.0, 12.0, texels));
   }
   vec3 foamN = normalize(N + vec3(0.0, 1.5, 0.0));
   vec3 foamCol = uFoamAlbedo * (uSunLight * max(dot(foamN, uSunDir), 0.0) * shadowHere + uSkyLight * 1.15) / PI;

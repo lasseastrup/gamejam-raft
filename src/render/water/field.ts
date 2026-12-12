@@ -74,8 +74,8 @@ export function bakeField(river: RiverField, layout: RibbonLayout, opts: FieldOp
       const speed = Math.hypot(fx, fz);
       // On standing waves the shader whitens the crests itself (the troughs stay green), so the field adds less there.
       let churn = smooth(0.55, 1, sample.turbulence) * 0.8 * (sample.waveAmp > 0.05 ? 0.3 : 1);
-      // Below a fall the water boils white all the way out to where the boil dies away.
-      if (wet && underFall(sample.s)) churn = Math.max(churn, smooth(0.05, 0.6, sample.turbulence));
+      // Below a fall the water boils white for a few metres; from there the foam drifts off and thins to lace.
+      if (wet && underFall(sample.s)) churn = Math.max(churn, smooth(0.3, 0.85, sample.turbulence));
       const thin = wet ? (1 - smooth(0.05, 0.35, sample.depth)) * smooth(0.6, 2.2, speed) * 0.5 : 0;
       grid[o + 3] = wet ? Math.max(churn, thin) : 0;
     }

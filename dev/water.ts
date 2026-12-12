@@ -177,12 +177,13 @@ const PLACES: Record<string, { note: string; place: () => Place }> = {
     },
   },
   lip: {
-    note: 'Above the waterfall\'s lip, looking over it into the pool',
+    note: 'High beside the waterfall\'s lip, looking over it and down into the pool',
     place: () => {
       const r = sim.river;
       const fall = r.falls[0];
       if (!fall) return PLACES.fast.place();
-      return { pos: at(r, fall.s - 16, fall.halfWidth * 0.55, 3.2), target: at(r, fall.s + 14, -2, -fall.drop), fov: 50 };
+      const hw = fall.halfWidth;
+      return { pos: at(r, fall.s - 9, hw * 0.8, 7.5), target: at(r, fall.s + 9, -hw * 0.1, -fall.drop), fov: 50 };
     },
   },
   waves: {
