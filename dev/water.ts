@@ -440,7 +440,11 @@ function buildPanel(): void {
   copyOut.style.cssText = 'width:100%;margin-top:6px;background:#0c1d20;color:#e7dcc2;border:1px solid #22413f;border-radius:6px;font:12px ui-monospace,monospace';
   const copyBtn = el('button', { textContent: 'Copy changes' });
   copyBtn.addEventListener('click', () => {
-    const text = JSON.stringify({ ...lookChanges(), hours }, null, 1);
+    // The camera too, as a shot's "place" for shots/shots.json.
+    const cam = view.rig.camera;
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    const place = { pos: cam.position.toArray().map(r2), target: orbit.target.toArray().map(r2), fov: r2(cam.fov) };
+    const text = JSON.stringify({ ...lookChanges(), hours, place }, null, 1);
     copyOut.value = text;
     void navigator.clipboard?.writeText(text).catch(() => undefined);
   });

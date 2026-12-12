@@ -1,8 +1,12 @@
 // Performance against the budgets (docs/LOOK.md §7, docs/PLAYTESTING.md §4): the game and the water lab at 1080p in
-// a real (headed) Chrome window placed off-screen, and the emulated phone for its draw calls and triangles. A frame's
-// cost is the longer of its GPU time (the timer query, per frame) and its main-thread time (the render's CPU time and
-// a tick of the sim): the display's refresh caps the frame rate, so the gaps between frames cannot show a frame that
-// costs less than one refresh. Headless frame pacing is not a real browser's, so this is the run that counts.
+// a real (headed) Chrome window placed off-screen, and the emulated phone for its draw calls and triangles. Headless
+// frame pacing is not a real browser's, so this is the run that counts.
+//
+// With vsync (the default) the display paces frames, so a frame that costs 3 ms still arrives every refresh: if the
+// display refreshes at least as often as the budget asks and the slowest 5 % of frames are at most a quarter of a
+// refresh late, every frame held the budget. The GPU's timer cannot say more there, because the GPU clocks down when
+// it has time to spare and its frames stretch toward the refresh. --uncapped lifts vsync: then the mean frame
+// (1000 / fps) and the GPU's 95th percentile per frame are the cost (tools/lib/perf.ts).
 //
 //   npm run perf                          game and lab on high at 1920×1080, phone counts; three samples each
 //   npm run perf -- --seed 7 --samples 5  another river, more samples

@@ -55,13 +55,13 @@ src/sim/                        pure TypeScript: no DOM, no three.js; runs in No
   scenarios/                    named starting situations
   bots/                         players that press the same InputFrame a person does
   sim.ts, input.ts, observe.ts, replay.ts
-src/render/                     three.js: renderer, quality, sky, water/, terrain/, vegetation/, raft/, bear/,
-                                cargo/, fx/, camera
+src/render/                     three.js: view, quality, look, sky, camera, layers, terrain and ground, props and
+                                docks, raft, cargo; water/, post/, fx/; bear/ (M2)
 src/game/                       the browser: the loop, input (keyboard, gamepad, touch), the window.__game test
                                 API, URL parameters, the debug menu
 src/ui/, src/audio/             HUD and menus (DOM), sound
 dev/                            a page per part: water, bear, raft, river, hud
-tools/                          sim, balance, playtest, session and rp, shots, smoke, checks, check
+tools/                          sim, balance, playtest, perf, session and rp, shots, smoke, checks, check
 ```
 
 Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the layout above is where they go.
@@ -281,6 +281,49 @@ What M0 settled ([LOOK.md](LOOK.md) has the reasons):
 - **Quality tiers** (`render/quality.ts`): phone, medium and high, from the GPU's name and the user agent, or
   `?quality=`. They set pixel ratio, antialiasing, shadow size, tree and rock counts, terrain step and the
   normal-map size.
+
+What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and numbers):
+
+- **The frame is a pipeline of passes** (`render/post/pipeline.ts`), split by camera layers (`render/layers.ts`):
+  `LAYER_WORLD` (0) is everything opaque, `LAYER_WATER` (1) the river and the waterfall curtains, `LAYER_FX` (2)
+  spray and mist. Shadows and the opaque world go into a half-float target with a depth texture; ambient occlusion
+  reads that depth; a copy of the opaque colour, with its linear depth in alpha, is what the water refracts,
+  reflects (screen-space) and measures its thickness against; the water and then the effects draw into the same
+  target, depth-tested against the world; then bloom, the composite (occlusion, haze and mist, exposure, tone
+  mapping, the grade) and anti-aliasing onto the screen. No `EffectComposer`: each pass is a few lines, and the copy
+  is shared. Alpha in the HDR target marks where ambient occlusion applies (1 on the opaque world, 0 where water or
+  a curtain covers it). `post/timer.ts` times each pass on the GPU where the timer query exists.
+- **The water** (`render/water/`) replaces M0's single file:
+  - `layout.ts`: the ribbon along the centreline, carried past both ends, cut into 48 m chunks; the field texture,
+    the water's mesh, the banks and the props all place themselves with it, so they agree to the centimetre;
+  - `field.ts`: the field bake, per chunk into a half-float texture array (rows every 0.5 m, 128 columns on high):
+    flow, turbulence and foam, the foam carried downstream row by row from where white water starts;
+  - `mesh.ts`: each chunk's grid, finer where waves stand or the surface bends over a brink, and cut at each lip;
+    every vertex carries its place in the river (s, d), its place in the field texture, the waves' height and phase
+    and the river's frame;
+  - `material.ts`: the river's `ShaderMaterial`, opaque, with its own lighting; `waveGlsl.ts` is the GLSL twin of
+    `src/sim/river/waves.ts`, so the vertex shader raises the very waves the sim floats the raft on;
+  - `falls.ts`: the waterfall curtains, blended over the river's surface after it;
+  - `ripples.ts` and `wakes.ts`: the wake simulation on the GPU, and what pushes it, read from the sim's snapshots;
+  - `textures.ts`: the procedural ripple normals, foam lace and caustics, made at load from seeded noise;
+  - `parity.ts`: reads the mesh and the field back from the GPU and compares them with the sim (PLAYTESTING §9).
+- **The water no longer draws over the bed with alpha** (M0): it is opaque and takes what is under it from the scene
+  copy, so the bed's colours are no longer absorbed on the CPU; the water shader does the absorption along the view
+  ray.
+- **The ground** (`render/ground.ts`): five procedural layers (grass, earth, gravel, sand, rock) in a texture array
+  and one `MeshStandardMaterial` patched to blend them by per-vertex weights, triplanar on steep rock, with a wet
+  line from the water's height at each vertex. `render/terrain.ts` paints the weights from the river (speed, depth,
+  the shore, fast water, falls, islands). The bank mesh has rows either side of each lip, so the bank steps down
+  with the water.
+- **Props** (`render/props.ts`): trees, bushes, grass, reeds and rocks as instanced meshes, generated in code, with
+  wind sway and a wet band patched into three's materials; the sim's boulders; `render/docks.ts` (M4) adds the
+  jetties as one merged mesh.
+- **Effects** (`render/fx/spray.ts`): spray and mist particles simulated on the CPU with the renderer's own seeded
+  random numbers (never the sim's streams), drawn as one instanced mesh on `LAYER_FX`, soft against the water and
+  the scene's depth.
+- **Debug and measurement:** `View.setTiming(true)` turns the GPU timer on; `View.metrics()` gives per-pass and
+  per-frame GPU milliseconds, the render's CPU time per frame, draw calls and triangles; `View.parity()` runs the
+  parity check; the game's `?debug=render` and the water lab show them.
 
 ## 7. Save data, UI and audio
 

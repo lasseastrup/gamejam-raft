@@ -6,7 +6,7 @@ milestone starts or ends.
 | Milestone | What | Status |
 |---|---|---|
 | M0 | Foundation and harness | done 2026-12-12; CI passes on GitHub, and the Pages deploy waits for Pages to be switched on |
-| M1 | The water lab | started 2026-12-12: the post pipeline and the new water, on branch `m1` |
+| M1 | The water lab | built 2026-12-12 on branch `m1`: the water lab, every row of LOOK §2 on every tier, the post pipeline, the gallery, parity and `npm run perf`. `high` holds its budget; the owner's gate and a real phone are still to come (see below) |
 | M2 | The bear | started 2026-12-12: the retarget pipeline, on branch `m2`; the controller on branch `bear` |
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
 | M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, on branch `build` |
@@ -76,6 +76,46 @@ pipeline, the riverbed terrain with caustics, and a first pass of trees and rock
 - the gallery includes the `phone` tier, and it still looks good.
 
 **Owner gate: the water looks great.**
+
+**Built (2026-12-12), waiting for the owner's gate.**
+
+- `dev/water.html` on the lab river (`labRiver()`, M3a's): a glide, a bend, a rock garden, rapids with standing
+  waves, a 3 m waterfall and a wide pool, with a slider for every look number, the time of day, the tiers, camera
+  places, the water's debug views and the parity check, and `window.__lab` for tools. The lab river has no dock:
+  jetties are drawn on any river that has them (`render/docks.ts`, merged from main), and the lab's **dock** place
+  frames the first one (`?scenario=drift&seed=1` has two, and the water round them is right).
+- Every row of [LOOK §2](LOOK.md#2-water-comes-first) on every tier: flow you can read, depth colour, refraction,
+  reflection (sky and screen space), glitter, foam as lace carried with the flow, wakes and splashes from the raft,
+  the oar and the boulders, rapids from the sim's own standing waves, waterfall curtains with a boiling pool, mist
+  and spray, caustics, the wet line and the shore blend. The sky, the time of day, two shadow cascades, GTAO, bloom,
+  haze and valley mist, AgX with a LUT grade, SMAA or FXAA. A riverbed and banks with five procedural ground layers,
+  and a first pass of pines, birches, bushes, grass, reeds and rocks. [LOOK.md](LOOK.md) has the techniques and the
+  numbers under "What M1 built"; the game uses all of it.
+- The gallery: 12 shots in `shots/shots.json` at three times of day (morning, noon, evening), with `phone` and
+  `medium` among them, rendered by `npm run shots` in about 20 s. None is approved yet: that is the owner's call at
+  the gate.
+- The parity test passes on the lab, fork, falls and generated rivers, on desktop and phone tiers, and
+  `npm run smoke` runs it.
+- The budgets (`npm run perf`, [LOOK §7](LOOK.md#7-quality-tiers-and-budgets)): `high` at 1080p on the RTX 3080
+  keeps every frame on the display's ~8 ms refresh (126 fps, p95 8.1 ms) in the game and in five lab views, with
+  88–178 draw calls and 712–829 k triangles; uncapped, its GPU takes 2.3–3.3 ms a frame. The emulated phone draws
+  63–109 calls and 219–267 k triangles. `npm run playtest -- --perf` and `?debug=render` show the same numbers.
+- AgX was chosen over Neutral on the gallery, with more colour in the grade (LOOK §3).
+- Before and after: M0's game drew 115 calls and 390 k triangles on seed 1 with no post-processing; M1's draws 171
+  and 824 k.
+
+Not done or not verified:
+
+- `phone` at 30 fps on a real phone: nothing here can check it. The emulated phone holds its draw-call and triangle
+  budgets; the frame rate waits for the owner's phone and the Pages build. `medium` on an integrated GPU is not
+  measured either.
+- Weather (`setWeather`, `?weather`) is skipped: it moves to M5 with the biomes. Dynamic resolution was not needed.
+- Safari and Firefox are untested.
+- The textures are procedural, not the CC0 sets LOOK §4 named: nothing was downloaded. A set can replace a ground
+  layer later.
+- Known flaws: the rock layer's strata read as broad bands on big ledges; evening close-ups are hazy; the pool's
+  lace is fairly even; in extreme close-ups the lace's texels show; faint triangle diagonals in the water's shading
+  from some angles. Two harmless shader-compiler warnings (X3595 in three's shadow loop, X4000 in FXAA).
 
 ### M2: The bear (parallel B)
 

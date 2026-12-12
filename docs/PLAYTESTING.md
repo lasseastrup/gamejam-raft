@@ -31,7 +31,8 @@ the most important document after the architecture. Commands marked with a miles
 | `npm run smoke` | Every page in Chrome, on a desktop viewport and an emulated phone: it loads, draws a frame that is not blank, logs no errors, replays a Node run to the same hash, and five restarts leak nothing. `--dist` checks the build, `--software` uses SwiftShader. |
 | `npm run replay -- <run.json>` | Plays a recorded run (a replay, a `tmp/runs` file or a playtest's `replay.json`) in Node and says where it diverges from its recorded hashes. `--browser`: Chrome must agree. `--headed`: watch it. |
 | `npm run check` | What every agent runs before calling work done: typecheck, checks, tests, `npm run balance -- --quick`, build, smoke on the build. About 50 s. `--software` for SwiftShader, `--no-smoke` without a browser (say so). |
-| `npm run shots [-- --compare]` | From M1: the look gallery, and before/after diffs against the approved shots |
+| `npm run shots [-- --compare]` | The look gallery: 12 fixed shots in about 20 s, one sheet, and before/after diffs against the approved shots ([§6](#6-the-look-gallery)) |
+| `npm run perf` | The budgets: the game and the water lab on `high` at 1080p in a headed Chrome placed off-screen, three samples each, and the draw calls and triangles of `medium` and the emulated phone ([§4](#4-browser-playtests)) |
 | `npm run balance` | The bots on 1,000 generated rivers, spread over worker threads (about 8 minutes on 24 cores), and the river invariants on every one. It reports outcomes and where on the river failures happened, writes `tmp/balance/report.md`, and fails on a broken invariant or a missed done line. `--quick` (24 seeds, the helmsman twice for determinism, idle and chaos, invariants over 200 seeds, about 20 s) is what `npm run check` runs. `--seeds 1-200 --bots helmsman,chaos --scenario barrels` picks. |
 | `npm run art:bear` / `npm run verify:bear` | From M2: build and check the bear (needs Blender 5.1 and the Featherless folder) |
 
@@ -103,9 +104,23 @@ It writes `tmp/playtests/<date>-<seed>-<bot>-<scenario>/`:
 It fails on page or console errors, a blank or frozen frame, a broken invariant (the raft broken or outside the
 river), or a hash Node does not reproduce.
 
-Still to come: performance budgets measured with `--perf` in a headed window placed off-screen, because headless
-frame pacing differs (M1), and `filmstrip-*.png`, 8 frames 100 ms apart around events, for motion and animation
-(M2, with the bear).
+**Performance** (M1). Headless frame pacing is not a real browser's, so budgets are measured in a headed Chrome
+window placed off-screen (it keeps drawing at full rate though nobody sees it):
+
+- `npm run playtest -- --perf` plays at 1920×1080 (or the phone's size with `--phone`) with the GPU timer on, and
+  judges the 5 s it plays in real time at the end against the tier's budget (docs/LOOK.md §7). Over-budget draw
+  calls or triangles fail the playtest; frame times are reported, since other programs on the machine cost frames.
+- `npm run perf` measures the game and five lab views (follow, rocks, waves, falls, pool) on `high` at 1080p, three
+  5 s samples each, plus the draw calls and triangles of `medium` and the emulated phone; `tmp/perf/report.json`.
+  `--only game|lab|phone`, `--samples 5`, `--seed 7`.
+- How a frame is judged: with vsync on (the default) the display paces frames, so a frame that costs 3 ms still
+  arrives every refresh. If the display refreshes at least as often as the budget asks and the slowest 5 % of frames
+  are no more than a quarter of a refresh late, every frame held the budget. The GPU's own timer does not help there:
+  the GPU clocks down when it has time to spare, so its frames stretch to fill the refresh. `--uncapped` lifts vsync;
+  then the GPU runs flat out and its time per frame (the timer query) and the mean frame (1000 / fps) are the cost,
+  but the main thread waits on a full GPU queue, so its time is not its own.
+
+Still to come: `filmstrip-*.png`, 8 frames 100 ms apart around events, for motion and animation (M2, with the bear).
 
 ## 5. Sessions: an agent plays
 
@@ -136,11 +151,19 @@ yet built.
 
 ## 6. The look gallery
 
-- **`npm run shots`** renders the shot list in `shots/shots.json`, each with a fixed seed, time, weather, camera and
-  tier, to `tmp/shots/current/` plus one gallery sheet.
-- **`--compare`** builds side-by-side and diff sheets against `shots/approved/`, with a tolerance, since GPUs are
-  not bit-exact.
-- **Approving a new picture** is the owner's call, or an agent's when the owner has said so.
+- **`npm run shots`** renders the shot list in `shots/shots.json` to `tmp/shots/current/<name>.png`, plus
+  `gallery.png`, every shot on one sheet with its caption. Each shot names a page (the water lab by default), a
+  scenario, a tier, a time of day, a camera place from the lab (or an exact position), how many ticks the sim runs
+  first (the last 240 are drawn, so wakes and spray have formed) and a note. The water's clock is frozen at the
+  same moment for every shot, so pictures repeat. 12 shots, three times of day, `phone` and `medium` included, take
+  about 20 s. `--only a,b` renders some; `--headed` shows the window.
+- **`--compare`** compares each picture with its namesake in `shots/approved/`: the mean difference and the share of
+  pixels that changed, against the tolerance in `shots.json` (GPUs are not bit-exact), and a side-by-side sheet in
+  `tmp/shots/compare/sheet.png`.
+- **Approving** (`--approve <name>` or `--approve all`) copies the current picture into `shots/approved/`. That is
+  the owner's call, or an agent's when the owner has said so. None is approved yet.
+- **Taking a new shot:** find the camera in the lab (a place button, or orbit from one and take **Copy changes**'
+  `place`), add the shot to `shots.json`, render it with `--only`, and look at it before calling it done.
 
 ## 7. Dev pages and scenarios
 
@@ -152,9 +175,26 @@ yet built.
   play the river. Islands show dark green, docks, trading posts and the harbour's pier as timber footprints, and
   the table gives each segment's stretch and which channel of a fork runs fast. Arrows step through seeds.
 
+- **`dev/water.html`** is the water lab (M1): the lab river (`labRiver()`: a glide, a bend, a rock garden, rapids
+  with standing waves, a 3 m waterfall and a wide pool in 530 m) drawn by the game's own view, with the sim running
+  underneath so the raft floats and leaves its wake.
+  - A slider for every look number (`src/render/look.ts`), grouped as light, sky, air, water, surface, foam and post;
+    **Copy changes** gives the changed numbers as JSON to write back into `look.ts`, with the hour and the camera
+    (as a shot's `place`).
+  - The time of day, the quality tier (the page reloads), camera places (follow, falls, lip, waves, rapids, rocks,
+    pool, dock, island, bank, aerial, overhead and more; orbit with the mouse in between), the water's debug views
+    (flow, thickness, foam, reflection, normals, caustics, ripples, waves) and the parity check.
+  - The panel shows frame times, draw calls, triangles and the GPU's milliseconds per pass.
+  - URL parameters: `?scenario` (default `lab`; `fork`, `falls`, `drift&seed=1` and the rest work too), `?seed`,
+    `?quality`, `?time`, `?camera`, `?ticks` (how far the sim runs first, default 150), `?bot`, `?paused`,
+    `?freeze=<s>` (holds the water's clock), `?panel=0` (no panel, for pictures).
+  - **`window.__lab`** drives it (types in `dev/water.ts`): `setCamera(name)`, `place(pos, target, fov)`,
+    `cameras()`, `setTime(h)`, `tune(key, v)`, `look()`, `debug(mode)`, `step(n, draw)`, `pause()`, `resume()`,
+    `freeze(t)`, `draw(frames)`, `metrics()`, `resetMetrics()`, `timing(on)`, `parity()`, `errors()`, and
+    `river()` and `at(s, d, h)` (the river's falls, forks and docks, and a world point at s, d across and h above
+    the surface) for placing a camera.
+
   The pages below arrive with their milestones.
-- **`dev/water.html`** (M1) is the water lab: the sample river with sliders for every water value, the times of day
-  and the quality tiers.
 - **`dev/bear.html`** is the bear's playground: steps, boxes and docks at several heights, a pool to swim in,
   packages to catch, a drifting, turning, rocking platform that stands in for the raft, and an animation viewer.
 - **`dev/raft.html`** is a pool with a raft, cargo and the builder.
@@ -204,12 +244,14 @@ yet built.
     it with its milestone); `observe()`: what a bot sees;
   - `pause()`, `resume()`, `step(n, input?)`, `advance(seconds)`, `speed(x)`, and `hold(input, ticks)` for scripted
     input on game time;
-  - `reset({ seed, scenario, bot })`, `setTime(hours)`; `setWeather()` comes with weather (M1);
+  - `reset({ seed, scenario, bot })`, `setTime(hours)`; `setWeather()` comes with weather (M5);
   - `camera('follow' | 'wide' | 'top' | 'deck')`; `tune(key, value)` and `look()` for the look numbers in
     `src/render/look.ts` (rules tuning comes with the debug menu in M2);
   - `metrics()`: fps, frame-time percentiles, render CPU time, sim milliseconds per tick, draw calls, triangles, live
-    geometries and textures, tier and GPU; GPU milliseconds where `EXT_disjoint_timer_query_webgl2` exists come in
-    M1;
+    geometries and textures, tier and GPU; with `timing(true)`, the GPU's milliseconds per pass (`gpuMs`: opaque,
+    ao, copy, water, bloom, composite, aa, total) and per frame (`gpuFrameMs`) where
+    `EXT_disjoint_timer_query_webgl2` exists (desktop Chrome; most phones lack it); `resetMetrics()` starts the
+    percentiles afresh;
   - `hash()`, `record()`, `play(replay or run file)`, `errors()` and `warnings()`, `scenarios()`, `bots()`;
   - `internals`: the live game and view objects, for `rp eval` only; not JSON and not a stable API.
 - **Pausing from a tool shows no pause card** (`?paused`, `pause()`): the scene stays in view for screenshots. The
@@ -217,15 +259,16 @@ yet built.
 - **URL parameters:** `?seed`, `?scenario`, `?bot`, `?quality=phone|medium|high`, `?paused`, `?speed`, `?time`
   (hours, e.g. `18.5`), `?touch=1` (touch controls on a desktop), `?debug` (a metrics panel), `?record` (offers the
   run as a file at the end), `?replay=<url>` (a replay or a `tmp/runs` file; on the dev server
-  `?replay=/tmp/runs/7-helmsman-drift.json` works). `?weather` comes with weather (M1).
+  `?replay=/tmp/runs/7-helmsman-drift.json` works). `?weather` comes with weather (M5).
 - **The debug menu** (M2, backquote) uses Shred Planet's tuning-registry pattern:
   - sliders for every value in `src/sim/rules` and the look;
   - a dot on each changed value;
   - **Copy changes**, which gives JSON an agent writes back into the code.
 
   It is how the owner tunes feel by hand at the gates, and hands the result to an agent.
-- **`?debug=render`** (M1) overlays `renderer.info` and per-pass GPU timings where the timer query exists: the first
-  place to look when a frame goes over budget. Today `?debug` shows the frame times, draw calls and hash.
+- **`?debug=render`** adds the GPU's milliseconds per pass to the `?debug` panel (frame times, draw calls,
+  triangles, geometries, textures, the hash and how the raft floats), where the timer query exists: the first place
+  to look when a frame goes over budget.
 - **Test servers** run Vite with hot reload and the file watcher off. Another agent saving a file must not reload a
   page mid-run.
 
@@ -237,10 +280,10 @@ yet built.
 | Determinism | The same seed and inputs give the same hashes twice in Node (`npm test`, `npm run sim -- --twice`), and the same in Node as in Chrome (smoke, playtest, `npm run replay -- --browser`) |
 | Controller | The numbers in [BEAR §4](BEAR.md#4-the-controller), within tolerance: reaching run speed, stopping, turning, jump heights and airtimes, the long jump's distance, the coyote and buffer windows. A bear standing on a drifting, turning, rocking raft moves less than 1 cm across it in 10 s. A bear jumping straight up from a raft in a steady current lands within 0.1 m of where it took off. Scripted inputs make the long jump from raft to dock and the dive catch. |
 | Animation | The `bear.glb` contract, foot sliding per locomotion clip at its speed, soles on the ground at rest |
-| Water parity | CPU and GPU surface height and flow agree at 64 points (in the browser) |
+| Water parity | The water's mesh and field textures, read back from the GPU, agree with the sim at 64 points, a quarter of them on standing waves: surface height within 3 cm, the waves' rise within 5 mm, flow within 0.2 m/s. Flow is not compared where the sim's flow bends within one field texel (the lip of a fall, beside a boulder), which a texture cannot hold. `npm run smoke` runs it on the lab, desktop and phone; the lab's **parity** button and `__lab.parity()` on any river |
 | Smoke | Every page on a desktop viewport and an emulated phone (touch, phone tier). Screenshots are asserted on (enough distinct colours and brightness spread, so a black, blank or flat frame fails), not just saved. |
 | Restarts | Five runs in a row grow the heap by at most 8 MB after a forced GC (CDP) and leave no geometries, textures or skeletons behind. A roguelike restarts all the time. |
-| Performance | From M1: the budgets, measured in playtests with `--perf` |
+| Performance | The budgets, measured with `npm run perf` and `npm run playtest -- --perf` (§4); draw calls and triangles over budget fail them |
 | Replays | Recorded owner runs replay to the same outcomes, and are re-recorded when the rules change on purpose (once the owner has recorded some) |
 
 ## 10. Docs written for agents
