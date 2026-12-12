@@ -1,0 +1,213 @@
+# Architecture
+
+The contract: where things go, how the parts talk, and the rules that keep the game deterministic and testable.
+Follow it, or change it in the same commit.
+
+## 1. Stack
+
+| Part | Choice | Why |
+|---|---|---|
+| Language | TypeScript 7, strict | Types are the agents' guard rails. Shred Planet uses the same. |
+| Renderer | three.js 0.187 with `WebGLRenderer` (WebGL2) and GLSL shaders | Runs on every current phone and desktop, and in headless Chrome. Agents know three.js and GLSL best, Triband-gamejam's render code applies, and the bear pipeline already targets three. |
+| Running TypeScript in Node | Node 24's type stripping: tools run as `node tools/x.ts`, with no build step | Imports name the `.ts` file, and `erasableSyntaxOnly` forbids syntax Node cannot strip (enums, namespaces, parameter properties). |
+| Physics | `@dimforge/rapier3d-deterministic-compat` 0.21 | Rigid bodies, a compound raft, cargo stacks, CCD for throws. Bit-for-bit deterministic in Node and in the browser. |
+| Dev server and build | Vite 8 | Hot reload and multi-page dev labs |
+| Tests | Vitest 5 | Fast Node tests for the sim |
+| Browser automation | playwright-core 1.66 with the installed Chrome or Edge | No browser download. What Shred Planet uses. |
+| Assets | Blender 5.1 (background Python), glTF/GLB, gltf-transform | Scripted builds an agent can rerun and change |
+| UI | DOM and CSS over the canvas | Agents can query and assert the text |
+| Audio | WebAudio through three's `AudioListener` | |
+
+**Why WebGL2 and not WebGPU.** The game runs on phones from day one, and `WebGLRenderer` is three's most mature path
+there. Everything in [LOOK §2](LOOK.md#2-water-comes-first) has a WebGL route (three's examples and Triband-gamejam
+show most of them). WebGPU with TSL was the second plan's choice and stays open: headless Chrome on the dev machine
+has hardware WebGPU, and because the sim never touches the renderer, a move would change only `src/render/`.
+
+**Considered and not chosen**
+
+- **Babylon.js.** Very capable, but the team's web pipeline and the bear target three.js, and agents have seen far
+  more three.js.
+- **Unity's web export.** It would reuse the controller as is, but brings back the editor: editor-bound iteration,
+  slow builds and heavy downloads. Agents move far faster in a plain web codebase.
+- **Godot's web export.** It has only the WebGL2 compatibility renderer on the web, a lower ceiling for the water.
+- **PlayCanvas.** It is editor-first.
+
+## 2. Layout
+
+```
+CLAUDE.md, AGENTS.md            what every agent reads first (AGENTS.md points to CLAUDE.md)
+docs/                           ARCHITECTURE (the contract), GAME-DESIGN, BEAR, LOOK, PLAYTESTING, ROADMAP,
+                                DECISIONS, SOURCES, ASSETS; archive/ holds the superseded plans
+art/bear/                       build_bear.py, clips.json (the clip manifest), clips/ (scripted clips),
+                                verify.mjs, renders/
+art/kits/                       Blender scripts for raft pieces, packages, docks, buildings
+public/                         built assets only (each with a line in docs/ASSETS.md)
+shots/                          the look gallery's shot list and approved pictures
+src/sim/                        pure TypeScript: no DOM, no three.js; runs in Node and the browser
+  core/                         fixed step, seeded RNG streams, dmath, vectors, event log, state hash
+  river/                        the field interface, the sample river, the generator, chunks
+  physics/                      the Rapier world, buoyancy and drag, colliders from the field
+  raft/                         grid, pieces, lift and load, damage, connectivity, building
+  bear/                         the controller and its moves (states/), swimming, stations, carrying, throwing
+  cargo/                        packages, nets, conditions
+  run/                          run phases, contracts, docks, landings, economy, boons, events, meta
+  rules/                        every gameplay number
+  scenarios/                    named starting situations
+  bots/                         players that press the same InputFrame a person does
+  sim.ts, input.ts, observe.ts, replay.ts
+src/render/                     three.js: renderer, quality, sky, water/, terrain/, vegetation/, raft/, bear/,
+                                cargo/, fx/, camera
+src/game/                       the browser: the loop, input (keyboard, gamepad, touch), the window.__game test
+                                API, URL parameters, the debug menu
+src/ui/, src/audio/             HUD and menus (DOM), sound
+dev/                            a page per part: water, bear, raft, river, hud
+tools/                          sim, balance, playtest, session and rp, shots, smoke, checks, check
+```
+
+Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the layout above is where they go.
+
+## 3. Sim rules
+
+- **Fixed step.** 50 Hz (0.02 s), the same as Featherless, so its feel numbers carry over directly. Rendering
+  interpolates between ticks at the display's rate.
+- **Deterministic:**
+  - seeded RNG streams (river, events, loot, bots);
+  - no `Math.random`, `Date` or `performance.now` in `src/sim`, and no three.js or DOM (`npm run checks` fails on
+    them, and `src/sim` typechecks without DOM types);
+  - no `Math.sin`, `cos`, `tan`, `atan2`, `exp`, `log`, `pow` or their kin in `src/sim`: they use `core/dmath.ts`,
+    because engines may differ in their last bit and a replay must match on Safari, Chrome and Node alike
+    (`+ - * /` and `Math.sqrt` are exact everywhere);
+  - inputs applied per tick, and Rapier's deterministic build;
+  - arrays in a fixed order, never iteration over a `Set` or `Map` whose order depends on timing;
+  - the world's gameplay parts generated synchronously from the seed. Only meshes stream in a worker, and they are
+    render-only.
+- **A run is a file:** version, seed and input log. Replays and bug reports are just that file. A state hash every
+  second makes divergence easy to find.
+- **Co-op-ready.**
+  - The sim holds a list of bears, each with its own `InputFrame` per tick.
+  - Observations are per bear.
+  - A station is claimed by one bear at a time.
+  - The camera frames a set of targets.
+
+  The prototype has one bear, but nothing assumes it.
+- **Frames** (`src/sim/core/frames.ts`):
+  - the world frame: y up, metres. A yaw of 0 faces −z; forward is (−sin yaw, −cos yaw) and right is
+    (cos yaw, −sin yaw). Right of a downstream tangent (tx, tz) is (−tz, tx);
+  - the raft's frame, which the bear walks in while it is aboard;
+  - the river frame (arc length s, offset d with d > 0 to the right of downstream), used for generating the river
+    and by the bots.
+- **The view's yaw lives in the sim.** The stick is camera-relative ("up the screen" is "away from the camera"), so
+  the camera's heading is part of what an input means. The sim turns its `viewYaw` toward the river's heading 14 m
+  ahead with a critically damped spring (`rules/view.ts`), and the renderer's camera takes that yaw. A replay
+  therefore means the same thing in Node and in every browser. The camera's distance, pitch and smoothing stay the
+  renderer's own.
+
+## 4. Physics
+
+- **Raft.** One dynamic Rapier body with one collider per cell: a flat-topped box from the cell's lowest part to the
+  deck, so the bear walks smoothly over logs whose roundness is only drawn. Each collider carries exactly its
+  pieces' mass, centre and inertia, worked out from their parts (`raft/hull.ts`, `cellMass`), not a density.
+  Adding or losing a cell updates the mass, and a broken cell becomes its own body. The body's origin is the middle
+  of the deck's top; the raft's frame has x to the right and z toward the stern.
+- **Buoyancy is physical** (the owner's decision, [DECISIONS](DECISIONS.md)). `buildHull` turns the layout into the
+  pieces' parts (`rules/pieces.ts`: logs, sealed barrels, plank boards, each a box or a lying cylinder of real size
+  and mass) and cuts every part into upright **columns** about 0.5 m apart, four across a cylinder, each as tall as
+  the solid there, with areas scaled so a part's columns hold exactly its volume. Each tick
+  (`physics/water.ts`, `HullWater`):
+  - the field is sampled once per cell (surface height, flow, surface slope);
+  - every column lifts by ρ·g times its submerged share, through that share's middle, tipped with the surface
+    (which nudges a floating body downhill). So only what is under water holds the raft up, a deck above the
+    waterline only weighs, and the righting moment that resists a list comes out of the columns by itself;
+  - each cell's sides that meet the water (no neighbour, or a shallower one) take form drag, ½ρ·C·A·|u|u on the
+    velocity relative to the flow, with A the part of the cell's submerged outline its neighbour does not cover;
+  - each cell's wet bottom takes skin friction and heave damping (the waves a bobbing raft makes);
+  - all of it sums to one force and one torque about the centre of mass.
+  Where a waterfall drops the water away, the raft simply flies.
+- **Forces, not impulses.** Rapier spreads gravity over its solver's substeps (4 by default), so an impulse that
+  cancels gravity lands all at once while gravity arrives in pieces, and the vertical velocity Rapier then reports
+  is about 3/8 g·dt (7 cm/s at 50 Hz) off the body's real motion. Anything that damps on velocity then pushes on
+  that phantom. Continuous pushes (water, steering) go in as `addForce`/`addTorque`, reset each tick, which Rapier
+  spreads like gravity. Impulses are for true impulses only: a step, a landing, a hit.
+- **What rides on the raft** weighs on it physically: the bear (or its stand-in, `rider.ts`) is extra mass at its
+  feet, and its steps are impulses at its feet ([BEAR §4](BEAR.md#4-the-controller)). Ballast in a scenario is a
+  collider of its own mass on the deck.
+- **Tiller.** Thrust and yaw torque at the stern, from the bear's input. Until the bear exists (M2), Use makes the
+  stand-in hold the helm, and then the stick pushes the raft directly (`DIRECT_STEER_FORCE` in `rules/raft.ts`,
+  camera-relative) instead of walking it.
+- **Sinking and capsizing.** A raft whose deck's middle is `RUN.sinkDepth` under the surface has sunk; one tipped past
+  `RUN.capsizeDegrees` for `capsizeSeconds` has capsized. Both end the run (`rules/run.ts`).
+- **Rocks and banks.** Static colliders built from the field: balls or convex hulls for boulders, capsules along
+  the banks. Contact-force events turn into damage on the cell that was hit. Today (M0) the banks are static boxes
+  every 3 m on both sides (`physics/banks.ts`) and a hit is only counted.
+- **Packages.** Dynamic boxes with friction on the deck. Nets hold them with fixed joints, and CCD is on while
+  they are thrown.
+- **Everything afloat** (driftwood, loose pieces, lost packages) uses the same buoyancy and drag, so it drifts the
+  way the river says.
+- **The bear** is a kinematic capsule that rides whatever it stands on in that body's frame, and presses the deck
+  with its weight ([BEAR §4](BEAR.md#4-the-controller)).
+
+## 5. The river field
+
+- **The generator** makes:
+  - a centreline spline parameterised by arc length s;
+  - width w(s), a depth profile, bed height and the run's discharge Q.
+
+  It bakes them into river-space grids (0.5 m along, 0.25–0.5 m across) holding flow (two values), depth, base
+  surface height, turbulence, a foam source and an obstacle distance field.
+- **Surface height** is h(x, z, t) = base(s) + standing waves in rapids + bumps over rocks + small travelling
+  waves. It is one function written twice, in TypeScript and in GLSL, from one parameter table, and a parity test
+  guards it.
+- **World to river coordinates** by projecting onto the centreline, with a cached segment search.
+- **Today (M0)** the field is `river/polyline.ts`: a Catmull-Rom centreline resampled every metre, width and depth
+  eased between control points, and a parabolic bed. The flow across the channel is v = v̄·(35/32)·(1 − u⁴) for
+  u = d / half-width, the profile whose speed times depth integrates to the discharge, so the water speeds up where
+  the river narrows or shallows (a test holds it to ±7 %). There are no baked grids, waves or GLSL twin yet; they
+  come with M1 (the water) and M3a (the generator).
+
+## 6. Rendering structure
+
+`src/render/` mirrors the sim: views for river chunks, terrain, raft, bear, packages and effects. It reads a
+snapshot each frame and interpolates, and it never writes to the sim. River and terrain meshes for chunks ahead of
+the raft are built in a Web Worker and thrown away behind it (from M3a; the 525 m sample river is built whole at
+load).
+
+What M0 settled ([LOOK.md](LOOK.md) has the reasons):
+
+- **Every look number is in `src/render/look.ts`** (exposure, sun, haze, sky, water colour). They change how things
+  are drawn, never what happens, so `window.__game.tune(key, value)` changes them live and agents write the result
+  back.
+- **Light in the sky's own units.** Sky.js draws the horizon at a radiance of about 6, so the sun's light is about
+  32 and the exposure about 0.12 (AgX). `render/skyModel.ts` ports Sky.js's scattering to the CPU, so the fog colour
+  is the horizon's colour and the ambient light is the sky's irradiance, both at any time of day. The exposure
+  follows the light partly (`exposureAdapt`), as an eye adapts.
+- **The sky is baked** when the time of day changes: a cube render target (half float) that the water reflects, and
+  PMREM from it for every other material. A dim ground disc in the bake stops the lower half of the environment
+  from lighting things as if from a second sky.
+- **Water** is a ribbon of chunked meshes along the river, with per-vertex flow, depth and turbulence. The fragment
+  shader scrolls two normal-map layers along the flow (two phases, so they never stretch), reflects the baked sky,
+  adds sun glitter, scatters light in the water body by depth, draws foam in rapids and at the shore, and writes
+  premultiplied alpha so the bed shows through the shallows.
+- **Terrain** is a grid for the hills plus a mesh aligned with the river for the bed and banks, dense at the water's
+  edge, because a grid cannot draw a clean shoreline at a few metres a cell. The grid sinks out of sight under the
+  bank mesh. The bed's colours are absorbed by depth on the CPU, so the water's own colour adds only scattering.
+- **Quality tiers** (`render/quality.ts`): phone, medium and high, from the GPU's name and the user agent, or
+  `?quality=`. They set pixel ratio, antialiasing, shadow size, tree and rock counts, terrain step and the
+  normal-map size.
+
+## 7. Save data, UI and audio
+
+- **Save data.** Meta progression is versioned JSON in `localStorage`, with a migration function. It can be
+  exported and imported, which tests use.
+- **UI.** The HUD and menus are DOM. Every HUD state has a page in `dev/hud.html`.
+- **Audio.** WebAudio, with positional water layers following the field's turbulence.
+
+## 8. The browser loop
+
+- **One direction.** Each tick the page samples keyboard, gamepad and touch into one `InputFrame`, calls
+  `sim.step(input)`, and keeps the last two snapshots. Each display frame the renderer draws between them, by the
+  fraction of a tick that has passed. Nothing in `src/render/` or `src/game/` writes to the sim, so a bot, a replay
+  and a person all drive it the same way.
+- **The clock** belongs to `src/game/loop.ts`: real time by default, and paused, stepped or sped up through
+  `window.__game` and URL parameters ([PLAYTESTING §8](PLAYTESTING.md#8-debug-api-and-url-parameters)). Tests advance
+  ticks, never wall-clock time.
+- **Long frames** are capped at 5 ticks (0.1 s) of catch-up, so a stalled tab slows the game rather than leaping it.

@@ -1,0 +1,37 @@
+{
+  "name": "rapid-post",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A roguelike web game: a bear builds a raft and delivers packages down a wild river (working title)",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/sim/tsconfig.json",
+    "checks": "node tools/checks.ts",
+    "test": "vitest run",
+    "sim": "node tools/sim.ts",
+    "playtest": "node tools/playtest.ts",
+    "session": "node tools/session.ts",
+    "rp": "node tools/rp.ts",
+    "replay": "node tools/replay.ts",
+    "smoke": "node tools/smoke.ts",
+    "check": "node tools/check.ts"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-deterministic-compat": "^0.21.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/three": "^0.187.0",
+    "playwright-core": "^1.66.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,240 @@
+// A river built from a centreline through control points and profiles of width and depth along it. The generator
+// (M3a) will make these from a seed; the M0 sample river is one written by hand (sample.ts).
+//
+// The flow follows from conservation of discharge: the same water passes every cross-section, so where the river is
+// narrow or shallow it runs fast, and where it is wide and deep it runs slow, without a speed set per stretch.
+import { atan2, PI } from '../core/dmath.ts';
+import type { CentrePoint, RiverField, RiverSample } from './field.ts';
+
+/** A value along the river: piecewise linear between keys at s (m), eased with smoothstep. */
+export type Profile = readonly (readonly [number, number])[];
+
+export interface RiverSpec {
+  name: string;
+  /** Control points of the centreline (x, z), in order downstream. */
+  points: readonly (readonly [number, number])[];
+  /** Full channel width (m) along s. */
+  width: Profile;
+  /** Deepest depth (m), mid-channel, along s. */
+  depth: Profile;
+  /** m³/s through every cross-section. */
+  discharge: number;
+  /** m of surface drop per m along the river. */
+  slope: number;
+  /** The surface's height (m) at s = 0. */
+  surfaceY: number;
+}
+
+/** Spacing (m) of the dense centreline. */
+const STEP = 1;
+/** Segments searched either side of a hint. */
+const WINDOW = 24;
+
+function profileAt(profile: Profile, s: number): number {
+  if (s <= profile[0][0]) return profile[0][1];
+  for (let i = 1; i < profile.length; i++) {
+    const [s1, v1] = profile[i];
+    if (s <= s1) {
+      const [s0, v0] = profile[i - 1];
+      const t = (s - s0) / (s1 - s0);
+      const e = t * t * (3 - 2 * t);
+      return v0 + (v1 - v0) * e;
+    }
+  }
+  return profile[profile.length - 1][1];
+}
+
+/** Catmull-Rom through the control points, sampled densely, then resampled at an even STEP along its length. */
+function buildCentreline(points: RiverSpec['points']): { x: number[]; z: number[] } {
+  const raw: [number, number][] = [];
+  const p = (i: number) => points[Math.max(0, Math.min(points.length - 1, i))];
+  for (let i = 0; i < points.length - 1; i++) {
+    const [x0, z0] = p(i - 1), [x1, z1] = p(i), [x2, z2] = p(i + 1), [x3, z3] = p(i + 2);
+    const n = 64;
+    for (let k = 0; k < n; k++) {
+      const t = k / n, t2 = t * t, t3 = t2 * t;
+      raw.push([
+        0.5 * (2 * x1 + (-x0 + x2) * t + (2 * x0 - 5 * x1 + 4 * x2 - x3) * t2 + (-x0 + 3 * x1 - 3 * x2 + x3) * t3),
+        0.5 * (2 * z1 + (-z0 + z2) * t + (2 * z0 - 5 * z1 + 4 * z2 - z3) * t2 + (-z0 + 3 * z1 - 3 * z2 + z3) * t3),
+      ]);
+    }
+  }
+  raw.push([points[points.length - 1][0], points[points.length - 1][1]]);
+  // Resample evenly by arc length.
+  const x: number[] = [raw[0][0]];
+  const z: number[] = [raw[0][1]];
+  let carried = 0;
+  for (let i = 1; i < raw.length; i++) {
+    let [ax, az] = raw[i - 1];
+    const [bx, bz] = raw[i];
+    let seg = Math.sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+    while (carried + seg >= STEP) {
+      const t = (STEP - carried) / seg;
+      ax += (bx - ax) * t;
+      az += (bz - az) * t;
+      x.push(ax);
+      z.push(az);
+      seg = Math.sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+      carried = 0;
+    }
+    carried += seg;
+  }
+  return { x, z };
+}
+
+export class PolylineRiver implements RiverField {
+  readonly name: string;
+  readonly length: number;
+  private readonly spec: RiverSpec;
+  /** The dense centreline: point i is at s = i * STEP. */
+  private readonly px: Float64Array;
+  private readonly pz: Float64Array;
+  private readonly tx: Float64Array;
+  private readonly tz: Float64Array;
+  private readonly halfW: Float64Array;
+  private readonly maxDepth: Float64Array;
+  private readonly meanSpeed: Float64Array;
+
+  constructor(spec: RiverSpec) {
+    this.spec = spec;
+    this.name = spec.name;
+    const { x, z } = buildCentreline(spec.points);
+    const n = x.length;
+    this.px = Float64Array.from(x);
+    this.pz = Float64Array.from(z);
+    this.tx = new Float64Array(n);
+    this.tz = new Float64Array(n);
+    this.halfW = new Float64Array(n);
+    this.maxDepth = new Float64Array(n);
+    this.meanSpeed = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+      const dx = x[b] - x[a], dz = z[b] - z[a];
+      const len = Math.sqrt(dx * dx + dz * dz) || 1;
+      this.tx[i] = dx / len;
+      this.tz[i] = dz / len;
+      const s = i * STEP;
+      const w = profileAt(spec.width, s);
+      const d = profileAt(spec.depth, s);
+      this.halfW[i] = w / 2;
+      this.maxDepth[i] = d;
+      // A parabolic bed holds 2/3 of width × depth; the discharge through it sets the mean speed.
+      this.meanSpeed[i] = spec.discharge / ((2 / 3) * w * d);
+    }
+    this.length = (n - 1) * STEP;
+  }
+
+  private index(s: number): number {
+    return Math.max(0, Math.min(this.px.length - 1, Math.round(s / STEP)));
+  }
+
+  halfWidth(s: number): number {
+    return this.halfW[this.index(s)];
+  }
+
+  centre(s: number, out: CentrePoint = { x: 0, y: 0, z: 0, tx: 0, tz: -1 }): CentrePoint {
+    const sc = Math.max(0, Math.min(this.length, s));
+    const i = Math.min(this.px.length - 2, Math.floor(sc / STEP));
+    const t = (sc - i * STEP) / STEP;
+    out.x = this.px[i] + (this.px[i + 1] - this.px[i]) * t;
+    out.z = this.pz[i] + (this.pz[i + 1] - this.pz[i]) * t;
+    out.y = this.spec.surfaceY - this.spec.slope * sc;
+    out.tx = this.tx[i] + (this.tx[i + 1] - this.tx[i]) * t;
+    out.tz = this.tz[i] + (this.tz[i + 1] - this.tz[i]) * t;
+    const len = Math.sqrt(out.tx * out.tx + out.tz * out.tz) || 1;
+    out.tx /= len;
+    out.tz /= len;
+    return out;
+  }
+
+  heading(s: number): number {
+    const i = this.index(s);
+    return atan2(-this.tx[i], -this.tz[i]);
+  }
+
+  sample(x: number, z: number, out: RiverSample, hint = -1): RiverSample {
+    const n = this.px.length;
+    let lo = 0, hi = n - 2;
+    if (hint >= 0) {
+      lo = Math.max(0, hint - WINDOW);
+      hi = Math.min(n - 2, hint + WINDOW);
+    }
+    let best = -1, bestD2 = Infinity, bestT = 0;
+    for (let pass = 0; pass < 2 && best < 0; pass++) {
+      for (let i = lo; i <= hi; i++) {
+        const ax = this.px[i], az = this.pz[i];
+        const ex = this.px[i + 1] - ax, ez = this.pz[i + 1] - az;
+        const len2 = ex * ex + ez * ez;
+        let t = ((x - ax) * ex + (z - az) * ez) / len2;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const qx = ax + ex * t - x, qz = az + ez * t - z;
+        const d2 = qx * qx + qz * qz;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          best = i;
+          bestT = t;
+        }
+      }
+      // A hint that left the point outside its window (the best is at the window's edge) gets a full search.
+      if (hint >= 0 && (best === lo && lo > 0 || best === hi && hi < n - 2)) {
+        best = -1;
+        bestD2 = Infinity;
+        lo = 0;
+        hi = n - 2;
+      }
+    }
+    const i = best;
+    const ax = this.px[i], az = this.pz[i];
+    const ex = this.px[i + 1] - ax, ez = this.pz[i + 1] - az;
+    const len = Math.sqrt(ex * ex + ez * ez);
+    const ux = ex / len, uz = ez / len;
+    // Right of the downstream direction: (-uz, ux).
+    const d = (x - ax) * -uz + (z - az) * ux;
+    const s = Math.max(0, Math.min(this.length, (i + bestT) * STEP));
+    const hw = this.halfW[i] + (this.halfW[i + 1] - this.halfW[i]) * bestT;
+    const depthMax = this.maxDepth[i] + (this.maxDepth[i + 1] - this.maxDepth[i]) * bestT;
+    const surfaceY = this.spec.surfaceY - this.spec.slope * s;
+    const u = d / hw;
+    out.s = s;
+    out.d = d;
+    out.halfWidth = hw;
+    out.surfaceY = surfaceY;
+    // The surface falls along the river at the profile's slope.
+    out.slopeX = -this.spec.slope * ux;
+    out.slopeZ = -this.spec.slope * uz;
+    out.segment = i;
+    if (u > -1 && u < 1) {
+      const u2 = u * u;
+      const vMean = this.meanSpeed[i] + (this.meanSpeed[i + 1] - this.meanSpeed[i]) * bestT;
+      // Fast across most of the channel, slowing toward the banks as (1 - u⁴). Over the parabolic bed, speed times
+      // depth integrates to 32/35 of the mean speed times the area, so this factor makes the section carry exactly
+      // the discharge.
+      const v = vMean * (35 / 32) * (1 - u2 * u2);
+      out.inChannel = true;
+      out.depth = depthMax * (1 - u2);
+      out.groundY = surfaceY - out.depth;
+      out.flowX = ux * v;
+      out.flowZ = uz * v;
+      const turb = (v - 2.6) / 2.4;
+      out.turbulence = turb < 0 ? 0 : turb > 1 ? 1 : turb;
+    } else {
+      out.inChannel = false;
+      out.depth = 0;
+      // The bank rises away from the water's edge, to about 3 m.
+      const beyond = Math.abs(d) - hw;
+      out.groundY = surfaceY + Math.min(3, beyond * 0.55);
+      out.flowX = 0;
+      out.flowZ = 0;
+      out.turbulence = 0;
+    }
+    return out;
+  }
+
+  /** The dense centreline, for the renderer and tests. */
+  points(): { x: Float64Array; z: Float64Array; step: number } {
+    return { x: this.px, z: this.pz, step: STEP };
+  }
+}
+
+/** Half a turn, for tests that compare headings. */
+export const HALF_TURN = PI;

@@ -1,0 +1,144 @@
+// One run on the page: the sim, what drives it (a person, a bot or a replay), its recording, and the two snapshots
+// the view draws between. Input reaches the sim only as InputFrames, one per tick.
+import type { View } from '../render/view.ts';
+import { type Bot, createBot } from '../sim/bots/index.ts';
+import { DT } from '../sim/core/time.ts';
+import type { InputFrame } from '../sim/input.ts';
+import { Player, Recorder, type Replay } from '../sim/replay.ts';
+import { Sim, type Snapshot } from '../sim/sim.ts';
+import type { Hud } from '../ui/hud.ts';
+import type { Input } from './input.ts';
+import { Loop } from './loop.ts';
+
+export interface RunSetup {
+  seed: number;
+  scenario: string;
+  /** A bot's name, to let it play. */
+  bot?: string | null;
+  /** A replay to play back (its seed and scenario win). */
+  replay?: Replay | null;
+}
+
+export type Driver = 'player' | 'bot' | 'replay';
+
+export class Game {
+  readonly view: View;
+  readonly input: Input;
+  readonly hud: Hud;
+  readonly loop: Loop;
+  sim: Sim | null = null;
+  prev: Snapshot | null = null;
+  next: Snapshot | null = null;
+  driver: Driver = 'player';
+  recorder: Recorder | null = null;
+  /** Set by ?record: the end card offers the replay. */
+  offerReplay = false;
+  private bot: Bot | null = null;
+  private player: Player | null = null;
+  private held: { input: InputFrame; ticks: number } | null = null;
+  private generation = 0;
+  private replayUrl: string | null = null;
+  private simMs = 0;
+  private simTicks = 0;
+  /** The player paused (Esc, Start, the button): show the pause card. Tools pause without it, to see the scene. */
+  pauseMenu = false;
+  /** Seconds the world has kept moving since the run ended, so the water still flows behind the end card. */
+  private afterEnd = 0;
+
+  constructor(view: View, input: Input, hud: Hud) {
+    this.view = view;
+    this.input = input;
+    this.hud = hud;
+    this.loop = new Loop({ tick: () => this.tick(), frame: (alpha, dt) => this.frame(alpha, dt) });
+  }
+
+  /** Starts a new run. Resolves once it is ready to step. */
+  async reset(setup: RunSetup): Promise<void> {
+    const gen = ++this.generation;
+    const replay = setup.replay ?? null;
+    const seed = replay ? replay.seed : setup.seed;
+    const scenario = replay ? replay.scenario : setup.scenario;
+    const sim = await Sim.create({ seed, scenario });
+    if (gen !== this.generation) {
+      sim.dispose();
+      return;
+    }
+    this.sim?.dispose();
+    this.sim = sim;
+    this.player = replay ? new Player(replay) : null;
+    this.bot = !replay && setup.bot ? createBot(setup.bot, seed) : null;
+    this.driver = replay ? 'replay' : this.bot ? 'bot' : 'player';
+    this.held = null;
+    this.recorder = new Recorder(sim.seed, sim.scenario);
+    this.prev = this.next = sim.snapshot();
+    this.afterEnd = 0;
+    if (this.replayUrl) URL.revokeObjectURL(this.replayUrl);
+    this.replayUrl = null;
+    this.hud.setReplay(null);
+    this.view.setRiver(sim.river);
+    this.view.rig.snap();
+  }
+
+  /** Holds `input` for the next `ticks` ticks of the running clock (window.__game.hold). */
+  hold(input: InputFrame, ticks: number): void {
+    this.held = { input, ticks };
+  }
+
+  /** One tick: pick the input, record it, step. */
+  tick(input?: InputFrame): void {
+    const sim = this.sim;
+    if (!sim || sim.outcome) return;
+    let frame: InputFrame;
+    if (input) frame = input;
+    else if (this.held && this.held.ticks > 0) {
+      frame = this.held.input;
+      if (--this.held.ticks === 0) this.held = null;
+    } else if (this.player) frame = this.player.next();
+    else if (this.bot) frame = this.bot.next(sim.observe());
+    else frame = this.input.sample();
+    this.recorder?.push(frame);
+    const t0 = performance.now();
+    sim.step(frame);
+    this.simMs += performance.now() - t0;
+    this.simTicks++;
+    this.prev = this.next;
+    this.next = sim.snapshot();
+    if (sim.outcome) this.onEnd();
+  }
+
+  private onEnd(): void {
+    if (this.offerReplay && this.recorder) {
+      const blob = new Blob([JSON.stringify(this.recorder.replay())], { type: 'application/json' });
+      this.replayUrl = URL.createObjectURL(blob);
+      this.hud.setReplay(this.replayUrl);
+    }
+  }
+
+  /** Game time in seconds, including the part of a tick the clock is into: what the water and clouds move by. */
+  time(alpha: number): number {
+    return this.sim ? this.sim.time + alpha * DT + this.afterEnd : 0;
+  }
+
+  frame(alpha: number, dt: number): void {
+    const sim = this.sim;
+    if (!sim || !this.prev || !this.next) return;
+    if (sim.outcome && !this.loop.paused) this.afterEnd += dt * this.loop.speed;
+    this.view.resize();
+    this.view.render(this.prev, this.next, alpha, dt, this.time(alpha));
+    this.hud.update(sim.observe(), sim.river.length);
+    this.hud.setPaused(this.loop.paused && this.pauseMenu, sim.outcome !== null);
+  }
+
+  /** Draws the current state right away (after synchronous stepping, so a screenshot shows it). */
+  draw(): void {
+    this.frame(1, 0);
+  }
+
+  /** Mean milliseconds per sim tick since the last call. */
+  takeSimMs(): number {
+    const ms = this.simTicks ? this.simMs / this.simTicks : 0;
+    this.simMs = 0;
+    this.simTicks = 0;
+    return ms;
+  }
+}

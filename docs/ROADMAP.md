@@ -1,0 +1,212 @@
+# Roadmap
+
+What gets built in which order, what "done" means for each milestone, and the risks. Update the status table when a
+milestone starts or ends.
+
+| Milestone | What | Status |
+|---|---|---|
+| M0 | Foundation and harness | done 2026-12-12 (CI and Pages run once the repository is pushed) |
+| M1 | The water lab | not started |
+| M2 | The bear | not started |
+| M3a | River and raft sim | started 2026-12-12: physical buoyancy, the piece parts, the bear's weight and push (see below) |
+| M3b | The raft on the river | not started |
+| M4 | The first playable loop | not started |
+| M5 | Roguelike variety | not started |
+| M6 | Polish | not started |
+
+After M0, M1, M2 and M3a can run at the same time, each in its own branch, because each owns its own folders:
+M1 `src/render/water/` and `dev/water.html`, M2 `art/bear/`, `src/sim/bear/`, `src/render/bear/` and
+`dev/bear.html`, M3a `src/sim/river/`, `src/sim/raft/`, `src/sim/cargo/` and the bots.
+
+## Milestones
+
+Every milestone ends with `npm run check` passing and a short report with pictures. An owner gate means the owner
+plays or looks at a build and says go, or says what to change.
+
+### M0: Foundation and harness
+
+**Build:**
+
+- the scaffold (Vite, TypeScript, Vitest, the two tsconfigs that keep `src/sim` free of DOM and three.js) and the
+  docs from [PLAYTESTING §10](PLAYTESTING.md#10-docs-written-for-agents);
+- the fixed-step loop, RNG streams, `dmath`, the state hash, `InputFrame`, `Observation` and replays;
+- the `RiverField` interface with a hand-made sample river;
+- a placeholder box raft drifting on it in Rapier, steered directly by the stick for now;
+- the page: a first river, raft and camera, with keyboard, gamepad and touch input;
+- `window.__game`, `sim`, `playtest` (with the contact sheet), `session` and `rp`, `replay`, `smoke` (desktop
+  and phone), the checks, and CI with the Pages deploy.
+
+**Done when:**
+
+- `npm run sim -- --seed 1` gives the same hash twice, and the same in Chrome;
+- `npm run playtest -- --seed 1` writes a report with a contact sheet;
+- `npm run smoke` passes on a desktop viewport and an emulated phone;
+- `npm run check` passes; CI and the Pages deploy are in place (they run once the owner pushes).
+
+**Report (2026-12-12).** Every point above holds on the dev machine:
+
+- `npm run sim -- --seed 1 --twice`: the helmsman finishes the sample river in 201.9 s with hash
+  `04dfd322fcd553c2`, the same twice; the smoke test and the playtest replay Node's runs in Chrome to the same hash.
+  A tick takes about 0.05 ms in Node.
+- `npm run playtest -- --seed 1`: 23 shots, a contact sheet and a report in about 14 s; 130 fps on `high` at
+  1280×720 in headless Chrome (70 draw calls, 348k triangles).
+- `npm run smoke`: 18 of 18 checks, on the GPU and on SwiftShader, on a desktop viewport and an emulated phone.
+- `npm run check`: all eight steps in about 20 s.
+- `.github/workflows/ci.yml` runs the check on every push and deploys `main` to Pages; neither has run yet. The
+  Pages source must be set to "GitHub Actions" once (Settings > Pages).
+
+The raft is a log raft rather than a box. Left for later milestones, and written down where they belong: GPU
+timings and `?debug=render` (M1), `--perf` budgets (M1), `setWeather` and `?weather` (M1), dynamic resolution
+(M1, if the budgets need it), filmstrips (M2), the debug menu and rules tuning (M2), and an MCP server for sessions
+(only if `rp` proves clumsy). Not checked: Safari and Firefox (determinism holds in Chrome and Node; WebKit is
+untested), and a real phone (the emulated one passes).
+
+### M1: The water lab (parallel A)
+
+**Build:** `dev/water.html` on the sample river: a bend, a rock garden, rapids, a 3 m waterfall and a pool with a
+dock. It has every row of [LOOK §2](LOOK.md#2-water-comes-first) on all tiers, plus the sky, time of day, shadows, the post
+pipeline, the riverbed terrain with caustics, and a first pass of trees and rocks.
+
+**Done when:**
+
+- the look gallery (12 shots at 3 times of day) is done;
+- the parity test passes;
+- `high` holds its budget on the RTX 3080, and `phone` holds 30 fps on a real phone (the owner's, through the
+  Pages build);
+- the gallery includes the `phone` tier, and it still looks good.
+
+**Owner gate: the water looks great.**
+
+### M2: The bear (parallel B)
+
+**Build:**
+
+- the retarget build and verify script ([BEAR §3](BEAR.md#3-the-retarget-pipeline));
+- the controller and every move in [BEAR §4](BEAR.md#4-the-controller), with `docs/BEAR.md`;
+- the animation runtime ([BEAR §5](BEAR.md#5-the-animation-runtime));
+- `dev/bear.html`, the playground with the rocking platform.
+
+**Done when:**
+
+- `verify:bear` passes, foot sliding included;
+- the controller tests pass, riding and jumping on the moving raft included;
+- there are filmstrips of every move and state.
+
+**Owner gate: the bear is fun to move.** It runs like Featherless's Sasquatch and jumps like a platform hero.
+
+### M3a: River and raft sim (parallel C)
+
+**Build:**
+
+- the river generator with every segment type of [GAME-DESIGN §5](GAME-DESIGN.md#5-the-river), behind the same `RiverField` interface;
+- `dev/river.html`;
+- the raft grid with pieces, buoyancy, drag, the tiller, damage and breaking;
+- cargo with nets;
+- floating driftwood;
+- the idle and helmsman bots;
+- `npm run balance`.
+
+All headless, with box stand-ins.
+
+**Done when:**
+
+- the generator invariants pass over 1,000 seeds;
+- the helmsman gets through 1 km on at least 80 % of seeds and the idle bot does not;
+- determinism holds.
+
+**Progress (2026-12-12): physical buoyancy, ahead of the rest of M3a.** The owner asked for real buoyancy and for the
+bear to move the raft as it would a real one ([DECISIONS](DECISIONS.md)). Built: pieces as parts with real sizes and
+masses (`src/sim/rules/pieces.ts`: log, barrel, plank deck), the hull and its buoyancy columns (`src/sim/raft/hull.ts`),
+column lift, side drag, skin friction and heave damping (`src/sim/physics/water.ts`), raft layouts and ballast in
+scenarios (`barrels`, `lopsided`, `planks`, `sinking`), the outcomes `sunk` and `capsized`, and the bear's stand-in
+that walks the deck and takes the helm with Use (`src/sim/rider.ts`), with its weight and steps on the raft. Drawn: logs,
+plank decks, barrels, ballast crates and the stand-in; the `deck` camera. Measured: the starter log raft floats its
+deck 16 cm up and lists about 1° with the bear at a side; corner barrels float 28 cm up and list 5.6°; planks alone
+float 2 cm up and go awash under the bear; the helmsman finishes in 147.9 s (it was 201.9 s on the old drag, which
+held the raft back), the idle bot in 219 s. Still to do in M3a: the generator, the tiller, damage and breaking,
+cargo, driftwood, `npm run balance`.
+
+### M3b: The raft on the river
+
+**Build:**
+
+- M1's look and M2's bear on M3a's sim;
+- streaming chunks with terrain and trees;
+- building by hand (carry, ghost, snap) at a slipway and from driftwood;
+- falling in, swimming back and climbing aboard;
+- the river camera.
+
+**Done when:** browser playtests of the helmsman across 10 seeds show no seams, popping or errors, and stay within
+budget.
+
+### M4: The first playable loop
+
+**Build:**
+
+- the run's phases: post office, 3 stretches, landings, harbour;
+- docks with throwing and mooring;
+- letters, parcels and fragile packages;
+- contracts, coins, the shop and 8 boons;
+- the clock and daylight;
+- failure and the summary;
+- stamps with 6 unlocks;
+- HUD and menus;
+- the first audio pass;
+- the courier bot.
+
+**Done when:**
+
+- the courier reaches the harbour on 30–60 % of seeds;
+- the idle and helmsman targets hold;
+- a full run plays without errors.
+
+**Owner gate: a full run is fun.**
+
+### M5: Roguelike variety
+
+**Build:**
+
+- 5 stretches;
+- forks;
+- 4 to 6 biomes;
+- weather;
+- events;
+- the rest of the hazards, pieces, packages and 20 or more boons;
+- postcards and the daily seed;
+- the options from the first plan if there is room: fishing and fish bears, the trader bear;
+- a balance pass over 300 seeds.
+
+**Done when:** the balance report meets its targets and the gallery covers every biome.
+
+### M6: Polish
+
+**Build:**
+
+- juice and effects;
+- the title screen and post office hub;
+- loading;
+- settings (quality, volume, key rebinding);
+- full gamepad and touch polish;
+- performance passes, the phone first;
+- installing to a phone's home screen, as Triband-gamejam does.
+
+**Done when:** every check and budget passes on the deployed build, on a desktop and a phone.
+
+**Owner gate: the prototype proves the vision.**
+
+## Risks
+
+| Risk | What we do about it |
+|---|---|
+| The retarget looks wrong on the bear's shorter legs, or the feet slide | Reuse Shred Planet's proven retarget. Automated foot-sliding and contact checks, contact sheets, the owner gate in M2. |
+| The bear does not feel good: running loses Featherless's snap, or jumping feels floaty or unfair on a rocking raft | The feel targets as tests ([BEAR §4](BEAR.md#4-the-controller)), the same 50 Hz step, riding in the ground's frame, the playground page, the debug menu for tuning by hand, filmstrips, and the owner gate in M2. |
+| Rapier's character controller misbehaves on a moving, tilting deck | The bear rides in the deck's frame, so the controller only resolves the bear's own steps. If it still jitters, we write our own shape-cast mover behind the same interface. |
+| Scripted clips look stiff next to Featherless's | Few, strong poses with eased timing, squash and stretch, filmstrips and the owner gate. If one stays weak, the owner can clear a Camper or Mixamo clip for it ([BEAR §2](BEAR.md#2-the-animations)). |
+| Determinism breaks (async streaming, physics, engine maths) | Gameplay generation is synchronous and only meshes stream. Rapier's deterministic build. `dmath` instead of `Math.sin` and its kin. Hash tests in Node and Chrome. |
+| Headless Chrome has no GPU | Checked: on the dev machine headless Chrome gets the GPU ([PLAYTESTING §4](PLAYTESTING.md#4-browser-playtests)). CI has none, so it runs the smoke test on SwiftShader. |
+| Realistic water is too heavy for phones | The `phone` tier and dynamic resolution, a phone in the gallery from M1, and the owner's phone at the M1 gate, not at the end. |
+| Realistic water and a cartoon bear do not belong together | One light for everything, chunky shapes with physically based surfaces, and the owner's gate on the gallery in M1 and M4. |
+| The water costs too much | Quality tiers, budgets measured in every playtest, the ripple sim and SSR scaled per tier. Shaders are warmed with `compileAsync` behind the loading screen. |
+| Cargo jitters on a rocking raft | Solver iterations, nets as joints, sleeping thresholds, CCD for throws, and a test that resting cargo on calm water stays put for 60 s. |
+| Agents cannot judge looks | Owner gates, approved reference shots, and before/after sheets for every visual change. |
+| Scope creep | Fixed milestone contents. M4 is the smallest fun loop, and everything else waits for M5. |

@@ -1,0 +1,11 @@
+{
+  // The simulation alone, without DOM types: a reference to window, document or a browser API fails here, so
+  // src/sim keeps running in Node. tools/checks.ts catches what types cannot (three.js imports, Math.random, ...).
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": []
+  },
+  "include": ["./**/*.ts"],
+  "exclude": ["./**/*.test.ts"]
+}

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0f2b30">
+  <meta name="description" content="Rapid Post: a bear, a raft and a river full of parcels.">
+  <title>Rapid Post</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      --ink: #f4efe2;
+      --ink-dim: rgba(244, 239, 226, 0.78);
+      --panel: rgba(16, 34, 38, 0.62);
+      --accent: #f2b544;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    }
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #0f2b30;
+      color: var(--ink);
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    #game { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
+    #ui { position: fixed; inset: 0; pointer-events: none; }
+    #ui button, #ui a, .touch-zone { pointer-events: auto; }
+    #loading {
+      position: fixed; inset: 0; display: grid; place-content: center; text-align: center;
+      font-size: 28px; font-weight: 700; letter-spacing: 0.04em; background: #0f2b30;
+    }
+    #loading small { display: block; margin-top: 8px; font-size: 14px; font-weight: 400; color: var(--ink-dim); }
+
+    .hud-bar {
+      position: absolute; top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+      width: min(46vw, 420px); height: 8px; border-radius: 4px; background: var(--panel); overflow: hidden;
+    }
+    .hud-fill { height: 100%; width: 0; background: var(--accent); border-radius: 4px; }
+    .hud-label {
+      position: absolute; top: calc(max(14px, env(safe-area-inset-top)) + 14px); left: 50%; transform: translateX(-50%);
+      font-size: 13px; color: var(--ink-dim); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); white-space: nowrap;
+    }
+    .hud-hint {
+      position: absolute; top: calc(max(14px, env(safe-area-inset-top)) + 34px); left: 50%; transform: translateX(-50%);
+      font-size: 12px; color: var(--ink-dim); opacity: 0.85; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); white-space: nowrap;
+    }
+    .has-touch .hud-hint .key { display: none; }
+    .hud-debug {
+      position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: 10px; margin: 0; padding: 8px 10px;
+      font: 11px/1.4 ui-monospace, Consolas, monospace; background: rgba(0, 0, 0, 0.55); border-radius: 6px;
+      white-space: pre;
+    }
+    .card {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-width: min(80vw, 300px);
+      padding: 22px 26px; text-align: center; background: rgba(16, 34, 38, 0.86); border-radius: 14px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+    }
+    .card h1 { margin: 0 0 6px; font-size: 28px; }
+    .card p { margin: 6px 0; color: var(--ink-dim); }
+    .card .stats { font-size: 13px; }
+    .card button {
+      margin-top: 14px; padding: 10px 22px; font: inherit; font-weight: 700; color: #1d1a12; background: var(--accent);
+      border: 0; border-radius: 999px; cursor: pointer;
+    }
+    .card .replay-link { display: block; margin-top: 10px; color: var(--ink-dim); font-size: 13px; }
+
+    .touch-zone { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; }
+    .touch-stick {
+      position: absolute; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%;
+      background: rgba(255, 255, 255, 0.12); border: 2px solid rgba(255, 255, 255, 0.25); opacity: 0;
+      transition: opacity 0.12s; pointer-events: none;
+    }
+    .touch-stick.active { opacity: 1; }
+    .touch-knob {
+      position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%;
+      background: rgba(255, 255, 255, 0.55);
+    }
+    .touch-buttons {
+      position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom));
+      width: 210px; height: 210px;
+    }
+    .touch-btn {
+      position: absolute; width: 64px; height: 64px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35);
+      background: rgba(16, 34, 38, 0.45); color: var(--ink); font: 600 12px system-ui, sans-serif; touch-action: none;
+    }
+    .touch-btn.held { background: rgba(242, 181, 68, 0.75); color: #1d1a12; }
+    .touch-jump { right: 0; bottom: 0; width: 84px; height: 84px; font-size: 14px; }
+    .touch-grab { right: 96px; bottom: 6px; }
+    .touch-throw { right: 6px; bottom: 96px; }
+    .touch-crouch { right: 88px; bottom: 88px; }
+    .touch-use { right: 150px; bottom: 120px; }
+    .touch-pause {
+      position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right));
+      width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--panel); color: var(--ink);
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="ui"></div>
+  <div id="loading">Rapid Post<small>Loading the river…</small></div>
+  <script type="module" src="/src/game/main.ts"></script>
+</body>
+</html>

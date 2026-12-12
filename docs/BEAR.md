@@ -1,0 +1,230 @@
+# The bear
+
+The bear's model, animations, controller and animation runtime. Its moves are the owner's choice: playful, a bit
+3D-Mario, written for this game ([DECISIONS.md](DECISIONS.md)). Featherless (`FEATHERLESS_DIR`, commit `0183d73628`)
+is the reference for how running feels and the source of the clips; its code is not ported.
+
+## 1. The model
+
+We build our own `public/models/bear.glb` from Triband-gamejam's `art/bear/src/BearGeneric.fbx`. The scripts take
+the source paths; Featherless's files are never copied into this repo.
+
+- Same skeleton contract and rest pose as Shred Planet's bear, including its re-seated head. The `Skateboard`
+  bone goes, leaving 18 bones.
+- Same mesh rules: one skinned mesh, at most 4 weights, vertex colours, and helmet alpha for tinting.
+- A different set of clips: Featherless's on-foot clips and clips we script, instead of the skate takes
+  ([§2](#2-the-animations)).
+- Recipients use the same file with the helmet removed (a flag in the build) and recoloured at runtime.
+
+## 2. The animations
+
+**Where clips may come from.** The repository is public, so every clip baked into `bear.glb` must be one we may
+publish. Featherless keeps an asset library, `ProjectSettings/AssetLibrary.json`, that records each file's origin and
+flags. Checked on 2026-12-11:
+
+| Source | What the asset library says | Use |
+|---|---|---|
+| `Sasquatch_Animations.fbx`: 64 clips on the Sasquatch rig | In-house, no flags | **Yes.** The base of every move. |
+| Camper clips (`Camper@*_Triband.fbx`): turns, walk stops, skids, edge stops | In-house animation work, but flagged "Check origin". The Camper avatar they are made on has no recorded origin. | Not until the owner clears them. Nothing below needs them. |
+| `Temp/Throw.fbx` | Third party: it contains Mixamo's stock character Ch36 | No |
+| The `Sasquatch@*.fbx` exports: Paddling, PaddlingDouble, Get Item, Getting Up, Falling Down, Slipping, Tripping, Waving Gesture | In-house, but only as an automatic guess from who added them. They carry Mixamo's names and its 4× scale, and their avatar source is flagged "To be deleted". | We treat them as Mixamo: not without the owner's say-so. Mixamo's terms are written for using its animations inside a game, not for handing out the files, and a public repo hands out `bear.glb`. |
+
+So the first bear uses only Featherless's own 64 clips plus clips we script. If the owner clears another source,
+adding one of its clips is a line in the clip manifest (`art/bear/clips.json`), and its origin goes in
+`docs/ASSETS.md`.
+
+**Which clip plays when.** Names are Featherless's, without the `Sasquatch@` prefix.
+
+| Moment | Clips | From |
+|---|---|---|
+| Standing | Idle. After 8 s of standing, now and then Idle_02, Stretching_01 or Stretching_02. | Featherless |
+| Walking and running | Walk at 1 m/s, Run_Moderate_02 at 2.5 and 4 m/s, Run_Fast_03 at 5.5 m/s, blended by speed as Featherless does ([§5](#5-the-animation-runtime)) | Featherless |
+| A heavy load | Sneak_01 on the legs | Featherless |
+| Carrying | Hands_Hold_Up for both paws held high; a low one-paw carry | Featherless; script |
+| Jumping | Jump (take-off), Falling, Jump_Landing_Idle and Jump_Landing_Run; Landing_Medium after a long fall | Featherless |
+| Long jump, ground pound, dive, belly slide | A stretched leap, a tuck and spin, a slam, a dive and a belly slide. Slide_Fast rolls out of a slide, and Landing_Medium is the pound's squash. | script; Featherless |
+| Skidding | A lean-back skid | script |
+| Hanging from an edge | Ledge_Wall_Idle to hang, Ledge_Wall_Move to shimmy, Climb_Low and Climb_High to climb up. The climbs carry root motion ([§3](#3-the-retarget-pipeline)). | Featherless |
+| Teetering at an edge | Idle_Ledge_Transition into Walk_Balance | Featherless |
+| Wading near the banks | Walk_Wade_Max and Walk_Wade_Max_Idle | Featherless |
+| Swimming | Crawl, levelled out in the water: a bear's doggy paddle. Walk_Wade_Max_Idle treads water. Featherless's `lagoon` web prototype also swims with Featherless clips, Crawl among them. | Featherless |
+| Climbing aboard | Climb_Low | Featherless |
+| At the tiller | Paws on the oar by IK, the spine turned with the sweep, legs braced in Sneak_Idle | procedural; Featherless |
+| Picking up, putting down | A quick reach: the hips dip and the paws go to the item by IK, in 0.25 s | procedural |
+| Throwing | Wind-up, release (on the throw event) and follow-through | script |
+| Knocked over | A fall and a get-up | script |
+| Splashed by a wave | Spray_Reaction_01 or Spray_Reaction_02 | Featherless |
+| Deliveries | Celebrate_01 after a basket throw, Wave to recipients (upper body only), Dance_01 at the harbour, Dialogue_Nod and Dialogue_Shake at the post office | Featherless |
+
+**Scripted clips** are keyed by Python in the bear build (`art/bear/clips/*.py`): a few strong poses per clip on the
+bear's 18 bones, with eased curves. An agent edits them like code and checks them on the build's contact sheets. The
+list: the low carry, long jump, ground-pound tuck and slam, dive, belly slide, skid, throw, and the fall and get-up.
+
+## 3. The retarget pipeline
+
+`art/bear/build_bear.py`, adapted from Triband-gamejam's, runs headless Blender 5.1 and is deterministic:
+
+1. Import the bear, Featherless's Sasquatch rig and the animation files the clip manifest lists. The paths come in
+   as arguments and are never copied into this repo.
+2. For each clip and frame:
+   - turn each bear bone by its Sasquatch bone's world-space turn away from the T-pose;
+   - solve the hips so each leg is as extended as the Sasquatch's same leg;
+   - put each ankle on the Sasquatch's with two-bone leg IK, so the feet land where the Sasquatch's land and
+     Featherless's playback speeds keep matching the stride;
+   - keep the soles above the ground.
+3. Key the scripted clips ([§2](#2-the-animations)) in the same build, so every clip lives in one GLB and the
+   runtime treats them alike.
+4. For the two climbs, which move the body, write the root's path over time to `src/sim/rules/climbs.json` and
+   export the clips in place. The sim moves the bear along that path while the clip plays, so the paws stay on the
+   edge and the sim stays the only authority on where the bear is.
+5. Export glTF with every frame kept, then compress it with gltf-transform.
+
+`art/bear/verify.mjs` (extended) checks:
+
+- the bone list, clip names and durations against the clip manifest;
+- foot sliding for each locomotion clip at its matching speed;
+- soles on the ground at rest;
+- the face direction.
+
+It also renders a contact sheet per clip for the owner and for agents to look at.
+
+## 4. The controller
+
+Our own controller, made for a bear on a raft: it runs like Featherless's Sasquatch and jumps like a platform hero.
+It is pure TypeScript in `src/sim/bear/`, steps at 50 Hz with the rest of the sim, and is deterministic. Featherless
+supplies the targets for how running should feel, not the code.
+
+**The body**
+
+- **A kinematic capsule** (0.35 m radius, 1.5 m tall), moved by Rapier's character controller. It slides along
+  walls, steps up 0.3 m, snaps to the ground within 0.2 m, and walks on slopes up to 30°. It slides down anything
+  steeper, so a raft listing past 30° throws everything to its low side, bear included.
+- **It rides what it stands on**: the raft, a dock, a floating log, a stack of packages. While grounded, the bear's
+  position and facing are kept in that body's frame and re-placed after each physics step. So it moves, rises and
+  turns with the raft exactly, and the character controller only has to resolve the bear's own steps. Featherless
+  matched the platform's velocity but did not turn with it, which on a spinning raft would let the bear drift across
+  the deck.
+- **It stays upright.** The deck's tilt is not inherited, and foot IK puts the paws on the tilted logs.
+- **Leaving the ground keeps the ground's velocity** at the bear's feet. A jump from a raft drifting at 4 m/s carries
+  the bear downstream with it, so it lands back where it took off.
+- **Jolts.** When the ground lurches (a rock strike, a waterfall landing), the part of its acceleration at the feet
+  above 12 m/s² pushes the bear the other way. The bear slides, stumbles above 25 m/s², and is thrown into the air
+  by the hardest hits. At the tiller it holds on: only jolts above 40 m/s² knock it loose. So the tiller is the safe
+  place to be when the rocks come.
+- **Its weight presses the raft.** The bear pushes on the deck under its paws with 120 kg at real gravity (its own
+  jump gravity is a feel number and does not count). Take-offs and landings push with their impulse. So the raft
+  dips where the bear stands and bobs when it jumps, and a ground pound dunks that corner. Packages it runs into
+  get pushed.
+- **How the push is done (built with the stand-in, `src/sim/rider.ts`; M2 keeps it).** The buoyancy is physical
+  ([GAME-DESIGN §4](GAME-DESIGN.md#4-the-raft-health-cargo-bay-and-speed-in-one-grid)), so the bear only has to
+  weigh and push honestly. While it stands on the raft, the raft's body carries it as extra mass at its feet
+  (`Raft.carry`, Rapier's additional mass properties): the bear balances over its feet, so its weight presses
+  straight down there whatever the deck's tilt, and the raft's centre of mass and inertia include it exactly. Every
+  change in its velocity over the deck is an impulse on the deck at its feet, the other way: setting off at 4 m/s
+  shoves a 1.6 t log raft back about 0.3 m/s, and the raft and bear keep their shared centre of mass (a test holds
+  it to 30 %). Take-off removes the extra mass and pushes with the jump's impulse; landing adds it back with the
+  landing's. Measured: at a side edge it lists the starter log raft about 1° and a corner-barrel raft about 5.6°.
+
+**The moves**
+
+| Move | Input | What it does |
+|---|---|---|
+| Run | stick | Featherless's ground feel (numbers below). Full stick for 2 s builds from 4 to 5.25 m/s. |
+| Jump | Jump | The longer it is held, the higher: a tap gives 0.6 m, a full hold 1.5 m. It still works for 0.1 s after running off an edge, and a press up to 0.12 s before landing counts. The stick steers in the air. |
+| Long jump | Crouch, then Jump, while running | Long and low: about 6 m forward, 0.9 m high. Raft to dock, raft to driftwood. |
+| Ground pound | Crouch in the air | A spin in place for 0.25 s, then a slam at 20 m/s. It hammers a piece into its slot, pops packages up off the deck, cracks floating crates and dunks its corner of the raft. |
+| Dive | Grab in the air, paws empty | A forward belly dive that catches any package or piece it touches. On the deck it turns into a belly slide (Jump hops up out of it); into the river, it is a clean dive. |
+| Edge grab | automatic | Falling past an edge at chest height (a dock, a high deck, a crate stack) catches it. Sideways shimmies, Jump climbs up, Crouch lets go. |
+| Teeter | automatic | Walking slower than 1.5 m/s toward a drop of more than 0.5 m, or toward water, stops the bear at the edge with a wobble. Pushing on for 0.4 s, running or jumping goes over. |
+| Swim | deep water | Over 1.1 m deep the bear swims at 2 m/s relative to the water. Jump hops; within 1 m of the raft or a dock, Jump climbs out. In the shallows it wades at half speed. |
+| Carry | Grab | Heavy packages take both paws: speed × 0.6, as Featherless's burden, and no jumping. With anything else the bear jumps 80 % as high and cannot long-jump or dive. Grab in the air drops what it holds. |
+| Throw | Throw | On the ground or in the air ([GAME-DESIGN §3](GAME-DESIGN.md#3-on-the-raft-a-playful-bear)). |
+| Stations | Use | The bear steps to the tiller's grip in 0.3 s, and the stick works the oar. Use or Jump lets go. |
+
+Later, if the owner likes the moves: a backflip (Crouch then Jump, standing: the highest jump), a side flip out of a
+skid, a triple jump.
+
+**Starting numbers.** They live in `src/sim/rules/bear.ts` and are tuned in `dev/bear.html` with the debug menu. The
+gravities and launch speeds are derived from the heights and times, so tuning reads in metres and seconds.
+
+| What | Ours | Featherless, for reference |
+|---|---|---|
+| Run speed; after 2 s of full stick | 4 m/s; 5.25 m/s | the same |
+| Reaching 90 % of run speed | 0.2 s (accelerating at about 20 m/s²) | 0.2 s |
+| Stopping from a run (below 0.5 m/s) | 0.35 s | 0.38 s |
+| Reversing: speed crosses zero | 0.25 s | 0.3 s |
+| A 90° turn at run speed | 0.12 s: sideways speed is shed faster than forward speed builds | 0.1–0.15 s |
+| Facing | turns toward the velocity at up to 720°/s | eases toward the velocity at a rate of 10/s |
+| Jump height | a tap 0.6 m; held, 1.5 m with the top at 0.36 s | gap jumps only |
+| Gravity | 23 m/s² rising while Jump is held, 3 × that once it is let go, 1.6 × falling; at most 20 m/s down | 19.62 m/s² (2 g) throughout |
+| Air control | 40 % of ground acceleration | none |
+| Coyote time; jump buffer | 0.1 s; 0.12 s | none; 0.2 s on its Action button |
+| Long jump | 7 m/s forward, top 0.9 m, its own gravity of 9 m/s²: about 6.3 m | none |
+| Ground pound | hangs 0.25 s, slams at 20 m/s | none |
+| Dive | +2 m/s forward (at most 7.5), a 2.5 m/s hop up; the belly slide slows at 5 m/s² | none |
+| Swim | 2 m/s, about a second to full speed | none (its `lagoon` prototype: 2.1 m/s) |
+| Weight on the deck | 120 kg | 70 kg, and at most 250 N pushed back into a platform |
+
+**One tick, for each bear:**
+
+1. Read its `InputFrame`.
+2. Re-place it on its ground (that body's motion over the last physics step), then apply any jolt.
+3. Pick its state (ground, air, long jump, pound, dive, slide, hang, climb, swim, station, stunned) and work out the
+   velocity it wants.
+4. Move the capsule through the character controller, and find the new ground.
+5. Push the ground with the bear's weight and impulses, and push the packages it bumps.
+6. Write its part of the snapshot: position, facing, velocity relative to the ground, state and time in it, carry
+   style, and events (took off, landed, pounded, dove, caught, splashed) for animation and sound.
+
+Then Rapier steps the world.
+
+**Each state is a small module** in `src/sim/bear/states/` with enter, tick and exit, and one table in one file
+holds every transition. An agent can read the whole moveset in two places.
+
+## 5. The animation runtime
+
+The sim decides what the bear does, and `src/render/bear/` decides how that looks. Nothing flows back, so animation
+can never break determinism. The climbs are the one place a clip shapes movement, and they do it through baked data
+the sim reads ([§3](#3-the-retarget-pipeline)).
+
+**What the sim hands over**, for each bear and tick:
+
+- its state and the time in it;
+- speed and vertical speed relative to the ground, facing and turn rate;
+- carry style (none, low, high, heavy) and the throw's aim (0–1);
+- the tiller's sweep angle and the water depth;
+- the tick's events.
+
+**Layers.** three's `AnimationMixer` has no avatar masks, so the build splits each clip by bone into parts: legs
+and hips, spine and head, and each arm. Each part is its own action with its own weight, which gives the layers
+Featherless's animator has:
+
+- **Body:** idle, locomotion, air, swim, hang, climb, stunned.
+  - Locomotion is Featherless's speed-matched blend: Walk at 1 m/s, Run_Moderate_02 at 2.5 and 4 m/s and
+    Run_Fast_03 at 5.5 m/s, played at 0.7, 0.3, 0.3 and 0.22 times the speed in m/s.
+  - Neighbouring clips keep their phases in step, as Unity's blend does.
+  - The rates are a start: the foot-slide check tunes them for the bear's shorter legs.
+- **Arms:** the carry poses take over the arm tracks in 0.25 s, as Featherless's hold layers do. The reach and the
+  throw play here, so the legs keep running.
+- **Legs:** a heavy load blends in Sneak_01 at 0.55 times the speed, up to a weight of 0.8 reached at 0.6 m/s, as
+  Featherless's burdened walk does.
+- **One-shots** over the rest: celebrate, wave (upper body), spray reaction, the landing squash.
+
+Crossfades start at 0.1 s into and out of the air and 0.2 s elsewhere, and are tuned on filmstrips. The speed that
+drives the blend is smoothed, as Featherless smooths it.
+
+**Procedural layers** run after the mixer, in this order. Each frame first puts back the clip pose, because three's
+mixer only writes bones whose value changed (a Shred Planet lesson).
+
+1. **Squash and stretch** on take-off, landing and the ground pound: the cartoon snap that makes the moves read from
+   the river camera.
+2. **Lean and bank** into acceleration and turns, starting from Featherless's lean values.
+3. **In the water** the body levels out for the paddle and bobs with the surface.
+4. **Foot IK**: two-bone legs and a pelvis drop put the paws on the round, rocking logs rather than on the flat
+   collider the capsule walks on.
+5. **Arm IK**: paws on the tiller's grip (the spine turns with the sweep, so steering reads from far away), on a
+   carried package, on the edge while hanging.
+6. **Head look**: at the throw's target, at the next hazard from the tiller, at a package flying past.
+
+**Recipients** reuse the skeleton, the clips and this runtime with their own idle and wave, and dispose their
+skeletons when they leave.

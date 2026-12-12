@@ -1,0 +1,180 @@
+// A whole run in the browser with a bot, for an agent to look at (docs/PLAYTESTING.md §4).
+//
+//   npm run playtest -- --seed 7 --bot helmsman            the drift scenario, a shot every 10 s of game time
+//   npm run playtest -- --seed 7 --scenario narrows --every 5
+//   npm run playtest -- --phone | --quality medium | --dist | --software | --headed
+//
+// The bot plays on game time: the page is paused and stepped, so a four-minute run takes seconds and every run of a
+// seed draws the same pictures. A shot is taken every `--every` seconds, at each event (at most one every 3 s) and at
+// the end. Then the same seed runs for 5 s at real speed to measure frame times (headless, so indicative only).
+//
+// Writes tmp/playtests/<date>-<seed>-<bot>-<scenario>/: report.md, report.json, replay.json, shots/*.png, and
+// contact.png with every shot on one sheet. Node then plays the same seed and bot and must reach the same hash.
+// Exits 1 on page or console errors, a blank or frozen frame, a broken invariant (outcome broken or outside), or a
+// hash that Node does not reproduce.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runHeadless } from '../src/sim/run.ts';
+import { args, ROOT } from './lib/args.ts';
+import { DESKTOP, decodePng, launchBrowser, looksAlive, openPage, PHONE, pictureStats, waitForGame } from './lib/browser.ts';
+import { serve } from './lib/server.ts';
+
+const opts = args(process.argv.slice(2));
+const seed = opts.number('seed', 1);
+const bot = opts.string('bot', 'helmsman');
+const scenario = opts.string('scenario', 'drift');
+const every = opts.number('every', 10);
+const quality = opts.optional('quality');
+const device = opts.flag('phone') ? PHONE : DESKTOP;
+/** Ticks per step between looks at the run: events are caught within this much game time. */
+const CHUNK = 25;
+/** s: the least game time between two shots taken for events, so a raft grinding along a bank is not 40 shots. */
+const EVENT_GAP = 3;
+
+const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+const OUT = join(ROOT, 'tmp', 'playtests', `${stamp}-${seed}-${bot}-${scenario}`);
+mkdirSync(join(OUT, 'shots'), { recursive: true });
+
+interface Shot {
+  file: string;
+  time: number;
+  s: number;
+  note: string;
+  event: boolean;
+}
+
+const started = Date.now();
+const served = await serve({ dist: opts.flag('dist') });
+const launched = await launchBrowser({ headed: opts.flag('headed'), software: opts.flag('software') });
+const query = `?seed=${seed}&scenario=${scenario}&bot=${bot}&paused${quality ? `&quality=${quality}` : ''}`;
+console.log(`playtest: ${served.url}${query} on ${device.name}, ${launched.name} (${launched.gl}: ${launched.renderer})`);
+const opened = await openPage(launched.browser, served.url + query, device);
+const problems: string[] = [];
+const shots: Shot[] = [];
+let failed = false;
+try {
+  const page = opened.page;
+  await waitForGame(page);
+  let previous: Buffer | null = null;
+  const shoot = async (note: string, event = false) => {
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const state = await page.evaluate(() => window.__game!.state());
+    const file = `shots/${String(shots.length).padStart(3, '0')}.png`;
+    const png = await page.screenshot({ path: join(OUT, file) });
+    const dead = looksAlive(pictureStats(decodePng(png)));
+    if (dead) problems.push(`${file}: ${dead}`);
+    if (previous && previous.equals(png)) problems.push(`${file}: frozen (the same picture as the shot before)`);
+    previous = png;
+    shots.push({ file, time: state.time, s: state.raft.s, note, event });
+  };
+
+  await shoot('start');
+  let state = await page.evaluate(() => window.__game!.state());
+  let nextShot = every;
+  let lastEventTick = Math.max(-1, ...state.events.map((e) => e.tick));
+  let lastEventShot = -Infinity;
+  while (state.phase === 'running' && state.time < 900) {
+    state = await page.evaluate((n) => window.__game!.step(n), CHUNK);
+    const fresh = state.events.filter((e) => e.tick > lastEventTick);
+    if (fresh.length) lastEventTick = fresh[fresh.length - 1].tick;
+    if (state.phase !== 'running') break;
+    if (fresh.length && state.time - lastEventShot >= EVENT_GAP) {
+      lastEventShot = state.time;
+      await shoot(fresh.map((e) => e.type).join(', '), true);
+    } else if (state.time >= nextShot) {
+      await shoot(`${Math.round(state.raft.s)} m`);
+    }
+    while (nextShot <= state.time) nextShot += every;
+  }
+  await shoot(`end: ${state.outcome ?? 'unfinished'}`, true);
+  const final = await page.evaluate(() => window.__game!.state());
+  const hash = await page.evaluate(() => window.__game!.hash());
+  const replay = await page.evaluate(() => window.__game!.record());
+  writeFileSync(join(OUT, 'replay.json'), JSON.stringify(replay));
+
+  // Node plays the same seed, bot and scenario, and must land on the same hash at the same tick.
+  const node = await runHeadless({ seed, bot, scenario });
+  const agrees = node.hash === hash && node.ticks === final.tick;
+  if (!agrees) problems.push(`Node does not reproduce the run: Node ${node.hash} at tick ${node.ticks}, Chrome ${hash} at tick ${final.tick}`);
+  if (final.outcome === 'broken' || final.outcome === 'outside') problems.push(`the run broke an invariant: ${final.outcome}`);
+
+  // Real time, for frame times: the same seed again, played by the bot for 5 s.
+  await page.evaluate((o) => window.__game!.reset(o), { seed, scenario, bot });
+  await page.evaluate(() => window.__game!.resume());
+  await page.waitForTimeout(5000);
+  const metrics = await page.evaluate(() => window.__game!.metrics());
+  await page.evaluate(() => window.__game!.pause());
+  problems.push(...opened.problems, ...(await page.evaluate(() => window.__game!.errors())));
+
+  const outcome = final.outcome ?? 'unfinished';
+  const summary = `seed ${seed} ${bot} on ${scenario}: ${outcome} at ${final.time.toFixed(1)} s, ` +
+    `${Math.round(final.raft.s)}/${Math.round(final.riverLength)} m, ${node.hits} hits, hash ${hash}` +
+    ` (Node ${agrees ? 'agrees' : 'DISAGREES'})`;
+  const perf = `${metrics.fps} fps, frame p50 ${metrics.frameMs.p50} ms, p95 ${metrics.frameMs.p95} ms, ` +
+    `${metrics.drawCalls} draws, ${Math.round(metrics.triangles / 1000)}k triangles, ${metrics.width}×${metrics.height} ` +
+    `(${metrics.tier}, ${metrics.gpu})`;
+  const report = {
+    summary, seed, bot, scenario, device: device.name, browser: launched.name, gl: launched.gl,
+    renderer: launched.renderer, outcome, seconds: final.time, ticks: final.tick, distance: final.raft.s,
+    riverLength: final.riverLength, hits: node.hits, hash, nodeHash: node.hash, nodeAgrees: agrees, metrics, shots,
+    events: node.events, problems, wallSeconds: (Date.now() - started) / 1000,
+  };
+  writeFileSync(join(OUT, 'report.json'), JSON.stringify(report, null, 1));
+  writeFileSync(join(OUT, 'report.md'), [
+    `# Playtest: seed ${seed}, ${bot}, ${scenario}`,
+    '',
+    summary,
+    '',
+    `- Device: ${device.name}; ${launched.name} on ${launched.gl === 'gpu' ? 'the GPU' : 'SwiftShader'} (${launched.renderer})`,
+    `- Frame times (5 s at real speed, headless, so indicative): ${perf}`,
+    `- Problems: ${problems.length ? '' : 'none'}`,
+    ...problems.map((p) => `  - ${p}`),
+    '',
+    '## Events',
+    '',
+    ...(node.events.length ? node.events.map((e) => `- ${(e.tick / 50).toFixed(1)} s: ${e.type}`) : ['None.']),
+    '',
+    '## Shots',
+    '',
+    'contact.png has them all on one sheet.',
+    '',
+    ...shots.map((s) => `- ${s.file}: ${s.time.toFixed(1)} s, ${Math.round(s.s)} m, ${s.note}`),
+    '',
+  ].join('\n'));
+
+  // The contact sheet: every shot on one page with its caption, screenshotted by the same browser.
+  const portrait = device.viewport.height > device.viewport.width;
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+    body { margin: 0; padding: 14px; background: #0f2226; color: #e8e4da; font: 13px system-ui, sans-serif; }
+    h1 { font-size: 16px; margin: 0 0 4px; } p { margin: 0 0 12px; color: #aab; }
+    .grid { display: grid; grid-template-columns: repeat(${portrait ? 8 : 4}, 1fr); gap: 8px; }
+    figure { margin: 0; } img { width: 100%; display: block; border-radius: 4px; }
+    figcaption { padding: 3px 0 0; } .ev { color: #f4b740; }
+    </style></head><body><h1>${summary}</h1><p>${perf}${problems.length ? ` · ${problems.length} problems` : ''}</p>
+    <div class="grid">${shots.map((s) => `<figure><img src="${s.file}"><figcaption${s.event ? ' class="ev"' : ''}>` +
+      `${s.time.toFixed(0)} s · ${s.note}</figcaption></figure>`).join('')}</div></body></html>`;
+  writeFileSync(join(OUT, 'contact.html'), html);
+  const sheet = await launched.browser.newPage({ viewport: { width: 1600, height: 900 } });
+  await sheet.goto(pathToFileURL(join(OUT, 'contact.html')).href, { waitUntil: 'load' });
+  await sheet.screenshot({ path: join(OUT, 'contact.png'), fullPage: true });
+  await sheet.close();
+
+  console.log(`  ${summary}`);
+  console.log(`  ${perf}`);
+  console.log(`  ${shots.length} shots; contact.png, report.md and replay.json in ${OUT}`);
+  failed = problems.length > 0;
+} catch (e) {
+  failed = true;
+  problems.push(`playtest crashed: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
+} finally {
+  await opened.close();
+  await launched.browser.close();
+  await served.close();
+}
+
+if (failed) {
+  console.log(`FAIL (${problems.length} problems)\n  ${problems.slice(0, 12).join('\n  ')}`);
+  process.exit(1);
+}
+console.log(`ok in ${((Date.now() - started) / 1000).toFixed(1)} s`);

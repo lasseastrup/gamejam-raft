@@ -1,0 +1,8 @@
+# Text is stored and checked out with LF on every machine (agents work on Windows, macOS and Linux, CI on Linux), so
+# a file never shows as changed only because its line endings did.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.glb binary
+*.ktx2 binary
+*.wasm binary

@@ -1,0 +1,290 @@
+# Game design
+
+**Rapid Post** (working title): a bear runs the post on a wild river. Every gameplay number here lives in
+`src/sim/rules/`, which is the truth when the two disagree; this document says what the game is and why. The bear's
+moves and numbers are in [BEAR.md](BEAR.md), the look in [LOOK.md](LOOK.md). Protoquatch, Triband's Unity raft game,
+was the inspiration ([DECISIONS.md](DECISIONS.md)).
+
+## 1. Pitch
+
+A bear runs the post on a long, wild river. Every morning the post office hands it a pile of logs and a stack of
+packages. It lashes together a raft, ties the cargo down and pushes off. Downstream wait the villages, cabins and
+fishing camps whose post it carries, and between them the boulders, rapids, narrows and waterfalls that want
+everything in the water.
+
+The bear can only be in one place at a time. While it steers, nobody is minding the cargo. While it rescues a
+parcel sliding off the stern, nobody is steering. Every run is a new river, with new contracts and new trouble.
+What the bear earns buys better pieces and boons for the next morning.
+
+## 2. A run
+
+```
+ Post office ──► Stretch 1 ──► Landing ──► Stretch 2 ──► Landing ──► ... ──► Stretch 5 ──► Harbour
+ build raft,     river:        moor, shop,                                                  last
+ take contracts  docks and     boons, new                                                   deliveries,
+ (no clock)      hazards       contracts                                                    run summary
+ 07:00 ─────────────────────────── daylight runs out about 20:00 ─────────────────────────────►
+```
+
+- **Post office (start).** The bear builds its raft in the slipway from the starter pile and picks 3 of 5 offered
+  contracts. Then it loads them, pulls the lever and slides into the river. The clock does not run while building
+  here.
+- **Stretches** (about 300 m, 1.5 to 2.5 minutes each). There are 5 in a full run, and the M4 prototype has 3. Each
+  is a seeded chain of river segments ([§5](#5-the-river)) with docks to deliver to and driftwood to catch.
+- **Landings** sit between stretches, on a calm pool with a trading post. Here the bear:
+  - moors;
+  - buys pieces and items with coins;
+  - picks **one of three boons**;
+  - takes new contracts;
+  - rebuilds the raft by hand.
+
+  The clock runs, so lingering costs daylight.
+- **The harbour** at the river mouth: the last deliveries, then the run summary.
+- **The clock.** The run starts at 07:00. One game hour lasts 70 s, so dusk comes about 15 minutes in. After dark
+  the river is harder to read (lanterns help), and arriving late still counts. The light moving from dawn to dusk
+  over a run is also one of the game's best looks.
+
+## 3. On the raft: a playful bear
+
+The bear moves like a 3D platform hero, on a deck that drifts, turns and rocks ([BEAR §4](BEAR.md#4-the-controller)):
+
+- it runs with Featherless's snappy ground feel;
+- it jumps higher the longer Jump is held;
+- it long-jumps from a run;
+- it ground-pounds, dives, hangs off edges and swims.
+
+The moves are the fun, and they also do the work: a ground pound hammers a piece into its slot, and a dive catches
+a package in mid-air.
+
+| Verb | What it does |
+|---|---|
+| **Grab** | Pick up a package or piece, place it in a snap slot, drop it, or pull something floating aboard from the raft's edge. **In the air, Grab dives**: catch a package flying past, or belly-flop into the river. |
+| **Throw** | Hold to aim (an arc appears and snaps onto a dock's basket in range), release to throw. |
+| **Use** | Take or leave a station: the **tiller**, later the anchor and sail. Also tie up to and cast off from a dock post. |
+
+**The tiller** is a stern sweep oar, not a rudder. A raft drifting at the river's speed has no water flowing past a
+rudder, so a rudder could not steer it, but a sculled oar can. At the tiller:
+
+- left/right pushes the stern sideways and turns the raft;
+- forward rows ahead;
+- back back-rows. Rafters do this to slow down against the current, which buys time before a hazard and is how
+  you stop at a dock.
+
+Turning authority falls as the raft grows, and a bigger blade (an upgrade) wins it back.
+
+**Off the tiller the raft drifts.** It goes where the current takes it, slowly spinning in the shear. Every trip
+away from the tiller is a bet: that parcel, or the rock coming up?
+
+**Edges and water.**
+
+- **Edges.** Walking slowly into an edge stops the bear, teetering. Pushing on, running or jumping takes it over.
+  Slipping off with its paws near the deck catches the edge, and Jump climbs back up.
+- **Swimming.** In the river the bear swims at 2 m/s relative to the water. Bear and raft both drift with the river,
+  so swimming back is fair, and Jump within 1 m of the raft pops it back aboard.
+- **Rescue.** If the bear is more than 40 m from the raft for 15 s, a heron drops it back aboard and keeps one
+  random package as its fee. The bear never drowns.
+
+## 4. The raft: health, cargo bay and speed in one grid
+
+The raft is a grid of 1 m cells. The starter raft is 3 × 4 log cells, and the largest is 6 × 8. **Float pieces**
+fill cells, **top pieces** sit on a float piece, and **edge pieces** hang on an outer side.
+
+**The water is physical** (the owner's decision, [DECISIONS](DECISIONS.md)). Every piece is made of real parts
+with a real size and weight, and the water lifts each part by the weight of the water it pushes aside, counting
+only the part below the surface. So a float holds the raft up because it is light for its size and sits in the
+water; a plank deck sits above the waterline on top of the floats and only adds weight. How high a raft rides, how
+far it lists, how it carries a load and when it sinks all come from these numbers (`src/sim/rules/pieces.ts`), not
+from a lift stat. The bear and the cargo weigh what they weigh, where they stand.
+
+| Piece | Kind | What it is | Mass (kg) | Displaces fully under (kg) | Spare lift (kg) | HP | Notes |
+|---|---|---|---|---|---|---|---|
+| Log bundle | float | Three 33 cm pine logs, 1 m long (480 kg/m³) | 123 | 257 | 133 | 60 | The basic piece. Floats low and steady. Drifts by as driftwood. |
+| Barrel | float | Planks on a sealed 200 l barrel lying under them | 43 | 267 | 224 | 35 | Most lift for its weight: rides high, rolls more. Bouncy against rocks. |
+| Plank deck | float | Planks on a light frame, 6 cm deep | 29 | 60 | 31 (only once awash) | 40 | Flat and grippy: cargo slides half as much. Above the water it only weighs. |
+| Iron-banded log | float | Unlock (M3a) | | | | 150 | Heavy and tough. |
+| Tiller | top, stern edge | | 15 | | | 80 | The steering station. One per raft. |
+| Cargo net | top | | 5 | | | 30 | Holds up to 2 packages fast: they cannot slide or fall. |
+| Bumper (tyre) | edge | | 10 | | | 60 | Halves rock damage to its cell. |
+| Mast and sail | top | | 30 | | | 50 | Unlock. Speed with the wind behind you. Too tall for a low bridge. |
+| Anchor | top | | 25 | | | 60 | Unlock. Use to stop dead in up to 4 m/s of current. |
+| Lantern | top | | 5 | | | 20 | Lights 15 m of river at night. |
+
+What that means on the water, measured in the sim (`npm test`, `src/sim/physics/water.test.ts`; scenarios in
+`src/sim/scenarios`):
+
+| Raft | Deck above the water | The bear (120 kg) at a side edge |
+|---|---|---|
+| Starter, 12 logs (1,598 kg with the bear) | 16 cm | lists about 1° |
+| Barrels at the four corners, planks between (522 kg) | 28 cm | lists about 5.6°, the far barrel lifts out |
+| Logs on the left, planks on the right | lists 3.5° to the planks with nobody aboard the planks | 4.7° |
+| Planks only (466 kg) | 2 cm | that edge goes awash |
+
+How much a raft lists depends on its **waterline**, not its weight: a raft that floats on its whole footprint (logs)
+is stiff, and one that floats on a few barrels is lively. That is the building game: floats where the load is,
+and enough waterline at the sides to stand on them.
+
+**Rules**
+
+- **Placing.** A float piece snaps into any empty cell beside the raft (four neighbours). A top piece goes on a
+  float cell, and a bumper on an outer edge. A ghost shows where it will snap, already turned the right way (the
+  tiller to the stern, a bumper outward, a sail into the wind), so building never needs a rotate button.
+- **Lift and load.** The hull's displacement minus what is aboard sets how high the raft floats (the physics
+  above). With little to spare the deck rides awash and waves wash over it and soak the cargo (M3a). With more aboard
+  than everything could hold up fully under, the raft sinks.
+- **Weight.** The bear (120 kg) and the cargo tilt the raft toward wherever they stand, and loose cargo slides
+  downhill. The bear setting off or stopping shoves the raft the other way, by its share of the weight.
+- **Damage.** A cell at 0 HP breaks free as a **loose piece** (with 60 % of its HP) that floats beside the raft.
+  Anything no longer connected to the tiller's cell breaks free with it. Loose pieces and driftwood can be grabbed
+  from the edge (1.5 m reach) or after jumping in, then placed again.
+- **The run ends** when the raft sinks (its deck's middle 40 cm under), capsizes (past 70° for a second), or has
+  fewer than 4 cells left.
+
+## 5. The river
+
+The generator chains segments from the run's seed. Real rivers keep their **discharge** (Q = width × depth × speed)
+along their length, so each run picks one Q and the speed follows: narrows run fast and pools run slow, without a
+hand-set speed per segment. On top of that:
+
+- the water is fastest mid-channel;
+- the outside of a bend is faster;
+- eddies form behind boulders and inside bends, and docks sit in them;
+- the flow parts around boulders as potential flow, so wakes look and act right.
+
+| Segment | Length | Width | Speed | What is in it |
+|---|---|---|---|---|
+| Glide | 60–120 m | 20–40 m | 1.2–2 m/s | Docks, driftwood, calm water to patch the raft in |
+| Bend | 50–100 m | 16–30 m | 2–3 m/s | A fast outside and an eddy inside |
+| Rock garden | 40–80 m | 18–30 m | 2.5–3.5 m/s | Boulders to weave through, pillows, eddies |
+| Rapids | 40–90 m | 10–18 m | 4–6 m/s | Standing waves that bounce the cargo, fallen trees (strainers) |
+| Narrows | 30–60 m | 8–12 m | 4–5 m/s | Rock walls. A big raft barely fits. |
+| Waterfall | a 2–5 m drop | | | Airtime, cargo jumps, a plunge pool |
+| Fork | 100–250 m | two channels | | Choose fast and risky with better docks, or slow and safe |
+| Landing | a pool | 40–60 m | 0.5–1 m/s | Between stretches: moor, shop, boons, contracts |
+
+**Hazards** (the first three by M4, the rest in M5): boulders, strainers, low bridges (they knock off tall stacks
+and masts), whirlpools (they spin the raft), beaver dams (they close one channel of a fork), and otters (they steal
+packages that are not netted).
+
+## 6. Packages and deliveries
+
+| Package | Mass | Pay | Rule |
+|---|---|---|---|
+| Letters | 3 kg | 8 | Ruined after 2 s wet |
+| Parcel | 12 kg | 15 | None |
+| Fragile (jam jars, a vase) | 8 kg | 30 | Breaks on a hit over 4 m/s, so only a basket throw is safe |
+| Heavy (an anvil, a stove) | 50 kg | 35 | Two paws, slow walk, cannot be thrown: you must moor |
+| Perishable (fish, honey) | 10 kg | 25 | Pay drops 20 % a minute |
+| Live (a crate of chickens) | 15 kg | 40 | It wobbles. Drop it and the chickens run loose on the deck. |
+| Express (any of the above) | | × 1.5 | Must arrive before the next landing |
+
+**Delivering**
+
+- **Throw** while drifting past. A throw into the recipient's basket pays × 1.5, a throw onto the dock × 1, and a
+  throw into the river loses the package. A parcel floats and can be fished out; letters cannot.
+- **Moor.** Back-row into the dock's eddy, Use at the post to tie up (the raft holds), walk the package over, and
+  Use again to cast off. Safe, but it costs daylight.
+- Pay is multiplied by the package's condition (100 % minus damage).
+- Recipients are bears too: the same model in other fur colours, with hats instead of the helmet. No new rigs.
+
+## 7. Roguelike: different every run, better every run
+
+**Random in each run** (all from the run's seed):
+
+- the river: segment order, bends, forks, hazards, docks;
+- the biomes: 3 of 6 in M5 (pine gorge, birch meadow, misty canyon, marsh, red-rock canyon, glacier valley).
+  M1 to M4 use the pine gorge only;
+- the weather: rain squalls, fog banks, tail- and headwinds, a dusk storm;
+- the contracts on offer, the shop's stock and the boons offered;
+- events: a stranded otter wanting a lift (it pays), a rival courier bear racing you, a toll bridge, a floating
+  treasure crate, a trader bear's raft that swaps pieces mid-river.
+
+**Options for M5**, from the first plan: a fishing rod piece (cast in calm eddies) and fish bears on the banks who pay
+for fish, as a reason to leave the tiller in quiet water.
+
+**Boons** (pick 1 of 3 at each landing; 8 in M4, 20 or more in M5):
+
+| Boon | Effect |
+|---|---|
+| Sticky Paws | Reach +60 % |
+| Strong Arm | Throw range +40 % |
+| Tar Pot | Pieces take 30 % less damage |
+| Beaver Pal | Every cell regains 10 HP each stretch |
+| Tailwind | Sail +40 % |
+| Honey Rush | Bear speed +15 % |
+| Double Lash | Nets hold 3 packages |
+| Lucky Current | 50 % more driftwood and floating crates |
+
+**Between runs**
+
+- **Stamps.** Each run pays stamps, even a failed one:
+  - 1 per delivery;
+  - +1 per basket throw;
+  - +2 per stretch passed;
+  - +5 for reaching the harbour.
+
+  The post office spends them on **unlocks**: new pieces in the shop pool, bigger starter piles, new boons, new
+  river regions (sets of biomes), and helmet colours and stickers.
+- **Postcards.** Each named recipient tells a small story over 3 to 5 postcards, collected across runs. It is a
+  reason to visit that cabin again.
+- **Records and seeds.** Best distance and best haul are kept. Every run has a seed (`?seed=` replays a river), and
+  there is a daily seed.
+
+**Why "one more run":**
+
+- Runs are short: a full run takes 12 to 15 minutes, and most failures come at 4 to 8 minutes.
+- The next unlock is always on screen with its progress bar.
+- Every morning brings a new river and new contracts.
+- The summary shows where you sank on a strip map of the river, and how close you came.
+
+## 8. Controls
+
+These are the first version's. Moves combine buttons as platform games do: Crouch then Jump while running is the
+long jump, Crouch in the air the ground pound, Grab in the air the dive ([BEAR §4](BEAR.md#4-the-controller)).
+
+| Action | Keyboard | Gamepad | Touch |
+|---|---|---|---|
+| Move (camera-relative) | WASD / arrows | left stick | floating stick: touch anywhere on the left half |
+| Jump (hold for height) | Space | A | Jump button |
+| Crouch | Shift | LT | Crouch button |
+| Grab / place / drop; in the air, dive | E | X | Grab button |
+| Throw: hold to aim, release to throw | F | RT | Throw button: hold, drag to adjust, release |
+| Use: tiller, dock post, anchor | Q | B | Use button, shown only near a station or post |
+| At the tiller: turn / row / back-row; let go | A, D / W / S; Q or Space | left stick; B or A | the stick; Use or Jump |
+| Pause | Esc | Start | Pause button |
+
+Keyboard directions blend over 0.13 s, as Featherless's do, so turning with keys is smooth rather than snapping
+between eight directions. The touch buttons sit in a thumb arc on the right, and every input kind produces the same
+`InputFrame`, so the sim cannot tell them apart.
+
+## 9. Camera
+
+A river camera sits behind and above the raft:
+
+- **Framing.** Pitched 38–48° down, 14–24 m away by raft size and speed. It looks 8–20 m ahead along the current,
+  so the next hazard is always in view.
+- **Turning.** It follows the river's direction through a slow, critically damped spring and leans into bends, so
+  downstream is always up the screen. It turns slowly enough that holding the stick keeps the bear going the same
+  way on screen.
+- **Terrain.** It rises over high banks.
+- **Other views.** At landings and the post office it comes closer for building. Near a dock it widens to frame the
+  basket.
+- **Shake.** Big hits shake it (a trauma model).
+
+Bear movement is relative to the camera's yaw. On a phone in portrait the camera pulls back a little further and
+looks further ahead, so the river ahead still fits.
+
+## 10. First-version numbers
+
+All of these live in `src/sim/rules/` and are tuned with bots and the owner. The bear's movement numbers are in
+[BEAR §4](BEAR.md#4-the-controller).
+
+| What | Value |
+|---|---|
+| The bear's weight on the deck | 120 kg |
+| Reach / throw range | 1.5 m / 9 m. A full charge takes 0.5 s; aim snaps within 20°. |
+| Rock damage to a cell | 4 × max(0, v − 1)² with v the impact speed in m/s: a 3 m/s knock does 16, a 5 m/s hit 64 |
+| Starting coins | 20 |
+| Shop prices | log 8, barrel 12, plank 6, net 10, bumper 10, lantern 8, anchor 20, sail 25 |
+| Floating crate | 5–15 coins |
+| Unlocks | 10–60 stamps each |
+| Bot targets | The idle bot sinks within stretch 2 on at least 95 % of seeds. The helmsman reaches stretch 3 on at least 70 %. The courier reaches the harbour on 30–60 %. |

@@ -1,0 +1,238 @@
+# Playtesting and the agent environment
+
+How an agent builds, plays and checks this game without a person in the loop. Only agents develop it, so this is
+the most important document after the architecture. Commands marked with a milestone arrive with it
+([ROADMAP.md](ROADMAP.md)); everything else here exists and works (checked 2026-12-12).
+
+## 1. Principles
+
+1. **Everything runs from the command line.** No GUI tool is ever in the loop.
+2. **One truth.** Gameplay is the deterministic `src/sim`. The renderer only shows it.
+3. **Everything can be reproduced.** A seed, a scenario and an input log bring back any moment.
+4. **Fast loops:**
+   - unit tests and headless runs take seconds;
+   - a browser playtest takes at most 90 s;
+   - the dev pages reload instantly.
+5. **Output an agent can use.** One summary line, then JSON, then pictures to look at (contact sheets,
+   filmstrips, diffs).
+6. **Feel and look as numbers** where that is possible, and as owner-approved reference pictures where it is not.
+7. **The docs are the contract.** `CLAUDE.md` and `docs/ARCHITECTURE.md` say where things go and what must be run.
+
+## 2. Commands
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | The game at `localhost:5173` (URL parameters in [§8](#8-debug-api-and-url-parameters)) and the dev pages |
+| `npm run typecheck` / `npm test` / `npm run build` | The usual. `typecheck` also checks `src/sim` without DOM types. |
+| `npm run checks` | The rules no compiler catches: nothing in `src/sim` imports three.js or touches the DOM, the clock, `Math.random` or engine-dependent maths; relative imports name the `.ts` file; the pages in `vite.config.ts` and `tools/pages.ts` agree; no FBX and no file over 10 MB; every file in `public/` has its line in `docs/ASSETS.md` |
+| `npm run sim -- --seed 7 --bot helmsman` | One headless run: a summary line and `tmp/runs/<seed>-<bot>-<scenario>.json`. `--seeds 1-200` runs a batch, `--twice` fails unless every hash repeats, `--scenario narrows` starts from a scenario. |
+| `npm run playtest -- --seed 7 --bot helmsman` | A whole run in Chrome on game time: screenshots, a contact sheet, a report, frame times and errors ([§4](#4-browser-playtests)) |
+| `npm run session` + `npm run rp -- <cmd>` | An interactive session an agent drives ([§5](#5-sessions-an-agent-plays)) |
+| `npm run smoke` | Every page in Chrome, on a desktop viewport and an emulated phone: it loads, draws a frame that is not blank, logs no errors, replays a Node run to the same hash, and five restarts leak nothing. `--dist` checks the build, `--software` uses SwiftShader. |
+| `npm run replay -- <run.json>` | Plays a recorded run (a replay, a `tmp/runs` file or a playtest's `replay.json`) in Node and says where it diverges from its recorded hashes. `--browser`: Chrome must agree. `--headed`: watch it. |
+| `npm run check` | What every agent runs before calling work done: typecheck, checks, tests, a headless batch (helmsman twice, chaos), build, smoke on the build. About 20 s. `--software` for SwiftShader, `--no-smoke` without a browser (say so). |
+| `npm run shots [-- --compare]` | From M1: the look gallery, and before/after diffs against the approved shots |
+| `npm run balance -- --seeds 1-300` | From M3a: outcome tables per bot against the targets in [GAME-DESIGN §10](GAME-DESIGN.md#10-first-version-numbers) (`--quick`: 40 seeds) |
+| `npm run art:bear` / `npm run verify:bear` | From M2: build and check the bear (needs Blender 5.1 and the Featherless folder) |
+
+## 3. Headless runs and bots
+
+- **`npm run sim`** prints a line such as
+  `seed 1 helmsman drift: finished at 147.9 s, 510/525 m, 0 hits, hash 37c6d2a56480b185 (350 ms)` and writes the
+  run, with its events, its hashes every 50 ticks and its replay, as JSON. From M3a the line grows the run's story:
+  `seed 7 courier: harbour 19:12, 9/11 delivered, 3 pieces lost, 412 coins, hash 9f3c…`.
+- **A run is about 0.05 ms per tick in Node**, so a whole run takes half a second and a batch of 200 a couple of
+  minutes. The physical hull (about 300 buoyancy columns on the starter raft) costs little of that.
+- **Bots press the same `InputFrame` a player does**: move vector, jump, crouch, grab, throw (with an aim), use.
+  They see the world through the typed `Observation` API: bear, raft and cells, the hazards in the next 80 m,
+  packages, docks, clock and events. Today `raft` also says how it floats: `heel` and `trim` (degrees, right side
+  and bow down positive), `freeboard` (m, the lowest deck above the water; below zero it is awash), `mass`,
+  `displacement` and `load` (kg aboard, kg the hull could hold up fully under, and the share in use); and `rider`
+  says where the bear's stand-in stands on the deck and whether it holds the helm.
+- **The bots:**
+
+  | Bot | What it does |
+  |---|---|
+  | idle | Does nothing: the baseline. Once the river has hazards (M3a) it should fail on its own, which proves they bite. Today the river is harmless and it drifts to the end. |
+  | helmsman | Stays at the tiller and steers a safe line through the hazards ahead. Until the bear exists (M2), it presses Use to take the helm, then pushes the raft directly toward the centreline ahead. |
+  | courier | From M3a. The helmsman, plus it leaves the tiller in safe moments to throw at docks, net cargo, catch driftwood and patch holes. It builds from a template at landings. |
+  | chaos | Random inputs from its own seeded stream, to find crashes and stuck states. |
+
+- **`npm run balance`** compares the outcomes with the targets in [GAME-DESIGN §10](GAME-DESIGN.md#10-first-version-numbers) and fails if a
+  rules change moves them out of range.
+
+## 4. Browser playtests
+
+`npm run playtest -- --seed 7 --bot helmsman` launches the installed Chrome through playwright-core, headless.
+Options: `--scenario narrows`, `--every 5` (seconds of game time between shots, default 10), `--phone`,
+`--quality medium`, `--dist` (the build), `--software` (SwiftShader), `--headed`.
+
+On the dev machine headless Chrome gets the RTX 3080 through ANGLE and Direct3D 11, with no extra flags (checked
+2026-12-11 with playwright-core 1.66), so playtests run headless on the GPU. A machine without a GPU falls back to
+SwiftShader, which is slow but correct.
+
+**The bot plays on game time:** the page stays paused and the tool steps it, so a four-minute run takes about 15 s
+and the same seed always draws the same pictures. Then Node plays the same seed and bot and must reach the same hash
+at the same tick, and the same seed runs 5 s at real speed for frame times (headless, so only indicative).
+
+It writes `tmp/playtests/<date>-<seed>-<bot>-<scenario>/`:
+
+- `report.md` and `report.json`: the summary, frame times, draw calls, problems, the events and every shot;
+- `shots/*.png`: at the start, every 10 s, at each event (at most one every 3 s) and at the end;
+- `contact.png`: every shot on one sheet with captions, so one picture shows the whole run (`contact.html` is the
+  same sheet for a browser);
+- `replay.json`: the run, for `npm run replay` or `?replay=`.
+
+It fails on page or console errors, a blank or frozen frame, a broken invariant (the raft broken or outside the
+river), or a hash Node does not reproduce.
+
+Still to come: performance budgets measured with `--perf` in a headed window placed off-screen, because headless
+frame pacing differs (M1), and `filmstrip-*.png`, 8 frames 100 ms apart around events, for motion and animation
+(M2, with the bear).
+
+## 5. Sessions: an agent plays
+
+`npm run session` starts Chrome with the game paused and a local control server. `npm run rp -- <command>` talks to
+it and answers in JSON:
+
+Run `npm run session` in the background; it writes `tmp/session.json` (its ports) and logs to the console.
+
+| Command | What it does |
+|---|---|
+| `rp reset --seed 7 --scenario narrows --bot helmsman` | Start over from a seed, optionally from a named scenario and with a bot driving |
+| `rp act --move 0,1 --ticks 50 --shot` | Hold that input for exactly 50 ticks, then return the state summary and a screenshot path. `--buttons jump,grab` adds buttons, `--aim 0.8` the throw's aim. |
+| `rp step 100` / `rp advance 10` | Ticks, or seconds, with the run's own driver (its bot, its replay, or nothing) |
+| `rp state` / `rp observe` | The state summary / what a bot sees |
+| `rp shot --name narrows --camera follow\|wide\|top\|deck --time 18` | A screenshot in `tmp/session/`, from a chosen camera and time of day (`deck` looks at the raft itself) |
+| `rp goto "?seed=4&quality=phone"` | Reload the page with other URL parameters (after a code change: there is no hot reload) |
+| `rp tune exposure 0.14` / `rp look` / `rp time 18.5` / `rp camera top` | Change one look number live (`src/render/look.ts`), list them, set the time of day, pick a camera |
+| `rp metrics` / `rp errors` / `rp hash` | Frame times and draw calls / captured errors and warnings / the state hash |
+| `rp pause` / `rp resume` / `rp speed 4` | The clock |
+| `rp record --name mine` / `rp play tmp/session/mine.json` | Keep or replay the run so far |
+| `rp eval "window.__game.state().raft"` | An escape hatch: any expression in the page. `window.__game.internals` holds the live game and view objects (not a stable API). |
+| `rp stop` | Close the browser and the servers |
+
+This is how an agent plays to explore ("can I make that dock from the tiller side?"), reproduces a bug, tunes the
+look against screenshots, and from M2 judges feel from filmstrips. Rules tuning (`rp tune bear.runSpeed 5`) arrives
+with the debug menu in M2. An optional MCP server in `tools/mcp` offering the same calls as tools is an idea, not
+yet built.
+
+## 6. The look gallery
+
+- **`npm run shots`** renders the shot list in `shots/shots.json`, each with a fixed seed, time, weather, camera and
+  tier, to `tmp/shots/current/` plus one gallery sheet.
+- **`--compare`** builds side-by-side and diff sheets against `shots/approved/`, with a tolerance, since GPUs are
+  not bit-exact.
+- **Approving a new picture** is the owner's call, or an agent's when the owner has said so.
+
+## 7. Dev pages and scenarios
+
+- **`dev/index.html`** (today's only dev page) links into the game for every scenario, bot and quality tier, two times
+  of day, touch controls, the debug panel and recording.
+  The pages below arrive with their milestones.
+- **`dev/water.html`** (M1) is the water lab: the sample river with sliders for every water value, the times of day
+  and the quality tiers.
+- **`dev/bear.html`** is the bear's playground: steps, boxes and docks at several heights, a pool to swim in,
+  packages to catch, a drifting, turning, rocking platform that stands in for the raft, and an animation viewer.
+- **`dev/raft.html`** is a pool with a raft, cargo and the builder.
+- **`dev/river.html`** is a top-down map of a seed: segments, forks, docks and flow arrows.
+- **`dev/hud.html`** shows every HUD state.
+- **Scenarios** (`src/sim/scenarios/index.ts`) are named, hand-made starting situations: a place on the river, a
+  raft layout (rows of piece letters, bow first: `L` log, `B` barrel, `D` plank deck, `.` none), optional ballast and
+  where the bear stands. Today:
+
+  | Scenario | What it shows |
+  |---|---|
+  | `drift` | The starter log raft at the top of the river, at rest: the whole run |
+  | `bend`, `narrows` | The starter raft moving with the water into the first bend, and just above the fast narrows |
+  | `barrels` | Corner barrels under a plank deck: rides high, lists about 5.6° with the bear at a side |
+  | `lopsided` | Logs left, planks right: lists toward the planks on its own |
+  | `planks` | Planks and no floats: the deck rides 2 cm up and goes awash where the bear stands |
+  | `sinking` | The barrel raft with 1.3 t of ballast: sinks within two seconds (outcome `sunk`) |
+
+  To come with their features: `dock-throw`, `rapids-entry`, `waterfall`, `rock-hit`, `build-at-landing`,
+  `fall-in-swim-back`, `long-jump-to-dock`. Tests, playtests, sessions and dev pages all share them
+  (`?scenario=narrows`).
+- **Looking at how a raft floats:** `rp reset --scenario barrels`, `rp step 200`, `rp shot --camera deck` (low and
+  close from the rear quarter, where the waterline, floats and list show), then `rp act --move 1,0 --ticks 75` to walk
+  the bear to a side and shoot again. `rp eval "window.__game.state().raft"` gives the numbers.
+
+## 8. Debug API and URL parameters
+
+- **`window.__game`** is in every build, as in Triband-gamejam, so the deployed build can be playtested too. Its
+  types are in `src/game/testing.ts`.
+  - `state()`: a plain JSON summary (tick, time, seed, scenario, driver, phase, outcome, the raft with its river
+    position and how it floats, the bear's stand-in, the last 20 events, error counts; the bear and cargo join it
+    with their milestones); `observe()`: what a bot sees;
+  - `pause()`, `resume()`, `step(n, input?)`, `advance(seconds)`, `speed(x)`, and `hold(input, ticks)` for scripted
+    input on game time;
+  - `reset({ seed, scenario, bot })`, `setTime(hours)`; `setWeather()` comes with weather (M1);
+  - `camera('follow' | 'wide' | 'top' | 'deck')`; `tune(key, value)` and `look()` for the look numbers in
+    `src/render/look.ts` (rules tuning comes with the debug menu in M2);
+  - `metrics()`: fps, frame-time percentiles, render CPU time, sim milliseconds per tick, draw calls, triangles, live
+    geometries and textures, tier and GPU; GPU milliseconds where `EXT_disjoint_timer_query_webgl2` exists come in
+    M1;
+  - `hash()`, `record()`, `play(replay or run file)`, `errors()` and `warnings()`, `scenarios()`, `bots()`;
+  - `internals`: the live game and view objects, for `rp eval` only; not JSON and not a stable API.
+- **Pausing from a tool shows no pause card** (`?paused`, `pause()`): the scene stays in view for screenshots. The
+  card is for the player's own pause (Esc, Start, the button).
+- **URL parameters:** `?seed`, `?scenario`, `?bot`, `?quality=phone|medium|high`, `?paused`, `?speed`, `?time`
+  (hours, e.g. `18.5`), `?touch=1` (touch controls on a desktop), `?debug` (a metrics panel), `?record` (offers the
+  run as a file at the end), `?replay=<url>` (a replay or a `tmp/runs` file; on the dev server
+  `?replay=/tmp/runs/7-helmsman-drift.json` works). `?weather` comes with weather (M1).
+- **The debug menu** (M2, backquote) uses Shred Planet's tuning-registry pattern:
+  - sliders for every value in `src/sim/rules` and the look;
+  - a dot on each changed value;
+  - **Copy changes**, which gives JSON an agent writes back into the code.
+
+  It is how the owner tunes feel by hand at the gates, and hands the result to an agent.
+- **`?debug=render`** (M1) overlays `renderer.info` and per-pass GPU timings where the timer query exists: the first
+  place to look when a frame goes over budget. Today `?debug` shows the frame times, draw calls and hash.
+- **Test servers** run Vite with hot reload and the file watcher off. Another agent saving a file must not reload a
+  page mid-run.
+
+## 9. Tests that guard the game
+
+| Kind | What it checks |
+|---|---|
+| Unit (Node) | Today: the deterministic maths against `Math` (within 2 ulps), the RNG, input quantising and replays, the river field (spacing, flow along the channel, constant discharge, fast narrows), the sim (floating, drifting, steering, Use and walking, sinking, scenarios, restarts, the helmsman finishing), the hull and the water (`physics/water.test.ts`: masses and volumes, the textbook draft, lift equal to weight, barrels above logs above planks, listing toward planks, the bear's list and its push keeping the shared centre of mass). To come: river generator invariants (width, curvature, every dock reachable); raft load, connectivity and breaking; cargo; economy; boons |
+| Determinism | The same seed and inputs give the same hashes twice in Node (`npm test`, `npm run sim -- --twice`), and the same in Node as in Chrome (smoke, playtest, `npm run replay -- --browser`) |
+| Controller | The numbers in [BEAR §4](BEAR.md#4-the-controller), within tolerance: reaching run speed, stopping, turning, jump heights and airtimes, the long jump's distance, the coyote and buffer windows. A bear standing on a drifting, turning, rocking raft moves less than 1 cm across it in 10 s. A bear jumping straight up from a raft in a steady current lands within 0.1 m of where it took off. Scripted inputs make the long jump from raft to dock and the dive catch. |
+| Animation | The `bear.glb` contract, foot sliding per locomotion clip at its speed, soles on the ground at rest |
+| Water parity | CPU and GPU surface height and flow agree at 64 points (in the browser) |
+| Smoke | Every page on a desktop viewport and an emulated phone (touch, phone tier). Screenshots are asserted on (enough distinct colours and brightness spread, so a black, blank or flat frame fails), not just saved. |
+| Restarts | Five runs in a row grow the heap by at most 8 MB after a forced GC (CDP) and leave no geometries, textures or skeletons behind. A roguelike restarts all the time. |
+| Performance | From M1: the budgets, measured in playtests with `--perf` |
+| Replays | Recorded owner runs replay to the same outcomes, and are re-recorded when the rules change on purpose (once the owner has recorded some) |
+
+## 10. Docs written for agents
+
+| Doc | What it holds |
+|---|---|
+| `CLAUDE.md` (and `AGENTS.md` pointing to it) | Commands, rules, the definition of done |
+| `docs/ARCHITECTURE.md` | The contract: layout, frames, sim rules, determinism, where each thing goes |
+| `docs/GAME-DESIGN.md` | The design with its numbers. The numbers themselves live in `src/sim/rules`. |
+| `docs/LOOK.md` | The art direction, techniques, tiers and budgets |
+| `docs/PLAYTESTING.md` | How to playtest as an agent, and what to look for in pictures: clipping, seams at chunk edges, popping foam, missing shadows, wrong scale, overlapping HUD |
+| `docs/ASSETS.md` | Every asset, its origin and its licence |
+| `docs/BEAR.md` | The moveset with its states and numbers, Featherless's reference values beside them, the clip list with each clip's origin, and how the bear is built |
+| `docs/DECISIONS.md` | The owner's decisions, dated, and why the big technical choices went the way they did |
+| `docs/ROADMAP.md` | The milestones, their status and what done means for each; the risks |
+| `docs/SOURCES.md` | What we take from Triband-gamejam and Featherless, and what they taught |
+
+**Definition of done** (in `CLAUDE.md`):
+
+- `npm run check` passes;
+- for a visual change, the agent has looked at `npm run shots -- --compare` and shows before and after;
+- for a gameplay change, it has run `npm run balance -- --quick`;
+- it says plainly what it could not verify.
+
+## 11. CI and deploy
+
+- **GitHub Actions** (`.github/workflows/ci.yml`) runs `npm run check -- --software` on every push and pull request:
+  the smoke test runs on SwiftShader, desktop and phone. The smoke screenshots and the batch results are kept for a
+  week as the run's `check-output` artifact.
+- **On `main` the build that passed is deployed** to GitHub Pages, so every push to `main` is playable on a desktop
+  and a phone, and nothing that fails the checks is published. The repository's Pages source must be
+  "GitHub Actions" (Settings > Pages).
+- **GPU-bound checks** (playtests on the GPU, shots, performance budgets) run on the dev machine (RTX 3080).

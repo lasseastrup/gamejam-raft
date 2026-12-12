@@ -1,0 +1,38 @@
+// The dev index: links into the game for every scenario, bot and quality tier, built from the sim's own lists so it
+// never goes stale.
+import { TIERS } from '../src/render/quality.ts';
+import { BOTS } from '../src/sim/bots/index.ts';
+import { SCENARIOS } from '../src/sim/scenarios/index.ts';
+
+const root = document.getElementById('links')!;
+
+function section(title: string, note: string, links: [string, string][]): void {
+  const h = document.createElement('h2');
+  h.textContent = title;
+  const p = document.createElement('p');
+  p.textContent = note;
+  const ul = document.createElement('ul');
+  for (const [label, query] of links) {
+    const li = document.createElement('li');
+    const a = document.createElement('a');
+    a.href = `../${query}`;
+    a.textContent = label;
+    li.appendChild(a);
+    ul.appendChild(li);
+  }
+  root.append(h, p, ul);
+}
+
+section('Scenarios', 'Named starting situations (src/sim/scenarios), on seed 1.',
+  Object.values(SCENARIOS).map((s) => [s.name, `?scenario=${s.name}&seed=1`]));
+section('Bots', 'A bot plays the drift scenario while you watch.',
+  BOTS.map((b) => [b, `?bot=${b}&seed=1`]));
+section('Quality tiers', 'Force a tier instead of detecting it.',
+  TIERS.map((t) => [t, `?quality=${t}&seed=1&debug`]));
+section('Looks and tools', 'The light at other times of day, touch controls on a desktop, and the debug panel.', [
+  ['dawn', '?time=6.8&seed=1'],
+  ['evening', '?time=18.5&seed=1'],
+  ['touch', '?touch=1&seed=1'],
+  ['debug panel', '?debug&seed=1'],
+  ['record a replay', '?record'],
+]);

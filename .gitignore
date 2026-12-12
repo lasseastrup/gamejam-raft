@@ -1,0 +1,9 @@
+node_modules
+dist
+tmp
+.vite
+coverage
+test-results
+*.local
+.DS_Store
+*.blend1

@@ -1,0 +1,82 @@
+# Decisions
+
+The owner's decisions and the reasons for the big technical choices, dated. A change of decision goes here first,
+then into the doc it affects.
+
+## How this project was planned (2026-12-11 to 12)
+
+Two plans were written on 2026-12-11 for the same brief, independently:
+
+- **Plan 1** knew Protoquatch, Triband's Unity raft game, and used it as a starting point.
+- **Plan 2** knew only the brief, Triband-gamejam and Featherless.
+
+On 2026-12-12 the owner asked for the best of both, approved the result, and work started. Both plans are kept, marked
+superseded, in [archive/](archive/). Where they disagreed, the choice and the reason are below.
+
+## The brief (2026-12-11)
+
+- A web prototype of a simple game: the player builds rafts and delivers packages down a river. It proves the vision
+  on the web.
+- three.js or a better-suited engine, in the best language for the job.
+- The bear from Triband-gamejam. Featherless's animations on it.
+- Roguelike elements, so a failed run still makes you want another, and randomness, so every run differs.
+- It must look great, not like a prototype. The water comes first.
+- An agent can playtest it alone. Only agents will develop it, so the environment must make agentic work easy.
+- Protoquatch is inspiration only: no technical decision comes from it.
+
+## The owner's answers
+
+| Question | Decision | Asked in |
+|---|---|---|
+| Platforms | **Desktop and phones from day one.** Keyboard, gamepad and touch; a phone quality tier. | Plan 1 |
+| Look | **Realistic-leaning water and light, with the stylized bear on top.** | Plan 1 |
+| Public repo | **Same rules as Triband-gamejam.** Triband code and assets may go in, listed with their source. Raw Featherless FBX files never do; only the baked `bear.glb`. | Plans 1 and 2 |
+| Steering | **The bear works the tiller.** Leaving it lets the raft drift. | Plan 2 |
+| Building | **By hand.** The bear carries pieces into snap slots, at landings and mid-river with driftwood. | Plan 2 |
+| Assets | **Procedural plus CC0** (Poly Haven, ambientCG, Kenney, Quaternius, CC0 sounds), each listed in [ASSETS.md](ASSETS.md). | Plan 2 |
+| Co-op | **Solo now, co-op-ready.** Nothing assumes one bear. | Plan 2 |
+| Moveset | **Playful, a bit 3D-Mario**, not Featherless's action set: a held jump, long jump, ground pound, dive, edge grab, swimming. | Plan 2 |
+| Controller | **Our own.** Neither Featherless's C# nor its JavaScript port. Featherless's running feel becomes test targets. | Plan 2 |
+| Missing animations | **Featherless's extra clips where their origin allows publishing; procedural or scripted for the rest.** None of the extras is cleared yet ([BEAR §2](BEAR.md#2-the-animations)). | Plan 2 |
+| Buoyancy (2026-12-12) | **Physical.** Floats give lift by the water they displace, and pieces without floats give none (a plank deck above the waterline only weighs); it shows in how the raft rides. The bear moves the raft as it would a real one when it walks on it: its weight lists the raft where it stands, and its steps push the deck back. Pieces therefore carry real sizes and masses instead of a lift stat ([GAME-DESIGN §4](GAME-DESIGN.md#4-the-raft-health-cargo-bay-and-speed-in-one-grid)). | After M0 |
+
+## Where the plans disagreed, and the merge (2026-12-12)
+
+| Topic | Plan 1 | Plan 2 | Merged | Why |
+|---|---|---|---|---|
+| Platforms | Phones from day one | Desktop GPU only | **Phones from day one** | The owner chose phones against the recommendation; plan 2's answer took the default. |
+| Look | Realistic water and banks | Stylized shapes, physically lit | **Realistic-leaning water and light; chunky shapes** | Both light the water physically. Chunky shapes keep the bear at home in the world. |
+| Renderer | WebGL2, GLSL | WebGPU, TSL, WebGL2 fallback | **WebGL2, GLSL** | Phones from day one; three's most mature path; GLSL is what agents write best; Triband-gamejam's patterns apply. Headless Chrome on the dev machine has hardware WebGPU too, so a move later stays open and touches only `src/render/`. |
+| Physics | Own 2.5D simulation | Rapier, deterministic build | **Rapier** | The merged game is physical: cargo slides, flies and floats, the raft breaks apart, the bear jumps between bodies. |
+| Bear on the raft | Rides in the deck's frame | Rides in the frame of what it stands on | **Same idea in both** | It turns with a spinning raft instead of sliding across it. |
+| Steering | Rudder, engines and fuel | Sweep oar: steer, row, back-row | **Sweep oar** | A drifting raft has no water past a rudder; an oar works anyway, and back-rowing is how you stop at a dock. |
+| Delivering | Docks lift the raft out | Throw while drifting past, or moor | **Throw or moor** | More for the bear to do away from the tiller. |
+| Building | At docks only, 2 m grid | By hand anywhere, 1 m grid | **By hand anywhere, 1 m grid, with plan 1's auto-facing ghost** | |
+| Failing | Raft sinks or bear drowns | Raft sinks; a heron rescues the bear for a fee | **The heron** | Swimming stays fun, and a roguelike run ends on the raft. |
+| Time | Time of day per run | Daylight clock, dawn to dusk | **Daylight clock** | Time pressure, and the light moving over a run is one of the best looks. |
+| Camera | Never turns; river within 60° of one direction | Follows the river's bends | **Follows the bends slowly, downstream always up the screen** | Free river shapes; the stick never swims. |
+| Agent tooling | Phone smoke tests, Pages from M0, replays | Sessions, scenarios, look gallery, leak and parity tests | **All of it** | |
+| Milestones | Sequential | M1, M2, M3a in parallel, owner gates | **Plan 2's, with Pages and phone checks from M0** | |
+| Kept from plan 1 only | Fishing, fish bears, the trader bear | | **M5 options** | |
+
+## Further technical decisions (2026-12-12)
+
+- **TypeScript runs directly in Node** (type stripping, Node 24), so tools need no build step. Imports name `.ts`
+  files; `erasableSyntaxOnly` keeps the code strippable.
+- **The simulation computes transcendental functions itself** (`src/sim/core/dmath.ts`): engines may differ in the
+  last bit of `Math.sin`, and a replay must give the same result on a phone's Safari as on a desktop's Chrome.
+- **`window.__game`** is the test API's name, as in Triband-gamejam.
+
+## Assumptions (say if any is wrong)
+
+- **Title.** "Rapid Post" is a working title.
+- **Workflow.** Small, verified changes on `main`, as in Triband-gamejam. Parallel milestones work on branches merged
+  after `npm run check`. Pushes and the Pages deploy happen when the owner says so.
+- **The dev machine.** Windows 11, RTX 3080, Node 24, Chrome and Edge, Blender 5.1 at its default path.
+  `npm run art:bear` reads Featherless from `FEATHERLESS_DIR` (default `C:\Code\Triband\flamingo-featherless`) and
+  never writes there.
+- **Featherless is a reference, not a dependency.** Its clips and feel numbers come from commit `0183d73628`
+  (2026-12-10); later changes there are not followed automatically.
+- **Clips we may not publish stay out** until the owner clears them.
+- **The helmet stays** as a rafting helmet. Recipients go without.
+- **Audio** gets one pass in M4 and polish in M6.

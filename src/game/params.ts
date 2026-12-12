@@ -1,0 +1,45 @@
+// URL parameters (docs/PLAYTESTING.md §8): how agents and the owner start the page in a given state.
+import { isQualityTier, type QualityTier } from '../render/quality.ts';
+
+export interface Params {
+  /** null: a fresh random seed for every run. */
+  seed: number | null;
+  scenario: string;
+  bot: string | null;
+  quality: QualityTier | null;
+  paused: boolean;
+  speed: number;
+  /** Hours, 0–24. */
+  time: number | null;
+  touch: boolean;
+  /** '' for ?debug, or what follows it (?debug=render). */
+  debug: string | null;
+  record: boolean;
+  replay: string | null;
+}
+
+export function readParams(search: string): Params {
+  const q = new URLSearchParams(search);
+  const num = (name: string): number | null => {
+    const v = q.get(name);
+    if (v === null || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  const flag = (name: string) => q.has(name) && q.get(name) !== '0' && q.get(name) !== 'false';
+  const tier = q.get('quality');
+  const seed = num('seed');
+  return {
+    seed: seed === null ? null : Math.floor(seed) >>> 0,
+    scenario: q.get('scenario') || 'drift',
+    bot: q.get('bot') || null,
+    quality: isQualityTier(tier) ? tier : null,
+    paused: flag('paused'),
+    speed: Math.max(0, num('speed') ?? 1),
+    time: num('time'),
+    touch: flag('touch'),
+    debug: q.has('debug') ? (q.get('debug') ?? '') : null,
+    record: flag('record'),
+    replay: q.get('replay') || null,
+  };
+}

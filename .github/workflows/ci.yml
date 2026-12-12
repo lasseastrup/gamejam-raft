@@ -1,0 +1,58 @@
+# Every push and pull request runs `npm run check` (typecheck, the repository's rules, tests, a headless batch, the
+# build, and the smoke test in headless Chrome with SwiftShader, as there is no GPU). On main, the build that passed
+# is then published on GitHub Pages. The repository's Pages source must be "GitHub Actions" (Settings > Pages).
+# The smoke screenshots and the batch results are kept for a week as the run's "check-output" artifact.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces a run still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check -- --software
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: check-output
+          path: |
+            tmp/smoke
+            tmp/runs
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: dist
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
