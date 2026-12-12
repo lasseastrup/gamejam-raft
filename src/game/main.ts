@@ -19,8 +19,8 @@ function afloat(o: Observation): string {
   const aboard = o.cargo.filter((c) => c.where === 'aboard').length;
   const spoilt = o.cargo.filter((c) => c.condition === 0).length;
   return `heel ${r.heel.toFixed(1)}° · trim ${r.trim.toFixed(1)}° · freeboard ${(r.freeboard * 100).toFixed(0)} cm\n` +
-    `${r.mass.toFixed(0)} kg aboard · floats ${(r.load * 100).toFixed(0)} % in · bear ${o.rider.x.toFixed(1)}, ${o.rider.z.toFixed(1)}` +
-    (o.rider.steering ? ' at the helm' : '') +
+    `${r.mass.toFixed(0)} kg aboard · floats ${(r.load * 100).toFixed(0)} % in · bear ${o.bear.x.toFixed(1)}, ${o.bear.z.toFixed(1)}` +
+    ` ${o.bear.steering ? 'at the helm' : o.bear.state}` +
     `\n${r.cells} cells${r.cellsLost ? ` (${r.cellsLost} lost)` : ''} · weakest at ${(r.weakest * 100).toFixed(0)} % HP` +
     (o.cargo.length ? `\n${aboard}/${o.cargo.length} packages aboard${spoilt ? ` · ${spoilt} broken or ruined` : ''}` : '');
 }

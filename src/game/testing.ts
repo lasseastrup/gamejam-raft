@@ -5,7 +5,7 @@ import type { ViewMetrics } from '../render/view.ts';
 import { BOTS } from '../sim/bots/index.ts';
 import { ticksFor } from '../sim/core/time.ts';
 import type { InputFrame } from '../sim/input.ts';
-import type { CargoObservation, RaftObservation, RiderObservation } from '../sim/observe.ts';
+import type { BearObservation, CargoObservation, RaftObservation } from '../sim/observe.ts';
 import { type Replay, replayIn, SIM_VERSION } from '../sim/replay.ts';
 import { SCENARIOS } from '../sim/scenarios/index.ts';
 import { capturedErrors, capturedWarnings } from './errors.ts';
@@ -23,7 +23,7 @@ export interface GameState {
   paused: boolean;
   speed: number;
   raft: RaftObservation;
-  rider: RiderObservation;
+  bear: BearObservation;
   cargo: CargoObservation[];
   viewYaw: number;
   riverLength: number;
@@ -41,7 +41,7 @@ export interface GameApi {
   simVersion: number;
   whenReady(): Promise<void>;
   state(): GameState;
-  observe(): { tick: number; time: number; seed: number; raft: RaftObservation; rider: RiderObservation; viewYaw: number; outcome: string | null };
+  observe(): { tick: number; time: number; seed: number; raft: RaftObservation; bear: BearObservation; viewYaw: number; outcome: string | null };
   pause(): void;
   resume(): void;
   step(n?: number, input?: Partial<InputFrame>): GameState;
@@ -97,7 +97,7 @@ export function installTestApi(game: Game, restartSeed: () => number, ready: Pro
       paused: game.loop.paused,
       speed: game.loop.speed,
       raft: obs.raft,
-      rider: obs.rider,
+      bear: obs.bear,
       cargo: obs.cargo,
       viewYaw: obs.viewYaw,
       riverLength: s.river.length,
@@ -113,7 +113,7 @@ export function installTestApi(game: Game, restartSeed: () => number, ready: Pro
     state,
     observe() {
       const o = sim().observe();
-      return { tick: o.tick, time: o.time, seed: o.seed, raft: o.raft, rider: o.rider, viewYaw: o.viewYaw, outcome: o.outcome };
+      return { tick: o.tick, time: o.time, seed: o.seed, raft: o.raft, bear: o.bear, viewYaw: o.viewYaw, outcome: o.outcome };
     },
     pause() {
       game.loop.paused = true;

@@ -100,7 +100,8 @@ export const DIVE = {
 
 /**
  * Edges. Walking slower than `teeterSpeed` m/s toward a drop of more than `drop` m, or toward water, stops the bear
- * at the edge; pushing on for `pushOver` s takes it over, and it catches the edge as it slips. Falling with its paws
+ * at the edge; pushing on for `pushOver` s steps it over (`overStep` m out in `overTime` s), and falling past a high
+ * edge it may catch it. Falling with its paws
  * passing an edge's top within `grabReach` m of its middle catches it; it cannot catch again for `regrab` s after
  * letting go. Hanging, it shimmies along at `shimmySpeed` m/s. It climbs out of the water onto an edge whose top is
  * `climbRise` m above its feet and whose face is within `climbReach` m of its middle. After a climb it steps
@@ -110,6 +111,8 @@ export const EDGE = {
   teeterSpeed: 1.5,
   drop: 0.5,
   pushOver: 0.4,
+  overStep: 0.5,
+  overTime: 0.25,
   grabReach: 0.75,
   regrab: 0.3,
   shimmySpeed: 1,
@@ -121,8 +124,8 @@ export const EDGE = {
 
 /**
  * Water. Deeper than `deep` m the bear swims, its feet `float` m under the surface, at `speed` m/s relative to the
- * water, reaching it in about a second (`acceleration`), and slowing at `drag` when faster; it bobs back to its
- * floating depth like a spring of `bob` rad/s. The river carries it. In shallower water deeper than `wade` m it
+ * water, reaching it in about a second (`acceleration`), gliding to a stop at `glide` with the stick let go, and
+ * slowing at `drag` when faster; it bobs back to its floating depth like a spring of `bob` rad/s. The river carries it. In shallower water deeper than `wade` m it
  * wades at `wadeSpeed` of its pace, and the current pulls it along by up to `wadeDrift` of the water's speed.
  * `hysteresis` m keeps it from flickering between swimming and wading.
  */
@@ -132,6 +135,7 @@ export const SWIM = {
   float: 1,
   speed: 2,
   acceleration: 2,
+  glide: 2,
   drag: 6,
   bob: 6,
   wade: 0.3,
@@ -143,8 +147,9 @@ export const SWIM = {
  * Carrying. Heavy packages take both paws: `heavySpeed` of its pace and no jumping. Anything else jumps `lightJump`
  * as high, with no long jump or dive. It reaches a package within `reach` m of its middle (to the package's side), a
  * piece afloat within `pieceReach` m from where it stands (the raft's edge) or `swimReach` m while swimming, and lifts
- * pieces of at most `pieceCells` cells. Where it holds things, in its own frame (m right, up, forward): low in one paw,
- * high in both, or a piece in front of its chest.
+ * pieces of at most `pieceCells` cells, taking what lies within `ahead` degrees of its facing before anything else
+ * in reach. Where it holds things, in its own frame (m right, up, forward): a light
+ * package `low` in one paw, a piece or a heavy package `high` in both (the carry styles of bear/types.ts).
  */
 export const CARRY = {
   heavySpeed: 0.6,
@@ -153,25 +158,27 @@ export const CARRY = {
   pieceReach: 1.5,
   swimReach: 1,
   pieceCells: 1,
+  ahead: 60,
   low: [0.32, 0.55, 0.3],
   high: [0, 1.75, 0.05],
-  piece: [0, 0.75, 0.75],
   /** m in front of its feet where it sets a package down, and a piece. */
   putDown: 0.6,
   putDownPiece: 0.95,
 } as const;
 
 /**
- * Throwing: hold Throw to aim (the input's aim charges it), let go to throw. The package leaves `release` s into the
- * throw, and the follow-through takes `follow` s more. It flies along the bear's facing at `angle` degrees above
- * level, as fast as it takes to land `near` m away on level ground at no charge and `far` m at full charge.
+ * Throwing: hold Throw to aim (the input's aim charges it; on keys and pads a full charge takes `charge` s), let go to
+ * throw. The package leaves `release` s into the throw, and the follow-through takes `follow` s more. It flies along
+ * the bear's facing at `angle` degrees above level, as fast as it takes to land `near` m away on level ground at no
+ * charge and `far` m at full charge (GAME-DESIGN §10: 9 m).
  */
 export const THROW = {
+  charge: 0.5,
   release: 0.2,
   follow: 0.3,
   angle: 35,
   near: 2,
-  far: 12,
+  far: 9,
 } as const;
 
 /**

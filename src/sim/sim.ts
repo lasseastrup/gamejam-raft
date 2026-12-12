@@ -1,5 +1,8 @@
 // The simulation: everything that decides what happens, stepped at 50 Hz from InputFrames. The page, the renderer,
 // the bots and the tools only read it (snapshot, observe, events) and feed it input.
+import { Bear, bearStart } from './bear/bear.ts';
+import type { BearSnapshot } from './bear/types.ts';
+import { tillerUsable, type Usable } from './bear/usables.ts';
 import { Cargo, type CargoSnapshot } from './cargo/cargo.ts';
 import { asin, cos, PI, wrapAngle } from './core/dmath.ts';
 import { EventLog, type SimEvent } from './core/events.ts';
@@ -13,14 +16,12 @@ import { buildBanks, buildBoulders, buildDocks, buildIslands } from './physics/b
 import { initPhysics, RAPIER, type World } from './physics/rapier.ts';
 import { matrix, restDeckY } from './physics/water.ts';
 import { emptyMotion, type Knock, motionOf, Wear } from './raft/damage.ts';
-import { canStand } from './raft/hull.ts';
 import { Loose } from './raft/loose.ts';
 import { Raft } from './raft/raft.ts';
-import { Rider, riderStart } from './rider.ts';
 import { BEAR } from './rules/bear.ts';
 import { PACKAGES } from './rules/cargo.ts';
 import { PIECES } from './rules/pieces.ts';
-import { CELL, DAMAGE, LOOSE, TILLER } from './rules/raft.ts';
+import { CELL, DAMAGE, LOOSE } from './rules/raft.ts';
 import { DRIFTWOOD } from './rules/river.ts';
 import { RUN } from './rules/run.ts';
 import { VIEW } from './rules/view.ts';
@@ -41,6 +42,8 @@ export interface SimOptions {
 export interface Snapshot {
   tick: number;
   raft: {
+    /** Its body's Rapier handle: the bear's groundBody when it stands on the raft. */
+    handle: number;
     p: [number, number, number];
     q: [number, number, number, number];
     /** Every cell on the raft, with its HP as a share of its piece's (1 is unhurt). */
@@ -54,12 +57,15 @@ export interface Snapshot {
   /** Loose pieces adrift: each its own body, its cells placed in its own frame (the raft's when it broke off). */
   loose: {
     id: number;
+    /** Its body's Rapier handle (the bear may stand on it), and whether the bear holds it. */
+    handle: number;
+    held: boolean;
     p: [number, number, number];
     q: [number, number, number, number];
     cells: { i: number; j: number; x: number; z: number; kind: string; hp: number }[];
   }[];
-  /** The bear's stand-in, in the raft's frame. */
-  rider: { x: number; z: number; yaw: number; speed: number; steering: boolean };
+  /** The bear: its state, pose, motion, what it carries and the tick's events (bear/types.ts). */
+  bear: BearSnapshot;
   /** The tiller's post (raft frame), the blade's swing to the right (rad), how hard it sculls aft, and if it is held. */
   tiller: { x: number; z: number; swing: number; scull: number; held: boolean };
   viewYaw: number;
@@ -103,7 +109,9 @@ export class Sim {
   private hitEvent: SimEvent | null = null;
   /** Set when every cell left broke at once, which leaves nothing to carry on with. */
   private wrecked = false;
-  private readonly rider: Rider;
+  private readonly bear: Bear;
+  /** What Use reaches: the tiller, and later the slipway's lever and the mooring posts. */
+  private readonly usables: Usable[];
   private readonly rng: Rng;
   private viewYaw: number;
   private viewYawVel = 0;
@@ -143,9 +151,9 @@ export class Sim {
     const z = c.z + c.tx * start.raft.d;
     this.raft = new Raft(this.world, start.layout, { x, y: c.y, z, yaw }, start.ballast);
     this.wear = new Wear(this.raft.pieces.length);
-    const spot = start.rider ?? riderStart(this.raft);
-    this.rider = new Rider(spot.x, spot.z);
-    this.raft.carry(BEAR.mass, spot.x, spot.z, BEAR.inertiaAlong);
+    const spot = start.bear ?? bearStart(this.raft);
+    const swimming = start.bear?.swimming === true;
+    if (!swimming) this.raft.carry(BEAR.mass, spot.x, spot.z, BEAR.inertiaAlong);
     for (const [i, j] of start.nets ?? []) this.raft.addNet(j * this.raft.cols + i);
     const loads = start.cargo ?? [];
     const cargoKg = loads.reduce((kg, l) => kg + PACKAGES[l.kind].mass, 0);
@@ -156,9 +164,24 @@ export class Sim {
     if (start.carried > 0) {
       this.raft.body.setLinvel({ x: sample.flowX * start.carried, y: 0, z: sample.flowZ * start.carried }, true);
     }
+    if (start.spin) this.raft.body.setAngvel({ x: 0, y: start.spin, z: 0 }, true);
     // The cargo moves with the raft from the start.
     this.cargo = new Cargo(this.world, this.raft);
     this.cargo.load(loads, motionOf(this.raft.body, emptyMotion()));
+    this.usables = [tillerUsable(this.raft)];
+    this.bear = new Bear({
+      world: this.world,
+      raft: this.raft,
+      river: this.river,
+      cargo: this.cargo,
+      loose: this.loose,
+      usables: this.usables,
+      events: this.events,
+      seed: this.seed,
+      tick: () => this.tick,
+      placePiece: null,
+      throwTarget: null,
+    }, spot.x, spot.z, swimming);
     this.viewYaw = heading;
     this.raftS = start.raft.s;
     this.tendAfloat();
@@ -175,21 +198,24 @@ export class Sim {
     if (this.outcome) return;
     const input = quantize(rawInput);
     const pressed = input.buttons & ~this.buttons;
+    const released = this.buttons & ~input.buttons;
     this.buttons = input.buttons;
     const body = this.raft.body;
-    this.rider.step(input, pressed, this.viewYaw, this.raft);
     this.raft.water.apply(body, this.river);
     for (const l of this.loose) {
+      if (l.held) continue;
       l.water.apply(l.body, this.river);
       l.hold();
     }
     // At the oar the stick works it in the raft's own frame: right turns the raft right (the stern pushed left), up
     // rows ahead, down back-rows.
-    this.raft.tiller.work(body, this.river, this.rider.atTiller(this.raft), -input.mx, -input.my);
+    this.raft.tiller.work(body, this.river, this.bear.atTiller, -input.mx, -input.my);
     this.cargo.float(this.river);
     motionOf(body, this.before);
     this.world.step();
     this.tick++;
+    // The bear right after the step, so its scene queries see the world the step left (bear/body.ts).
+    this.bear.tick(input, pressed, released, this.viewYaw);
     this.takeDamage();
     this.cargo.settle(this.river, this.before, this.tick, this.events);
     this.cullLoose();
@@ -224,7 +250,7 @@ export class Sim {
 
   /**
    * Breaks the cells at 0 HP off the raft, with whatever no longer holds to its tiller, and floats them off as loose
-   * pieces. A bear left standing on nothing hops to the nearest cell (falling in comes with M3b).
+   * pieces. A bear standing on a cell that left rides it off, or falls in, from its next tick.
    */
   private breakOff(broken: number[]): void {
     const raft = this.raft;
@@ -242,21 +268,6 @@ export class Sim {
       lost += f.hp.length;
     }
     this.cellsLost += lost;
-    const rider = this.rider;
-    if (!canStand(raft.hull, rider.x, rider.z, BEAR.edgeMargin)) {
-      let best = raft.hull.cells[0], bestD = Infinity;
-      for (const c of raft.hull.cells) {
-        const d = (c.x - rider.x) * (c.x - rider.x) + (c.z - rider.z) * (c.z - rider.z);
-        if (d < bestD) {
-          bestD = d;
-          best = c;
-        }
-      }
-      rider.x = best.x;
-      rider.z = best.z;
-      rider.vx = rider.vz = 0;
-      raft.carry(BEAR.mass, rider.x, rider.z, BEAR.inertiaAlong);
-    }
     this.events.push({ tick: this.tick, type: 'break', cells, lost, left: raft.hull.cells.length });
   }
 
@@ -293,11 +304,15 @@ export class Sim {
     const t = this.raft.body.translation();
     const range = LOOSE.range * LOOSE.range;
     for (let k = this.loose.length - 1; k >= 0; k--) {
+      if (this.loose[k].held) continue;
       const p = this.loose[k].body.translation();
       const dx = p.x - t.x, dz = p.z - t.z;
       if (!(dx * dx + dz * dz <= range)) this.dropLoose(k);
     }
-    while (this.loose.length > LOOSE.most) this.dropLoose(0);
+    for (let k = 0; this.loose.length > LOOSE.most && k < this.loose.length; ) {
+      if (this.loose[k].held) k++;
+      else this.dropLoose(k);
+    }
   }
 
   private dropLoose(k: number): void {
@@ -362,6 +377,7 @@ export class Sim {
     return {
       tick: this.tick,
       raft: {
+        handle: this.raft.body.handle,
         p: [t.x, t.y, t.z],
         q: [q.x, q.y, q.z, q.w],
         cells: this.raft.hull.cells.map((c) => ({
@@ -375,18 +391,20 @@ export class Sim {
         const lt = l.body.translation(), lq = l.body.rotation();
         return {
           id: l.id,
+          handle: l.body.handle,
+          held: l.held,
           p: [lt.x, lt.y, lt.z],
           q: [lq.x, lq.y, lq.z, lq.w],
           cells: l.hull.cells.map((c, k) => ({ i: c.i, j: c.j, x: c.x, z: c.z, kind: c.kind, hp: share(l.hp[k], c.kind) })),
         };
       }),
-      rider: { x: this.rider.x, z: this.rider.z, yaw: this.rider.yaw, speed: this.rider.speed, steering: this.rider.steering },
+      bear: this.bear.snapshot(this.tick),
       tiller: {
         x: this.raft.tiller.post.x,
         z: this.raft.tiller.post.z,
         swing: this.raft.tiller.swing,
         scull: this.raft.tiller.scull,
-        held: this.rider.atTiller(this.raft),
+        held: this.bear.atTiller,
       },
       viewYaw: this.viewYaw,
       outcome: this.outcome,
@@ -408,6 +426,7 @@ export class Sim {
       this.river.sample(t.x + r[0] * c.x + r[2] * c.z, t.z + r[6] * c.x + r[8] * c.z, under, raft.water.segment);
       freeboard = Math.min(freeboard, t.y + r[3] * c.x + r[5] * c.z - under.surfaceY);
     }
+    const bear = this.bear.observe();
     return {
       tick: this.tick,
       time: this.time,
@@ -437,14 +456,7 @@ export class Sim {
         displacement: raft.hull.displacement,
         load: (raft.water.submerged * WATER_DENSITY) / raft.hull.displacement,
       },
-      rider: {
-        x: this.rider.x,
-        z: this.rider.z,
-        speed: this.rider.speed,
-        steering: this.rider.steering,
-        atTiller: this.rider.atTiller(raft),
-        nearTiller: this.rider.toGrip(raft.tiller.grip) <= TILLER.reachToUse,
-      },
+      bear,
       tiller: { x: raft.tiller.grip.x, z: raft.tiller.grip.z, fx: raft.tiller.fx, fz: raft.tiller.fz },
       afloat: this.afloatNear(mx, mz),
       cargo: this.cargo.observe(),
@@ -483,7 +495,6 @@ export class Sim {
     };
     body(this.raft.body);
     h.nums([this.viewYaw, this.viewYawVel, this.slowTicks, this.tippedTicks, this.sunkTicks, this.buttons])
-      .nums([this.rider.x, this.rider.z, this.rider.vx, this.rider.vz, this.rider.yaw, this.rider.steering ? 1 : 0])
       .nums(this.raft.hp)
       .nums(this.wear.charged)
       .nums(this.wear.apart)
@@ -494,6 +505,8 @@ export class Sim {
       h.nums([l.solid ? 1 : 0, l.snag ? 1 : 0]);
     }
     this.cargo.hash(h);
+    this.bear.hash(h);
+    for (const l of this.loose) h.num(l.held ? 1 : 0);
     return h.nums(this.rng.state()).str(this.outcome ?? '').digest();
   }
 
@@ -508,6 +521,7 @@ export class Sim {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.bear.dispose();
     this.world.free();
   }
 }

@@ -23,7 +23,11 @@ export const BEAR_STATES: readonly BearState[] = [
 ];
 
 /** How it holds what it carries: one paw low, both paws (a heavy package), or nothing. */
-export type CarryStyle = 'none' | 'light' | 'heavy';
+/**
+ * How it carries what it holds (docs/BEAR.md §5): a light package low in one paw, a piece held high in both, a heavy
+ * package held high in both on slow legs.
+ */
+export type CarryStyle = 'none' | 'low' | 'high' | 'heavy';
 
 /** Something the bear can hold: a package (cargo/cargo.ts) or a piece afloat (raft/loose.ts), by its id. */
 export interface ItemRef {
@@ -113,8 +117,13 @@ export interface GrabbableObservation extends ItemRef {
   x: number;
   z: number;
   distance: number;
-  /** Grab would pick it up now (the nearest such is what Grab takes). */
+  /** Grab could pick it up now. */
   inReach: boolean;
+  /**
+   * Within CARRY.ahead degrees of its facing. Grab takes the nearest in reach that is ahead of it, or failing that the
+   * nearest in reach.
+   */
+  ahead: boolean;
 }
 
 /** The bear for bots and agents (src/sim/observe.ts). */

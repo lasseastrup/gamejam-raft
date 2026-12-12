@@ -60,8 +60,6 @@ export class View {
   private readonly q = new Quaternion();
   private readonly q2 = new Quaternion();
   private readonly target = new Vector3();
-  private readonly feet = new Vector3();
-  private readonly forward = new Vector3();
   private readonly size = new Vector2();
   private readonly sample = emptySample();
 
@@ -133,15 +131,8 @@ export class View {
     this.raft.group.position.copy(this.p);
     this.raft.group.quaternion.copy(this.q);
     this.raft.group.updateMatrixWorld();
-    // The stand-in stands on the deck where the sim says, upright, facing its way on the raft.
-    const ra = prev.rider, rb = next.rider;
-    this.feet.set(ra.x + (rb.x - ra.x) * a, 0, ra.z + (rb.z - ra.z) * a);
-    this.raft.group.localToWorld(this.feet);
-    this.forward.set(0, 0, -1).applyQuaternion(this.q);
-    let turn = rb.yaw - ra.yaw;
-    if (turn > Math.PI) turn -= 2 * Math.PI;
-    if (turn < -Math.PI) turn += 2 * Math.PI;
-    this.standIn.place(this.feet, Math.atan2(-this.forward.x, -this.forward.z) + ra.yaw + turn * a);
+    // The stand-in where the sim's bear is: riding the raft, on the drawn raft.
+    this.standIn.follow(prev.bear, next.bear, a, this.raft.group, next.raft.handle);
 
     let dy = next.viewYaw - prev.viewYaw;
     if (dy > Math.PI) dy -= 2 * Math.PI;

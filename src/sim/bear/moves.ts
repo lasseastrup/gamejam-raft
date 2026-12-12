@@ -15,7 +15,7 @@ export function riseGravity(): number {
 /** m/s: the jump's launch speed, 2h/t, scaled so a light load jumps CARRY.lightJump as high. */
 export function jumpSpeed(carry: CarryStyle): number {
   const v = (2 * JUMP.height) / JUMP.apexTime;
-  return carry === 'light' ? v * Math.sqrt(CARRY.lightJump) : v;
+  return carry === 'low' || carry === 'high' ? v * Math.sqrt(CARRY.lightJump) : v;
 }
 
 /** m/s: the long jump's launch speed upward, from its height and its own gravity. */

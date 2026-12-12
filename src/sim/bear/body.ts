@@ -4,8 +4,12 @@
 // the probes here look for what it stands on and bumps into. It keeps its pose in the frame of the body it rides
 // (the deck it stands on, the edge it hangs from, the station it works) and is put back there after every physics
 // step, so it moves, rises and turns with a raft exactly and the controller only has to resolve the bear's own steps.
-import { cos, PI, wrapAngle } from '../core/dmath.ts';
+//
+// Rapier's scene queries see the world as its last step left it (a collider made since is found only after the next
+// step), so the sim ticks the bear right after the step (sim.ts).
+import { PI, wrapAngle } from '../core/dmath.ts';
 import { rotate, yawOfQuat } from '../core/frames.ts';
+import { PACKAGE_BODY } from '../cargo/cargo.ts';
 import { type Collider, RAPIER, type RigidBody, type World } from '../physics/rapier.ts';
 import { AFLOAT_GROUP, CARGO_GROUP, LOOSE_GROUP, RAFT_GROUP } from '../raft/raft.ts';
 import { BEAR } from '../rules/bear.ts';
@@ -16,16 +20,6 @@ export const BEAR_GROUP = 0x0010;
 /** What the bear's controller and probes meet: the raft and what is on it, pieces afloat, packages, and everything fixed. */
 export const BEAR_MEETS = (BEAR_GROUP << 16) | RAFT_GROUP | LOOSE_GROUP | AFLOAT_GROUP | CARGO_GROUP;
 
-/** The ground found under the feet. */
-export interface GroundHit {
-  /** m: the ground's height under the feet. */
-  y: number;
-  normal: Vec3;
-  collider: Collider;
-  /** The body it belongs to; null for something fixed. */
-  body: RigidBody | null;
-}
-
 /** A ray's hit: where, the surface's normal there, and what it hit. */
 export interface RayHit {
   x: number;
@@ -34,14 +28,13 @@ export interface RayHit {
   distance: number;
   normal: Vec3;
   collider: Collider;
+  /** The body it belongs to; null for something fixed. */
   body: RigidBody | null;
 }
 
-const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
-const DOWN = { x: 0, y: -1, z: 0 };
 const tmp = { x: 0, y: 0, z: 0 };
 const desired = { x: 0, y: 0, z: 0 };
-const castPos = { x: 0, y: 0, z: 0 };
+const probe = { x: 0, y: 0, z: 0 };
 
 export class BearBody {
   readonly world: World;
@@ -56,13 +49,12 @@ export class BearBody {
   /** The frame body's yaw when the local pose was last taken or followed. */
   private frameYaw = 0;
   private readonly controller: InstanceType<typeof RAPIER.KinematicCharacterController>;
-  private readonly ball: InstanceType<typeof RAPIER.Ball>;
   private readonly ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
-  /** Packages loose on their own bodies are pushed, not stood on or walked into (bear.ts pushes them). */
-  private readonly skip: (c: Collider) => boolean;
+  /** Packages loose on their own bodies are pushed, not stood on or walked into (bear.ts shoves them). */
+  readonly skip: (c: Collider) => boolean;
   private stepping = false;
 
-  constructor(world: World, feet: Vec3, yaw: number, raft: RigidBody | null) {
+  constructor(world: World, feet: Vec3, yaw: number) {
     this.world = world;
     this.feet = { x: feet.x, y: feet.y, z: feet.z };
     this.yaw = yaw;
@@ -79,13 +71,11 @@ export class BearBody {
     c.disableAutostep();
     c.setApplyImpulsesToDynamicBodies(false);
     this.controller = c;
-    // The probe under the feet: a ball a little narrower than the capsule, so a wall beside the bear is not ground.
-    this.ball = new RAPIER.Ball(BEAR.radius - 0.05);
-    const raftHandle = raft ? raft.handle : NaN;
+    // Inside the controller's filter Rapier may not be asked about a collider (it is mid-query), so this reads only
+    // what the JavaScript side keeps: the parent body and the mark cargo puts on a package's own body.
     this.skip = (other: Collider) => {
-      if (other.collisionGroups() >>> 16 !== CARGO_GROUP) return true;
       const parent = other.parent();
-      return parent !== null && parent.handle === raftHandle;
+      return !(parent && parent.userData === PACKAGE_BODY);
     };
   }
 
@@ -107,7 +97,7 @@ export class BearBody {
 
   /**
    * Moves the bear by (dx, dy, dz) through the character controller, which slides it along what it meets and, with
-   * `step`, climbs steps up to BEAR.stepHeight. Returns the movement done (into `out`).
+   * `step`, climbs steps up to BEAR.stepHeight. Writes the movement done into `out`.
    */
   move(dx: number, dy: number, dz: number, step: boolean, out: Vec3): Vec3 {
     const c = this.controller;
@@ -128,7 +118,7 @@ export class BearBody {
     return out;
   }
 
-  /** What the last move bumped into: each collider it met, and the normal it met it on. */
+  /** What the last move bumped into: each collider it met, and that collider's normal where it met it. */
   bumps(): { collider: Collider; normal: Vec3 }[] {
     const out: { collider: Collider; normal: Vec3 }[] = [];
     const n = this.controller.numComputedCollisions();
@@ -137,26 +127,6 @@ export class BearBody {
       if (hit?.collider) out.push({ collider: hit.collider, normal: { x: hit.normal1.x, y: hit.normal1.y, z: hit.normal1.z } });
     }
     return out;
-  }
-
-  /**
-   * The ground under the bear: a ball the width of its feet swept down from `lift` m above them to `drop` m below.
-   * Null if there is none, or only something steeper than BEAR.maxSlope.
-   */
-  ground(lift: number, drop: number, walkable = true): GroundHit | null {
-    const r = BEAR.radius - 0.05;
-    castPos.x = this.feet.x;
-    castPos.y = this.feet.y + lift + r;
-    castPos.z = this.feet.z;
-    const hit = this.world.castShape(castPos, IDENTITY, DOWN, this.ball, 0, lift + drop, true, undefined, BEAR_MEETS,
-      undefined, undefined, this.skip);
-    if (!hit) return null;
-    const n = hit.normal1;
-    if (walkable && n.y < cos((BEAR.maxSlope * PI) / 180)) return null;
-    // The ball's lowest point where it came to rest: the ground under the feet. Started inside something, the top of
-    // what it found is at least as high as it looked from.
-    const y = hit.time_of_impact > 0 ? castPos.y - r - hit.time_of_impact : this.feet.y + lift;
-    return { y, normal: { x: n.x, y: n.y, z: n.z }, collider: hit.collider, body: hit.collider.parent() };
   }
 
   /** The first thing a ray from (x, y, z) along the unit (dx, dy, dz) meets within `length` m. */
@@ -177,7 +147,48 @@ export class BearBody {
     };
   }
 
-  /** From now on keeps the bear's pose in `body`'s frame (null: fixed in the world). */
+  /** The top of whatever is under (x, z) between the heights `top` and `bottom`, or null. */
+  down(x: number, z: number, top: number, bottom: number): RayHit | null {
+    return top > bottom ? this.cast(x, top, z, 0, -1, 0, top - bottom) : null;
+  }
+
+  /**
+   * Pushes the capsule out sideways from anything that moved into it (a raft drifting onto a swimming bear): the
+   * controller only stops it walking into things, it does not free it from what it starts inside.
+   */
+  depenetrate(): void {
+    const r = BEAR.radius;
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false;
+      for (const up of [r, BEAR.height / 2, BEAR.height - r]) {
+        probe.x = this.feet.x;
+        probe.y = this.feet.y + BEAR.skin + up;
+        probe.z = this.feet.z;
+        // The nearest point on the nearest surface, and whether the capsule's axis is inside that collider.
+        const hit = this.world.projectPoint(probe, false, undefined, BEAR_MEETS, undefined, undefined, this.skip);
+        if (!hit) continue;
+        let dx = probe.x - hit.point.x, dy = probe.y - hit.point.y, dz = probe.z - hit.point.z;
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d < 1e-6) continue;
+        if (hit.isInside) {
+          dx = -dx;
+          dy = -dy;
+          dz = -dz;
+        } else if (d >= r) {
+          continue;
+        }
+        // Out sideways only: what is under or over it is the ground's and the jump's business.
+        const flat = Math.sqrt(dx * dx + dz * dz);
+        if (flat < 0.5 * d) continue;
+        const depth = hit.isInside ? d + r : r - d;
+        this.place(this.feet.x + (dx / flat) * depth, this.feet.y, this.feet.z + (dz / flat) * depth);
+        moved = true;
+      }
+      if (!moved) return;
+    }
+  }
+
+  /** From now on keeps the bear's pose in `body`'s frame (null, or a body that is not dynamic: in the world). */
   ride(body: RigidBody | null): void {
     this.frame = body && body.isDynamic() ? body : null;
     this.keep();
@@ -186,11 +197,36 @@ export class BearBody {
   /** Takes the local pose from the world pose, after the bear moved itself. */
   keep(): void {
     const b = this.frame;
-    if (!b) return;
+    if (!b) {
+      this.local.x = this.feet.x;
+      this.local.y = this.feet.y;
+      this.local.z = this.feet.z;
+      this.localYaw = this.yaw;
+      return;
+    }
     const t = b.translation(), q = b.rotation();
     rotate({ x: -q.x, y: -q.y, z: -q.z, w: q.w }, this.feet.x - t.x, this.feet.y - t.y, this.feet.z - t.z, this.local);
     this.frameYaw = yawOfQuat(q);
     this.localYaw = wrapAngle(this.yaw - this.frameYaw);
+  }
+
+  /** Sets the pose in the frame body's frame (the world's, without one) and puts the bear there. */
+  setLocal(x: number, y: number, z: number, yaw: number): void {
+    this.local.x = x;
+    this.local.y = y;
+    this.local.z = z;
+    this.localYaw = yaw;
+    const b = this.frame;
+    if (!b) {
+      this.yaw = yaw;
+      this.place(x, y, z);
+      return;
+    }
+    const t = b.translation(), q = b.rotation();
+    rotate(q, x, y, z, tmp);
+    this.frameYaw = yawOfQuat(q);
+    this.yaw = wrapAngle(yaw + this.frameYaw);
+    this.place(t.x + tmp.x, t.y + tmp.y, t.z + tmp.z);
   }
 
   /**
@@ -212,6 +248,28 @@ export class BearBody {
     this.yaw = wrapAngle(this.localYaw + by);
     this.place(t.x + tmp.x, t.y + tmp.y, t.z + tmp.z);
     return turn;
+  }
+
+  /** A point in the frame body's frame (the world's, without one), in the world. */
+  toWorld(x: number, y: number, z: number, out: Vec3): Vec3 {
+    const b = this.frame;
+    if (!b) {
+      out.x = x;
+      out.y = y;
+      out.z = z;
+      return out;
+    }
+    const t = b.translation();
+    rotate(b.rotation(), x, y, z, out);
+    out.x += t.x;
+    out.y += t.y;
+    out.z += t.z;
+    return out;
+  }
+
+  /** The frame body's yaw (0 without one). */
+  frameYawNow(): number {
+    return this.frame ? yawOfQuat(this.frame.rotation()) : 0;
   }
 
   /** The velocity (world) of the point `p` of body `b`, into `out`. */

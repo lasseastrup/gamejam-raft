@@ -141,7 +141,7 @@ export class Raft {
   water: HullWater;
   tiller: Tiller;
   ballast: Ballast[];
-  /** kg: pieces, the tiller and ballast, without riders. */
+  /** kg: pieces, the tiller, nets, ballast and the packages held on the deck, without the bear. */
   mass: number;
   /** Every collider and the slot whose cell takes its knocks: cells, the post (its cell) and crates (the cell under). */
   contacts: SlotCollider[] = [];

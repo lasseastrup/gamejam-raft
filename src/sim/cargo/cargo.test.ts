@@ -80,12 +80,13 @@ describe('cargo', () => {
     expect(end[0].condition).toBe(1);
     expect(end[1].condition).toBe(0);
     // Loose, the rest carry on toward the bow when the raft stops: what stays aboard slides there, the chickens at
-    // the bow corner go over the side.
+    // the bow corner go over the side. (The crash also throws the bear forward, which changes how the raft pitches:
+    // the light letters slide about 0.25 m.)
     let slid = 0;
     for (const id of [2, 3, 4, 5]) {
       if (end[id].where !== 'aboard') continue;
       slid++;
-      expect(start[id].deck!.z - end[id].deck!.z).toBeGreaterThan(0.3);
+      expect(start[id].deck!.z - end[id].deck!.z).toBeGreaterThan(0.2);
       // Come to rest, it stays there.
       expect(moved(end[id], settled[id])).toBeLessThan(0.02);
     }
