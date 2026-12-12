@@ -45,8 +45,12 @@ export const TILLER = {
   /** m/s: how fast the bear sweeps the blade sideways, and how fast sculling drives it fore and aft. */
   sweepSpeed: 3,
   scullSpeed: 2.5,
-  /** m: where the bear stands to work it, forward of the post, and how near it must be for Use to take it. */
-  grip: 0.6,
+  /**
+   * m: where the bear stands to work it, forward of the post and to its right, so its paws meet the drawn oar's handle
+   * (M2 measured it on the rigged bear), and how near that spot it must be for Use to take it.
+   */
+  grip: 0.47,
+  gripSide: 0.45,
   reachToUse: 1.2,
   /** s: about how long the bear takes to step to the grip. */
   stepTime: 0.3,

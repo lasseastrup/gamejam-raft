@@ -3,11 +3,13 @@
 // it exactly as it does the raft (physics/water.ts): a log rides low, a barrel high, and both drift with the current
 // and catch on rocks. A piece just broken off passes through the raft until it is clear of it (GROUPS in
 // raft/raft.ts); driftwood meets it from the start. Driftwood waits where it lies, caught in the slack water, until the
-// raft draws near (DRIFTWOOD in rules/river.ts). Each keeps its cells' HP for when the bear builds them in (M3b).
+// raft draws near (DRIFTWOOD in rules/river.ts). Each keeps its cells' HP for when the bear builds it in. A single
+// cell the bear takes up leaves the world while it is in its paws (src/sim/sim.ts takeAfloat); set down or let go, it
+// is a loose piece again.
 import { quatOfYaw } from '../core/frames.ts';
 import { HullWater, restDeckY } from '../physics/water.ts';
 import { type Collider, RAPIER, type RigidBody, type World } from '../physics/rapier.ts';
-import { PIECES } from '../rules/pieces.ts';
+import { type PieceName, PIECES } from '../rules/pieces.ts';
 import { BODY } from '../rules/raft.ts';
 import { DRIFTWOOD } from '../rules/river.ts';
 import type { RiverSample } from '../river/field.ts';
@@ -21,8 +23,8 @@ const force = { x: 0, y: 0, z: 0 };
 export class Loose {
   /** Counts up through a run, so the view can tell pieces apart from one snapshot to the next. */
   readonly id: number;
-  /** Broken off the raft, or lying in the river from the start (driftwood). */
-  readonly from: 'raft' | 'river';
+  /** Broken off the raft, lying in the river from the start (driftwood), or set down by the bear. */
+  readonly from: 'raft' | 'river' | 'bear';
   readonly body: RigidBody;
   readonly hull: Hull;
   readonly water: HullWater;
@@ -34,12 +36,10 @@ export class Loose {
   solid: boolean;
   /** Where driftwood waits, caught in the slack water, until the raft draws near; null once it floats free. */
   snag: { x: number; z: number } | null = null;
-  /** In the bear's paws: it touches nothing and the water leaves it alone until it is set down (bear/carry.ts). */
-  held = false;
   private readonly colliders: Collider[];
 
   /** Built where it starts (`at`, `q`), so Rapier works out its centre of mass there. */
-  private constructor(world: World, id: number, from: 'raft' | 'river', fragment: Fragment, segment: number,
+  private constructor(world: World, id: number, from: Loose['from'], fragment: Fragment, segment: number,
     at: { x: number; y: number; z: number }, q: { x: number; y: number; z: number; w: number }) {
     this.id = id;
     this.from = from;
@@ -48,7 +48,7 @@ export class Loose {
     this.centre = middleOf(this.hull);
     this.water = new HullWater(this.hull);
     this.water.segment = segment;
-    this.solid = from === 'river';
+    this.solid = from !== 'raft';
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(at.x, at.y, at.z)
       .setRotation(q)
@@ -91,27 +91,15 @@ export class Loose {
     return l;
   }
 
-  /** The bear lifts it: kinematic, meeting nothing, placed by carryTo until setDown. */
-  lift(): void {
-    this.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
-    for (const c of this.colliders) c.setCollisionGroups(0);
-    this.snag = null;
-    this.held = true;
-  }
-
-  /** Puts a lifted piece at (x, y, z) in the world, turned `q`. */
-  carryTo(x: number, y: number, z: number, q: { x: number; y: number; z: number; w: number }): void {
-    this.body.setTranslation({ x, y, z }, true);
-    this.body.setRotation(q, true);
-  }
-
-  /** The bear lets go of it where it is, moving at `v`: a body of its own again, meeting everything. */
-  setDown(v: { x: number; y: number; z: number }): void {
-    this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
-    this.held = false;
-    this.harden();
-    this.body.setLinvel(v, true);
-    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  /**
+   * A float piece the bear set down or let go of: its cell's middle at `at` (the deck's top, as a cell's frame has it),
+   * turned `yaw`, moving at `v`, meeting everything from the start.
+   */
+  static setDown(world: World, id: number, piece: PieceName, hp: number, at: { x: number; y: number; z: number }, yaw: number,
+    v: { x: number; y: number; z: number }, segment: number): Loose {
+    const l = new Loose(world, id, 'bear', { layout: [PIECES[piece].letter], hp: [hp] }, segment, at, quatOfYaw(yaw));
+    l.body.setLinvel(v, true);
+    return l;
   }
 
   /** From now on it meets the raft. */

@@ -28,7 +28,12 @@ What the bear earns buys better pieces and boons for the next morning.
 
 - **Post office (start).** The bear builds its raft in the slipway from the starter pile and picks 3 of 5 offered
   contracts. Then it loads them, pulls the lever and slides into the river. The clock does not run while building
-  here.
+  here. Built (M3b): every run starts here, the bear on the jetty by the pile and a 3-wide, 2-long log raft held in
+  the slip (`POST_OFFICE`, `rules/build.ts`). Grab takes a piece off the pile; carried, its ghost shows on the raft,
+  green where it may go and red where not; Grab builds it in there. Nothing is built on the jetty's side. The office's
+  contract board is open from the start and stays open until it is closed or the lever is pulled, and the page holds
+  the bear still while it is open, so a player picks first and then builds; a bot builds first, then picks. Use at
+  the lever is the launch (`Sim.launch`): the raft goes, the board closes and the clock starts.
 - **Stretches** (about 300 m, 1.5 to 2.5 minutes each). There are 5 in a full run, and the M4 prototype has 3. Each
   is a seeded chain of river segments ([§5](#5-the-river)) with docks to deliver to and driftwood to catch.
 - **Landings** sit between stretches, on a calm pool with a trading post. Here the bear:
@@ -105,7 +110,8 @@ real bear is several times as strong as a rower; this one is tuned for play. Mea
 
 Rowing ahead takes the starter raft about 1.1 m/s faster than the water, and back-rowing about 1 m/s slower. Either
 way, a raft crosses the current only by rowing at an angle, and slowly, so steering means reading the river ahead.
-Use takes the tiller within 1.2 m of its grip (0.6 m forward of the post), and the bear steps to the grip.
+Use takes the tiller within 1.2 m of its grip, and the bear steps to the grip: 0.47 m forward of the post and 0.45 m
+to its right, where its paws meet the oar's handle as it sweeps (M3b).
 
 **Off the tiller the raft drifts.** It goes where the current takes it, slowly spinning in the shear. Every trip
 away from the tiller is a bet: that parcel, or the rock coming up?
@@ -120,9 +126,9 @@ away from the tiller is a bet: that parcel, or the rock coming up?
 - **Rescue.** If the bear is more than 40 m from the raft for 15 s, a heron drops it back aboard and keeps one
   random package as its fee. The bear never drowns.
 
-All of this is built (M2, [BEAR §4](BEAR.md#4-the-controller)) and drawn by a stand-in capsule until the rigged
-bear arrives. Still to come with their features: placing pieces in snap slots (the builder), the arc snapping onto
-baskets (docks), and the anchor and sail stations.
+All of this is built (M2, [BEAR §4](BEAR.md#4-the-controller)), and since M3b the rigged bear plays it in the game,
+and builds the raft by hand at the post office. Still to come with their features: the arc snapping onto baskets
+(docks), and the anchor and sail stations.
 
 ## 4. The raft: health, cargo bay and speed in one grid
 
@@ -489,7 +495,10 @@ A river camera sits behind and above the raft (`src/render/camera.ts`; its yaw i
   it and the raft thin out (a screen-door fade) instead of filling a corner of the picture, and a low bridge's deck
   goes see-through round the bear while the raft passes under it, so a duck under the planks stays in view.
 - **Other views.** Building, while the raft is held in the post office's slip or stopped at a landing's post: 11 m
-  away, 52° up, turned toward the jetty or the post. Near a dock, from 45 m before it to 15 m past: up to 20 % wider,
+  away, 52° up. At a landing it leans toward the post. In the slip it frames the bear at work: it sits 60 % of the
+  way from the raft to the bear and pulls back 0.7 m for every metre between them, so a bear fetching from the far
+  end of the pile, 8 m or more from the raft, stays in the picture with the raft (its middle no lower than 83 % of
+  the way down a landscape screen). Near a dock, from 45 m before it to 15 m past: up to 20 % wider,
   and sliding toward the basket so the throw is in view. When the bear is more than 4 m from the raft (overboard,
   ashore) it leans toward the bear and widens.
 - **Shake.** Big hits shake it: each hit adds trauma by its speed (none below 0.8 m/s, full at 4 m/s), a cell broken

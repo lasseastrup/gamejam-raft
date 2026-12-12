@@ -25,7 +25,7 @@ describe('Sim', () => {
   });
 
   it('floats: the raft settles at the surface and stays there', async () => {
-    const sim = await Sim.create({ seed: 1 });
+    const sim = await Sim.create({ seed: 1, scenario: 'drift' });
     for (let i = 0; i < ticksFor(10); i++) sim.step(NEUTRAL);
     const obs = sim.observe();
     const surface = sim.river.centre(obs.raft.s).y;
@@ -43,7 +43,7 @@ describe('Sim', () => {
   });
 
   it('is carried by the current: an idle raft drifts downstream', async () => {
-    const sim = await Sim.create({ seed: 1 });
+    const sim = await Sim.create({ seed: 1, scenario: 'drift' });
     const start = sim.observe().raft.s;
     for (let i = 0; i < ticksFor(20); i++) sim.step(NEUTRAL);
     const obs = sim.observe();
@@ -54,7 +54,7 @@ describe('Sim', () => {
 
   it('at the tiller, right on the stick turns the raft right and left turns it left', async () => {
     const yawAfter = async (mx: number) => {
-      const sim = await Sim.create({ seed: 1 });
+      const sim = await Sim.create({ seed: 1, scenario: 'drift' });
       sim.step({ ...NEUTRAL, buttons: BTN.USE });
       for (let i = 0; i < ticksFor(3); i++) sim.step({ mx, my: 0, buttons: 0, aim: 0 });
       const yaw = sim.observe().raft.yaw;
@@ -82,7 +82,7 @@ describe('Sim', () => {
 
   it('rowing ahead makes the raft outrun the water, and back-rowing holds it back', async () => {
     const travelled = async (my: number) => {
-      const sim = await Sim.create({ seed: 1 });
+      const sim = await Sim.create({ seed: 1, scenario: 'drift' });
       sim.step({ ...NEUTRAL, buttons: BTN.USE });
       for (let i = 0; i < ticksFor(15); i++) sim.step({ mx: 0, my, buttons: 0, aim: 0 });
       const s = sim.observe().raft.s;
@@ -96,7 +96,7 @@ describe('Sim', () => {
 
   it('held still, the oar keeps the stern from sliding: a spun raft slows faster while the bear holds it', async () => {
     const spinAfter = async (letGo: boolean) => {
-      const sim = await Sim.create({ seed: 1 });
+      const sim = await Sim.create({ seed: 1, scenario: 'drift' });
       sim.step({ ...NEUTRAL, buttons: BTN.USE });
       for (let i = 0; i < ticksFor(1.5); i++) sim.step({ mx: 1, my: 0, buttons: 0, aim: 0 });
       if (letGo) sim.step({ ...NEUTRAL, buttons: BTN.USE });
@@ -125,7 +125,7 @@ describe('Sim', () => {
   });
 
   it('Use takes the tiller and lets it go, once per press however long it is held', async () => {
-    const sim = await Sim.create({ seed: 1 });
+    const sim = await Sim.create({ seed: 1, scenario: 'drift' });
     for (let i = 0; i < 10; i++) sim.step({ ...NEUTRAL, buttons: BTN.USE });
     expect(sim.observe().bear.steering).toBe(true);
     sim.step(NEUTRAL);
@@ -135,7 +135,7 @@ describe('Sim', () => {
   });
 
   it('away from the tiller, the stick walks the bear over the deck and leaves the raft to the river', async () => {
-    const sim = await Sim.create({ seed: 1 });
+    const sim = await Sim.create({ seed: 1, scenario: 'drift' });
     const start = sim.observe().bear;
     for (let i = 0; i < ticksFor(0.5); i++) sim.step({ mx: 1, my: 0, buttons: 0, aim: 0 });
     const walked = sim.observe().bear;
@@ -183,6 +183,6 @@ describe('Sim', () => {
   });
 
   it('refuses unknown scenarios with a helpful message', async () => {
-    await expect(Sim.create({ seed: 1, scenario: 'nope' })).rejects.toThrow(/known: drift/);
+    await expect(Sim.create({ seed: 1, scenario: 'nope' })).rejects.toThrow(/known: .*drift/);
   });
 });

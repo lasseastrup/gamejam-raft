@@ -60,7 +60,7 @@ export class BearBody {
     this.yaw = yaw;
     const half = BEAR.height / 2 - BEAR.radius;
     this.collider = world.createCollider(RAPIER.ColliderDesc.capsule(half, BEAR.radius)
-      .setTranslation(feet.x, feet.y + BEAR.height / 2 + BEAR.skin, feet.z)
+      .setTranslation(feet.x, feet.y + BEAR.height / 2 + BEAR.skin + BEAR.hover, feet.z)
       .setCollisionGroups(BEAR_GROUP << 16));
     const c = world.createCharacterController(BEAR.skin);
     c.setUp({ x: 0, y: 1, z: 0 });
@@ -82,7 +82,7 @@ export class BearBody {
   /** Puts the capsule over the feet. */
   sync(): void {
     tmp.x = this.feet.x;
-    tmp.y = this.feet.y + BEAR.height / 2 + BEAR.skin;
+    tmp.y = this.feet.y + BEAR.height / 2 + BEAR.skin + BEAR.hover;
     tmp.z = this.feet.z;
     this.collider.setTranslation(tmp);
   }
@@ -162,7 +162,7 @@ export class BearBody {
       let moved = false;
       for (const up of [r, BEAR.height / 2, BEAR.height - r]) {
         probe.x = this.feet.x;
-        probe.y = this.feet.y + BEAR.skin + up;
+        probe.y = this.feet.y + BEAR.skin + BEAR.hover + up;
         probe.z = this.feet.z;
         // The nearest point on the nearest surface, and whether the capsule's axis is inside that collider.
         const hit = this.world.projectPoint(probe, false, undefined, BEAR_MEETS, undefined, undefined, this.skip);
@@ -193,6 +193,18 @@ export class BearBody {
     // A moving body, dynamic or kinematic (a raft held in the slip), carries the bear; fixed ones are the world.
     this.frame = body && !body.isFixed() ? body : null;
     this.keep();
+  }
+
+  /**
+   * Lets go of a frame body that has left the world (culled, or taken from under its feet), before anything asks that
+   * body where it is: Rapier traps on a removed body. Returns true if it let go.
+   */
+  dropGone(): boolean {
+    const b = this.frame;
+    if (!b || this.world.getRigidBody(b.handle)) return false;
+    this.frame = null;
+    this.keep();
+    return true;
   }
 
   /** Takes the local pose from the world pose, after the bear moved itself. */
@@ -236,11 +248,7 @@ export class BearBody {
    */
   follow(): number {
     const b = this.frame;
-    if (!b) return 0;
-    if (!this.world.getRigidBody(b.handle)) {
-      this.frame = null;
-      return 0;
-    }
+    if (!b || this.dropGone()) return 0;
     const t = b.translation(), q = b.rotation();
     rotate(q, this.local.x, this.local.y, this.local.z, tmp);
     const by = yawOfQuat(q);

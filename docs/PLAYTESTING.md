@@ -33,7 +33,7 @@ the most important document after the architecture. Commands marked with a miles
 | `npm run check` | What every agent runs before calling work done: typecheck, checks, tests, `npm run balance -- --quick`, build, smoke on the build. About 50 s. `--software` for SwiftShader, `--no-smoke` without a browser (say so). |
 | `npm run shots [-- --compare]` | The look gallery: 26 fixed shots in about 70 s, one sheet, and before/after diffs against the approved shots ([§6](#6-the-look-gallery)) |
 | `npm run perf` | The budgets: the game and the water lab on `high` at 1080p in a headed Chrome placed off-screen, three samples each, and the draw calls and triangles of `medium` and the emulated phone ([§4](#4-browser-playtests)) |
-| `npm run balance` | The bots on 1,000 generated rivers, spread over worker threads (about 8 minutes on 24 cores), and the river invariants on every one. It reports outcomes and where on the river failures happened, writes `tmp/balance/report.md`, and fails on a broken invariant or a missed done line. `--quick` (24 seeds, the helmsman twice for determinism, idle and chaos, invariants over 200 seeds, about 20 s) is what `npm run check` runs. `--seeds 1-200 --bots helmsman,chaos --scenario barrels` picks. |
+| `npm run balance` | The bots on 1,000 generated rivers, spread over worker threads (about 8 minutes on 24 cores), and the river invariants on every one. It reports outcomes and where on the river failures happened, writes `tmp/balance/report.md`, and fails on a broken invariant or a missed done line. `--quick` (24 seeds, the helmsman twice for determinism, idle and chaos, invariants over 200 seeds, about 20 s) is what `npm run check` runs. `--seeds 1-200 --bots helmsman,chaos --scenario barrels` picks; `--workers 4` sets the threads (every core on a machine of up to 8, all but two above). |
 | `npm run art:bear` / `npm run verify:bear` | Build the bear (needs Blender 5.1 and the Featherless folder, `FEATHERLESS_DIR`), and check it: bones, clips, foot sliding at each gait's speed, soles, facing, and a contact sheet per clip in `tmp/bear/sheets/` ([BEAR §3](BEAR.md#3-the-retarget-pipeline)) |
 | `npm run camera -- --seeds 7,162 --label after [--phone] [--compare before]` | The river camera's gallery: the game's camera at the moments that test it (start, launch, the sharpest bend, a dock, the highest bank, fast water, a fall and the pool below it, a low bridge, the hardest knock) on any seeds, in `tmp/camera/<label>/` with a sheet and a side-by-side against another label ([§4](#4-browser-playtests)) |
 | `npm run filmstrip [-- --only jump,dive]` | The bear's filmstrips: every move and state in its playground, 8 frames 100 ms apart round each moment worth seeing, in `tmp/filmstrips/` ([§7](#7-dev-pages-and-scenarios)) |
@@ -79,7 +79,7 @@ the most important document after the architecture. Commands marked with a miles
   |---|---|
   | idle | Does nothing: the baseline, which proves the hazards bite. On generated rivers it drifts into rock gardens and rapids, where pins wear it down: on 1,000 seeds it gets through on 70 %, is wrecked on 8 % and capsizes on 3 % (over a waterfall the deck tips past 30°, the bear slides off it, and the raft, lighter at the stern, flips). On the other 19 % it ends stuck: pinned on rock or a bank by 1–2 m/s of water, which presses too lightly to wear it through. Its bear, standing by the tiller, stumbles in rough water and sometimes falls in; the heron brings it back. |
   | helmsman | Walks to the tiller and takes it (Use), swimming back and climbing aboard first if it is in the water, then works the oar as a player would. It plans a line 50 m ahead through the boulders, wide enough for its raft (`river/lines.ts`), and steers for where that line will be a few seconds on. Among rocks it back-ferries, the stern angled toward the line and the oar pulling back, which crosses fastest and slows the raft. In open water it rows ahead. Pinned on a rock, it back-rows and swings the stern toward the middle of the river. Everything goes through the oar's blade. |
-  | courier | Plays the run's loop (`bots/courier.ts`). At the post office it takes the three best-paying contracts. It steers as the helmsman does (`bots/helm.ts`), drawing its line toward a dock it has a package for (`LineQuery.prefer`), and 18 m above the dock leaves the tiller, fetches the package round whatever is in the way (`bots/deck.ts`, a walking grid over the deck), walks to the free spot nearest the basket, faces it and throws (the aim snaps onto the basket). A fragile package, and what is owed at the harbour, it delivers moored: it steers straight in for the last 15 m (`Helm.steer(obs, null, aimD)`), ties up with Use, throws from the still raft, and casts off. At each landing it ties up at the trading post, picks the boon it likes best (Tar Pot, Beaver Pal, Strong Arm, …), buys nets for its packages and logs for a worn raft, takes contracts by pay, nets what lies loose, and casts off. It reads `Observation.post` (docks, the deck's cells and nets) and picks with `InputFrame.choice`. Over 200 rivers it reaches the harbour on 83 % with 3.3 deliveries a run (2.8 of them into the basket). It does not yet catch driftwood or patch holes. |
+  | courier | Plays the run's loop (`bots/courier.ts`). At the post office it takes the three best-paying contracts (in a slipway once it has built the raft, as every bot does: `bots/office.ts`). It steers as the helmsman does (`bots/helm.ts`), drawing its line toward a dock it has a package for (`LineQuery.prefer`), and 18 m above the dock leaves the tiller, fetches the package round whatever is in the way (`bots/deck.ts`, a walking grid over the deck), walks to the free spot nearest the basket, faces it and throws (the aim snaps onto the basket). A fragile package, and what is owed at the harbour, it delivers moored: it steers straight in for the last 15 m (`Helm.steer(obs, null, aimD)`), ties up with Use, throws from the still raft, and casts off. At each landing it ties up at the trading post, picks the boon it likes best (Tar Pot, Beaver Pal, Strong Arm, …), buys nets for its packages and logs for a worn raft, takes contracts by pay, nets what lies loose, and casts off. It reads `Observation.post` (docks, the deck's cells and nets) and picks with `InputFrame.choice`. Over 200 rivers it reaches the harbour on 83 % with 3.3 deliveries a run (2.8 of them into the basket). It does not yet catch driftwood or patch holes. |
   | chaos | Random inputs from its own seeded stream, to find crashes and stuck states. |
 
 - **`npm run balance`** checks the done lines: on full runs of generated rivers the M4 targets of
@@ -212,25 +212,30 @@ yet built.
     the surface) for placing a camera.
 
   The pages below arrive with their milestones.
-- **`dev/bear.html`** (M2) is the bear's playground: ground with a runway, 0.2 m steps up to a 1.2 m landing, boxes
-  of 0.5 to 2 m to climb and hang from, 15° and 25° ramps, a pool with a shallow end and docks at three heights, and
-  a drifting, turning, rocking platform with a tiller that stands in for the raft. Letters, parcels and a crate lie
-  about (P tosses one at the bear, K knocks it over, J jolts it). Keys are the game's (WASD, Space, Shift, E, F, Q);
-  drag and wheel turn and pull the camera; the bar's buttons put the bear at each spot; V opens the **animation
+- **`dev/bear.html`** (M2, on the real controller since M3b) is the bear's playground: the real controller
+  (`src/sim/bear` in a `Sim`) in **the bear's yard**, the `yard` scenario, drawn by the game's own view. The yard is a
+  still pond (the `yard` river) with a quay 0.2 m above the water: a runway down its left side, a 2.2 m wall to jump
+  at and hang from (the paws reach 1.5 m over the feet, so a lower wall is caught only as the bear lands), a 1.15 m
+  box, four 0.15 m steps, a 15° ramp up onto a 1.2 m platform, a 2 m box, a shelf under 0.6 m of water off the quay's
+  right edge, then open water, where a 4 × 6 log raft lies still. Its blocks are fixed boxes the scenario stands in
+  the river (`src/sim/physics/blocks.ts`). Keys are the game's (WASD, Space, Shift, E, F, Q), the stick turned to
+  the orbit camera; R starts the spot again; drag and wheel turn and pull the camera; the bar's buttons give a
+  fresh yard with the bear at each spot (`YARD_SPOTS`, and the raft's `deck` and `tiller`); V opens the **animation
   viewer** (any clip at any time, scrubbed); backquote opens the debug menu ([§8](#8-debug-api-and-url-parameters)).
-  Until the controller lands (`src/sim/bear`, its own branch), a stand-in drives the bear (`dev/bear/mover.ts`):
-  Rapier's character controller and every state, with the moves' numbers from [BEAR §4](BEAR.md#4-the-controller)
-  but none of their care. Judge the animation on it, not the moves.
   - `window.__bear` drives it from a tool: `state()`, `pause()`, `step(n, input)`, `hold(input, ticks)`,
-    `reset(spot)`, `place(spot)`, `toss()`, `knock()`, `emote(name)`, `tune('BEAR_LOOK.fade', 0.1)`, `changes()`,
-    `tunables()`, `films()` and `film(name)`. `?paused` starts it paused, `?spot=pool` at a spot.
+    `reset(spot)`, `place(spot)` (both a fresh Sim; the raft's spots are `deck`, `aft`, `afloat` and `tiller`),
+    `emote(name)`, `tune('BEAR_LOOK.fade', 0.1)`, `changes()`, `tunables()`, `films()` and `film(name)`. `?paused`
+    starts it paused, `?spot=pool` at a spot, `?quality=` on a tier.
   - **Filmstrips:** `npm run filmstrip` plays the films in `dev/bear/films.ts` (one per move and state: walking to
-    sprinting, the skid, every jump, the pound, the dive and slide, hanging, shimmying and climbing, the teeter, steps
-    and ramps, wading and swimming, each carry, throwing, catching, putting down, the platform, the tiller, knocks,
-    stumbles, drops and the emotes) and writes `tmp/filmstrips/filmstrip-<film>-<n>.png`: 8 frames 100 ms apart round
-    each moment a film names (a take-off, a landing, a catch, a state's first tick, or a time), each frame labelled
-    with its time and the bear's state, and `index.html` with them all. About 5 s for all 42 films. It fails when a
-    film's moments never happen, and names the ones that did not.
+    sprinting, the skid, every jump, the pound, the dive and slide, hanging, shimmying and climbing, the climb out of
+    the water, the teeter, steps and the ramp, wading and swimming, each carry, throwing, putting down, the raft, the
+    tiller, a knock and a stumble, the 2 m drop and the emotes) and writes `tmp/filmstrips/filmstrip-<film>-<n>.png`:
+    8 frames 100 ms apart round each moment a film names (an event such as `tookOff:climbOut` or `pickedUp`, a
+    state's first tick such as `state:teeter`, or a time), each frame labelled with its time and the bear's state, and
+    `index.html` with them all. Each film is a fresh Sim from a spot in the yard (carries put a package aboard the raft
+    ahead of the bear); the knock and the stumble come from the `ram` and `strainer` scenarios, where a run's jolts do
+    it. About 15 s for all 42 films. It fails when a film's moments never happen, and names the ones that did not.
+    The controller cannot catch a thrown package except in a dive, so there is no catch film.
 - **`dev/raft.html`** is a pool with a raft, cargo and the builder.
 - **`dev/hud.html`** shows every state of the interface over a painted backdrop, with the game's own classes and
   a made-up run: the HUD (on foot, at the tiller, with gamepad glyphs, on touch, swimming), the pause card, the end
@@ -244,7 +249,8 @@ yet built.
 
   | Scenario | What it shows |
   |---|---|
-  | `drift` | The starter log raft at the top of the river, at rest: the whole run |
+  | `run` | The default since M3b: a run as it starts, at the post office (`POST_OFFICE`, `rules/build.ts`): the slipway on the left bank of the seed's head pool, a 3-wide, 2-long log raft held in the slip, six log bundles on the jetty's pile and the bear on the jetty by it. Build the pile in by hand, pull the lever and the river takes the raft. The office's contract board is open from the start; the lever closes it and starts the clock (`Sim.launch`). Every bot builds the raft to 3 × 4 with one routine (`bots/office.ts`), through inputs alone, and launches at about 22 s; the courier takes its contracts on the board before the lever |
+  | `drift` | The starter log raft at the top of the river, at rest, the bear at the tiller: the run without the building (the default until M3b; restarts in the smoke test keep it) |
   | `bend`, `narrows` | The starter raft moving with the water into the sample river's first bend, and just above its fast narrows |
   | `barrels` | Corner barrels under a plank deck: rides high, lists about 5.6° with the bear at a side |
   | `lopsided` | Logs left, planks right: lists toward the planks on its own |
@@ -274,6 +280,7 @@ yet built.
   | `jumps` | The bear in the middle of a 5 × 6 log raft at rest: room to run, jump, pound and dive (a long jump from the middle lands in the river) |
   | `carry` | Letters, a parcel and a stove by the bear on the starter raft, and a log afloat 0.85 m off its right side, all moving with the water: grab, put down, carry the stove (both paws, slow, no jumping), throw (2 m quick, 9 m fully aimed), pick the log out of the water |
   | `spin` | The starter raft spinning at 1.5 rad/s with the bear standing off its middle: it rides the turn without creeping |
+  | `yard` | The bear's yard on the still yard river (see `dev/bear.html` above): the quay with its course of fixed blocks, the shelf, open water and the raft lying still, the bear on the quay. It never ends (`endless`: no stuck, no timeout). The playground and the filmstrips run in it, the bear wherever a spot puts it (`start.ashore`) |
 
   | `dock-throw` | The starter raft moving with the water 30 m above the first dock, 3.5 m off its tip, with a parcel and letters for that dock on the deck and 20 coins: the courier throws both into the basket in about 40 s |
   | `mooring` | The starter raft drifting onto the first dock's tip, 1.8 m off it, the bear by the deck's front corner nearest the post, a parcel for that dock aboard: Use ties up (the raft holds there, and the stuck rule spares it), Use again casts off and the raft drifts on |
@@ -311,8 +318,8 @@ yet built.
 - **`window.__game`** is in every build, as in Triband-gamejam, so the deployed build can be playtested too. Its
   types are in `src/game/testing.ts`.
   - `state()`: a plain JSON summary (tick, time, seed, scenario, driver, phase, outcome, the raft with its river
-    position and how it floats, the bear's stand-in, the packages, the last 20 events, error counts; the bear joins
-    it with its milestone); `observe()`: what a bot sees;
+    position and how it floats, the bear, the packages, the last 20 events, error counts); `observe()`: what a bot
+    sees;
   - `pause()`, `resume()`, `step(n, input?)`, `advance(seconds)`, `speed(x)`, and `hold(input, ticks)` for scripted
     input on game time;
   - `reset({ seed, scenario, bot, unlocks })`, `setTime(hours)` (which also stops the sky following the run's
@@ -322,7 +329,7 @@ yet built.
     `state().post` is the run's loop (phase, clock, coins, the open board and its offers, contracts, boons,
     mooring) and `state().summary` the run's summary once it has ended;
   - `camera('follow' | 'wide' | 'top' | 'deck')`; `tune(key, value)` and `look()` for the look numbers in
-    `src/render/look.ts` (rules tuning comes with the debug menu in M2);
+    `src/render/look.ts` (the rules are tuned in the debug menu, below);
   - `metrics()`: fps, frame-time percentiles, render CPU time, sim milliseconds per tick, draw calls, triangles, live
     geometries and textures, tier and GPU; with `timing(true)`, the GPU's milliseconds per pass (`gpuMs`: opaque,
     ao, copy, water, bloom, composite, aa, total) and per frame (`gpuFrameMs`) where
@@ -349,8 +356,12 @@ yet built.
   - a dot on each changed value (click it to put the value back);
   - **Copy changes**, which gives JSON by file an agent writes back into the code; **Reset all**.
 
-  It is how the owner tunes feel by hand at the gates, and hands the result to an agent. It is built and in the bear
-  playground; the game's own backquote wiring comes with M3b.
+  It is how the owner tunes feel by hand at the gates, and hands the result to an agent. The game page builds it the
+  first time backquote is pressed (the rules, LOOK and BEAR_LOOK); the bear playground has it too. A run whose sim
+  rules differ from the code at any moment is **tuned**: its end card has a "Rules: Tuned" line and its replay keeps
+  what was changed (`Replay.tuned`, by rule path, the last value each was given), so a tuned replay is not mistaken
+  for the game's; `npm run replay` notes it. A run started on rules still changed is tuned from its first tick; Reset
+  all (or every dot) makes the next run plain again. Phones have no backquote key: the menu is a desktop tool.
 - **`?debug=render`** adds the GPU's milliseconds per pass to the `?debug` panel (frame times, draw calls,
   triangles, geometries, textures, the hash and how the raft floats), where the timer query exists: the first place
   to look when a frame goes over budget.

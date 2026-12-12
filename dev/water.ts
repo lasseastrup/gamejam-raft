@@ -32,7 +32,7 @@ const seed = num('seed', 1);
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const panel = document.getElementById('panel') as HTMLDivElement;
 const controlsRoot = document.getElementById('controls') as HTMLDivElement;
-const view = new View(canvas, quality(tier), gpu);
+const view = new View(canvas, quality(tier), gpu, '../models/bear.glb');
 view.setTiming(true);
 const orbit = new OrbitControls(view.rig.camera, canvas);
 orbit.enableDamping = true;

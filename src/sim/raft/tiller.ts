@@ -34,7 +34,10 @@ export function tillerPost(hull: Hull): { x: number; z: number } {
 }
 
 export class Tiller {
-  /** The post on the stern edge, and the grip where the bear stands to work the oar, in the raft's frame. */
+  /**
+   * The post on the stern edge, and the grip: where the bear stands to work the oar, forward of the post and to its
+   * right, so its paws meet the oar's handle. Both in the raft's frame.
+   */
   readonly post: { x: number; z: number };
   readonly grip: { x: number; z: number };
   /** Drawn only: the blade's swing toward the raft's right (rad), and how hard it is sculled aft (-1 to 1). */
@@ -49,7 +52,7 @@ export class Tiller {
   /** On the stern edge `post` (raft frame), by default where tillerPost puts it. */
   constructor(hull: Hull, post: { x: number; z: number } = tillerPost(hull)) {
     this.post = { x: post.x, z: post.z };
-    this.grip = { x: this.post.x, z: this.post.z - TILLER.grip };
+    this.grip = { x: this.post.x + TILLER.gripSide, z: this.post.z - TILLER.grip };
   }
 
   /** The blade's middle, in the raft's frame. */

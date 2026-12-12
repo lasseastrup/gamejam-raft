@@ -82,6 +82,11 @@ export class Hud {
   private endObs: Observation | null = null;
   private paused = false;
   private replayLink: string | null = null;
+  /** The run's rules were changed with the debug menu: the end card says so. */
+  private tuned = false;
+  /** The run time (s) the bear was first free to move, no board open (game.ts holds it still then); -1 till then. */
+  private freeAt = -1;
+  private seenTime = -1;
 
   constructor(parent: HTMLElement, debug: boolean) {
     this.root = el('div', 'hud');
@@ -146,7 +151,12 @@ export class Hud {
     }
     const label = `<b>${Math.max(0, Math.round(obs.raft.s))} m</b> <span class="of">of ${Math.round(course.finish)}</span> · ${obs.raft.speed.toFixed(1)} m/s`;
     if (label !== this.labelText) this.label.innerHTML = this.labelText = label;
-    const hint = this.hints && !obs.outcome ? this.hintFor(obs) : '';
+    // A new run starts its clock again. While a board is open the controls work its screen, not the bear: no hint.
+    if (obs.time < this.seenTime) this.freeAt = -1;
+    this.seenTime = obs.time;
+    const board = obs.post?.board ?? null;
+    if (this.freeAt < 0 && !board) this.freeAt = obs.time;
+    const hint = this.hints && !obs.outcome && !board ? this.hintFor(obs) : '';
     if (hint !== this.hintText) {
       this.hintText = hint;
       this.hint.innerHTML = hint;
@@ -199,14 +209,30 @@ export class Hud {
     if (bear.steering) return `At the tiller: left and right turn, up rows, down back-rows · Use${g('use')} lets go`;
     if (bear.canClimb) return `Jump${g('jump')} climbs out`;
     if (bear.swimming) return 'Swim back to the raft and jump by its edge';
+    // A piece to build in: its ghost on the raft says where it would go.
+    if (bear.carrying && bear.carrying.kind !== 'package') {
+      return obs.build.ghost?.valid
+        ? `Grab${g('grab')} builds it in where the ghost shows`
+        : `Face the raft till the ghost shows green · Grab${g('grab')} puts it down`;
+    }
     if (bear.carry === 'heavy') return `Grab${g('grab')} puts it down · too heavy to throw`;
     if (bear.carrying) return `Grab${g('grab')} puts it down · hold Throw${g('throw')} to aim, let go to throw`;
     if (bear.nearTiller) return `Use${g('use')} takes the tiller`;
     if (bear.nearUsable === 'mooring') return obs.post.moored >= 0 ? `Use${g('use')} casts off` : `Use${g('use')} ties up to the post`;
-    if (obs.time > OPENING_HINT_S) return '';
-    if (this.device === 'touch') return 'The stick runs · Jump, Grab and Throw · the tiller is at the stern';
-    const move = this.device === 'gamepad' ? 'The stick runs' : `${g('up')}${g('left')}${g('down')}${g('right')} run`;
-    return `${move} · Jump${g('jump')} · Grab${g('grab')} · Throw${g('throw')} · the tiller is at the stern`;
+    // At the post office: the pile in reach. The lever waits till the opening hint is down, since the bear starts beside
+    // it and the first thing to learn is to move and build, not to launch the bare raft.
+    const pile = bear.grabbables.some((x) => x.kind === 'pile' && x.inReach);
+    const lever = bear.nearUsable === 'lever';
+    if (pile) return `Grab${g('grab')} takes a piece off the pile${lever ? ` · Use${g('use')} pulls the lever: the raft goes` : ''}`;
+    // The opening hint from when the bear may move: a run at the post office opens on its contract board.
+    if (obs.time - this.freeAt <= OPENING_HINT_S) {
+      if (this.device === 'touch') return 'The stick runs · Jump, Grab and Throw · the tiller is at the stern';
+      const move = this.device === 'gamepad' ? 'The stick runs' : `${g('up')}${g('left')}${g('down')}${g('right')} run`;
+      return `${move} · Jump${g('jump')} · Grab${g('grab')} · Throw${g('throw')} · the tiller is at the stern`;
+    }
+    if (lever) return `Use${g('use')} pulls the lever: the raft goes`;
+    // Still in the slip: what the post office is for.
+    return obs.build.held ? 'Build the pile into the raft, then pull the lever by the slip' : '';
   }
 
   private showEnd(obs: Observation | null): void {
@@ -237,6 +263,7 @@ export class Hud {
       `<div><dt>Time</dt><dd>${formatTime(obs.time)}</dd></div>` +
       cargo +
       `<div><dt>River</dt><dd>No. ${obs.seed}</dd></div>` +
+      (this.tuned ? '<div class="tuned" title="Rules changed with the debug menu"><dt>Rules</dt><dd>Tuned</dd></div>' : '') +
       '</dl>';
     if (outcome !== 'finished' && finish > 0) {
       const left = Math.max(0, finish - Math.round(obs.raft.s));
@@ -258,6 +285,11 @@ export class Hud {
       this.endCard.append(a);
     }
     this.nav?.open(this.endScreen);
+  }
+
+  /** A tuned run (rules changed with the debug menu): marked on the end card. */
+  setTuned(tuned: boolean): void {
+    this.tuned = tuned;
   }
 
   /** With ?record, the end card offers the run's replay as a file. */
