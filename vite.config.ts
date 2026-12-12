@@ -9,6 +9,7 @@ const PAGES = {
   dev: root('./dev/index.html'),
   river: root('./dev/river.html'),
   bear: root('./dev/bear.html'),
+  water: root('./dev/water.html'),
 };
 
 export default defineConfig({

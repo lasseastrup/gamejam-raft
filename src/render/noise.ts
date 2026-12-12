@@ -1,7 +1,5 @@
-// Render-only noise: hills beyond the banks, scattering trees and rocks, the water's ripple texture. None of it
-// affects what happens, so it may use Math freely; it is still seeded, so every run of a seed looks the same.
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three';
-import { Rng } from '../sim/core/rng.ts';
+// Render-only noise: hills beyond the banks, scattering trees and rocks, the water's textures. None of it affects
+// what happens, so it may use Math freely; it is still seeded, so every run of a seed looks the same.
 
 function hash(ix: number, iy: number, seed: number): number {
   let h = Math.imul(ix, 0x27d4eb2d) ^ Math.imul(iy, 0x165667b1) ^ Math.imul(seed, 0x9e3779b1);
@@ -31,54 +29,4 @@ export function fbm(x: number, y: number, octaves = 4, seed = 0): number {
     f *= 2.03;
   }
   return sum / norm;
-}
-
-/**
- * A tileable ripple texture for the water: R and G hold the surface's slope (0.5 is flat), B a foam noise. The
- * ripples are a sum of sine waves with whole wave numbers, so the texture tiles exactly and looks like water rather
- * than blobs.
- */
-export function waterNormalTexture(size: number, seed = 11): DataTexture {
-  const rng = new Rng(seed, 'render:water-normals');
-  const waves: { kx: number; ky: number; amp: number; phase: number }[] = [];
-  while (waves.length < 44) {
-    const kx = rng.int(-22, 23), ky = rng.int(-22, 23);
-    const k = Math.hypot(kx, ky);
-    if (k < 2.5 || k > 22) continue;
-    waves.push({ kx, ky, amp: 1 / Math.pow(k, 1.35), phase: rng.range(0, Math.PI * 2) });
-  }
-  const sx = new Float32Array(size * size);
-  const sy = new Float32Array(size * size);
-  let maxSlope = 0;
-  for (let j = 0; j < size; j++) {
-    for (let i = 0; i < size; i++) {
-      let gx = 0, gy = 0;
-      for (const w of waves) {
-        const a = (2 * Math.PI * (w.kx * i + w.ky * j)) / size + w.phase;
-        const c = Math.cos(a) * w.amp * 2 * Math.PI;
-        gx += c * w.kx;
-        gy += c * w.ky;
-      }
-      sx[j * size + i] = gx;
-      sy[j * size + i] = gy;
-      maxSlope = Math.max(maxSlope, Math.abs(gx), Math.abs(gy));
-    }
-  }
-  const data = new Uint8Array(size * size * 4);
-  for (let p = 0; p < size * size; p++) {
-    const i = p % size, j = Math.floor(p / size);
-    const foam = (valueNoise((i / size) * 8, (j / size) * 8, seed, 8) * 0.6 + valueNoise((i / size) * 21, (j / size) * 21, seed + 3, 21) * 0.4);
-    data[p * 4] = Math.round(127.5 + (sx[p] / maxSlope) * 127);
-    data[p * 4 + 1] = Math.round(127.5 + (sy[p] / maxSlope) * 127);
-    data[p * 4 + 2] = Math.round(foam * 255);
-    data[p * 4 + 3] = 255;
-  }
-  const tex = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType);
-  tex.wrapS = tex.wrapT = RepeatWrapping;
-  tex.magFilter = LinearFilter;
-  tex.minFilter = LinearMipmapLinearFilter;
-  tex.generateMipmaps = true;
-  tex.anisotropy = 8;
-  tex.needsUpdate = true;
-  return tex;
 }

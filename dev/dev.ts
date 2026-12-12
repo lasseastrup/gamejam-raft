@@ -41,10 +41,16 @@ section('Bots', 'A bot plays the drift scenario while you watch.',
   BOTS.map((b) => [b, `?bot=${b}&seed=1`]));
 section('Quality tiers', 'Force a tier instead of detecting it.',
   TIERS.map((t) => [t, `?quality=${t}&seed=1&debug`]));
-section('Looks and tools', 'The light at other times of day, touch controls on a desktop, and the debug panel.', [
+section('The water lab', 'The river drawn by the game\'s renderer, with a slider for every look number, the times of day, the tiers and the water\'s debug views.', [
+  ['water lab', 'dev/water.html'],
+  ['water lab, phone tier', 'dev/water.html?quality=phone'],
+  ['water lab, the narrows', 'dev/water.html?scenario=narrows&camera=fast'],
+]);
+section('Looks and tools', 'The light at other times of day, touch controls on a desktop, the debug panel and the render timings.', [
   ['dawn', '?time=6.8&seed=1'],
   ['evening', '?time=18.5&seed=1'],
   ['touch', '?touch=1&seed=1'],
   ['debug panel', '?debug&seed=1'],
+  ['render timings', '?debug=render&seed=1'],
   ['record a replay', '?record'],
 ]);

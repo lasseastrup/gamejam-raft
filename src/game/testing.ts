@@ -56,6 +56,10 @@ export interface GameApi {
   look(): Record<string, number>;
   camera(mode?: CameraMode): CameraMode;
   metrics(): GameMetrics;
+  /** Forgets the frame times so far, so the next metrics() measure from now. */
+  resetMetrics(): void;
+  /** GPU timings per pass in metrics().gpuMs (the timer query costs a little, so it is off unless asked for). */
+  timing(on: boolean): void;
   hash(): string;
   record(): Replay | null;
   /** Plays a replay, or a run from `npm run sim` that carries one. */
@@ -167,6 +171,12 @@ export function installTestApi(game: Game, restartSeed: () => number, ready: Pro
         game.view.rig.snap();
       }
       return game.view.rig.mode;
+    },
+    resetMetrics() {
+      game.view.resetMetrics();
+    },
+    timing(on) {
+      game.view.setTiming(on);
     },
     metrics() {
       return { ...game.view.metrics(), simTickMs: Math.round(game.takeSimMs() * 1000) / 1000 };

@@ -1,45 +1,88 @@
-// The look's numbers: light, sky, haze and water. They change only how things are drawn, never what happens, so
-// agents and the owner can tune them live (window.__game.tune('exposure', 0.14)) and write the result back here.
+// The look's numbers: light, sky, haze, water and grading. They change only how things are drawn, never what happens,
+// so agents and the owner can tune them live (window.__game.tune('exposure', 0.14), or the sliders in
+// dev/water.html) and write the result back here.
 //
 // The units are the sky's: Sky.js draws the horizon at a radiance of about 6, so the sun's light is about 30 and the
 // exposure about 0.1 (docs/LOOK.md §3).
 
-export const LOOK = {
-  /** Tone-mapping exposure (AgX) at the reference light level. */
-  exposure: 0.12,
-  /** The light level (sun on level ground plus sky, as luminance) where `exposure` applies: mid-morning. */
-  exposureRef: 30,
-  /** How far the exposure follows the light as it fades: 0 not at all, 1 fully (dawn as bright as noon). */
-  exposureAdapt: 0.6,
-  /** The sun's light at full height. */
-  sun: 32,
-  /** How much of the sky's own light reaches surfaces (1 is physically matched). */
-  env: 1,
-  /** Light bounced up from the ground onto undersides. */
-  bounce: 3,
-  /** m: where haze starts and where it has swallowed everything. */
-  fogNear: 70,
-  fogFar: 950,
-  /** Sky.js's atmosphere. */
-  turbidity: 4.5,
-  rayleigh: 1.4,
-  mie: 0.004,
-  mieG: 0.82,
-  cloudCoverage: 0.38,
-  /** The water's own colour: how much of each channel it scatters back. */
-  waterR: 0.012,
-  waterG: 0.048,
-  waterB: 0.044,
-  /** Per metre of water, how quickly its own colour hides the bed. */
-  waterBody: 0.75,
-  /** How strongly the ripples tilt the surface. */
-  ripples: 1,
-  /** How white the foam is. */
-  foam: 0.75,
-};
+export interface LookSpec {
+  /** The value the game starts with. */
+  v: number;
+  min: number;
+  max: number;
+  /** The lab's panel groups sliders by this. */
+  group: 'Light' | 'Sky' | 'Air' | 'Water' | 'Surface' | 'Foam' | 'Post';
+  /** What it does, for the lab's tooltips. */
+  note: string;
+}
 
-export type LookKey = keyof typeof LOOK;
+export const LOOK_SPEC = {
+  exposure: { v: 0.12, min: 0.02, max: 0.5, group: 'Light', note: 'Tone-mapping exposure at the reference light level' },
+  exposureRef: { v: 30, min: 5, max: 80, group: 'Light', note: 'The light level (sun on level ground plus sky, as luminance) where exposure applies: mid-morning' },
+  exposureAdapt: { v: 0.6, min: 0, max: 1, group: 'Light', note: 'How far the exposure follows the light as it fades: 0 not at all, 1 fully' },
+  sun: { v: 32, min: 0, max: 80, group: 'Light', note: "The sun's light at full height" },
+  env: { v: 1, min: 0, max: 3, group: 'Light', note: "How much of the sky's own light reaches surfaces (1 is physically matched)" },
+  bounce: { v: 3, min: 0, max: 8, group: 'Light', note: 'Light bounced up from the ground onto undersides' },
+  shadowSoft: { v: 1.6, min: 0.5, max: 6, group: 'Light', note: 'Shadow filter radius in texels' },
+
+  turbidity: { v: 4.5, min: 1, max: 20, group: 'Sky', note: "Sky.js's haziness" },
+  rayleigh: { v: 1.4, min: 0, max: 4, group: 'Sky', note: 'Blue scattering' },
+  mie: { v: 0.004, min: 0, max: 0.05, group: 'Sky', note: 'Haze around the sun' },
+  mieG: { v: 0.82, min: 0, max: 0.999, group: 'Sky', note: 'How tight the glow round the sun is' },
+  cloudCoverage: { v: 0.38, min: 0, max: 1, group: 'Sky', note: 'Clouds' },
+
+  fogNear: { v: 70, min: 0, max: 400, group: 'Air', note: 'm: where the distance haze starts' },
+  fogFar: { v: 3200, min: 200, max: 8000, group: 'Air', note: 'm: where the haze has swallowed 70 % of the view' },
+  mist: { v: 0.0003, min: 0, max: 0.02, group: 'Air', note: 'Valley mist: density per metre at the river' },
+  mistHeight: { v: 9, min: 1, max: 60, group: 'Air', note: 'm: how high the mist reaches above the river (its scale height)' },
+  mistDawn: { v: 9, min: 0, max: 30, group: 'Air', note: 'How much thicker the mist is at dawn' },
+  sunGlow: { v: 0.6, min: 0, max: 2, group: 'Air', note: 'Haze lit by the sun when looking toward it' },
+
+  absorbR: { v: 0.5, min: 0, max: 3, group: 'Water', note: '1/m: how fast the water takes red out of the light' },
+  absorbG: { v: 0.13, min: 0, max: 3, group: 'Water', note: '1/m: green' },
+  absorbB: { v: 0.26, min: 0, max: 3, group: 'Water', note: '1/m: blue' },
+  waterR: { v: 0.008, min: 0, max: 0.2, group: 'Water', note: "The water body's own colour, scattered back: red" },
+  waterG: { v: 0.032, min: 0, max: 0.2, group: 'Water', note: 'green' },
+  waterB: { v: 0.026, min: 0, max: 0.2, group: 'Water', note: 'blue' },
+  waterDown: { v: 0.6, min: 0, max: 2, group: 'Water', note: 'How much the light going down to the bed is absorbed too' },
+  refract: { v: 0.9, min: 0, max: 4, group: 'Water', note: 'How far the ripples bend what is seen under the water' },
+  shoreFade: { v: 0.18, min: 0.01, max: 1, group: 'Water', note: 'm of water over which the shore fades in' },
+  caustics: { v: 0.9, min: 0, max: 3, group: 'Water', note: 'Caustics on the riverbed' },
+
+  ripples: { v: 1, min: 0, max: 3, group: 'Surface', note: 'How strongly the ripples tilt the surface' },
+  roughness: { v: 0.2, min: 0.05, max: 0.6, group: 'Surface', note: "The glitter's roughness" },
+  glint: { v: 1, min: 0, max: 4, group: 'Surface', note: 'Sun glitter' },
+  reflect: { v: 1, min: 0, max: 2, group: 'Surface', note: 'Reflections' },
+  ssr: { v: 1, min: 0, max: 1, group: 'Surface', note: 'Screen-space reflections of banks, trees and raft' },
+  wake: { v: 1, min: 0, max: 4, group: 'Surface', note: 'How strongly wakes and splashes tilt the surface' },
+
+  foam: { v: 0.75, min: 0, max: 1.5, group: 'Foam', note: 'How white the foam is' },
+  foamAmount: { v: 1, min: 0, max: 2, group: 'Foam', note: 'How much white water the field makes' },
+  foamScale: { v: 1, min: 0.3, max: 3, group: 'Foam', note: "The size of the foam's lace" },
+
+  bloom: { v: 0.05, min: 0, max: 0.4, group: 'Post', note: 'Bloom strength' },
+  bloomThreshold: { v: 1.2, min: 0, max: 6, group: 'Post', note: 'Exposed brightness where bloom starts' },
+  ao: { v: 1, min: 0, max: 2, group: 'Post', note: 'Ambient occlusion strength' },
+  toneMap: { v: 0, min: 0, max: 1, group: 'Post', note: 'Tone mapping: 0 AgX, 1 Neutral' },
+  saturation: { v: 1.2, min: 0, max: 2, group: 'Post', note: 'Grading: colour saturation' },
+  contrast: { v: 0.2, min: -0.5, max: 0.8, group: 'Post', note: 'Grading: S-curve contrast' },
+  warmth: { v: 0.03, min: -0.3, max: 0.3, group: 'Post', note: 'Grading: warm (+) or cool (−) white balance' },
+  shadowTint: { v: 0.04, min: -0.2, max: 0.3, group: 'Post', note: 'Grading: cool shadows (+), warm highlights' },
+  vignette: { v: 0.18, min: 0, max: 1, group: 'Post', note: 'Darker corners' },
+} satisfies Record<string, LookSpec>;
+
+export type LookKey = keyof typeof LOOK_SPEC;
+
+/** The live values, read by the renderer every frame. */
+export const LOOK = Object.fromEntries(Object.entries(LOOK_SPEC).map(([k, s]) => [k, s.v])) as Record<LookKey, number>;
 
 export function isLookKey(key: string): key is LookKey {
-  return Object.hasOwn(LOOK, key);
+  return Object.hasOwn(LOOK_SPEC, key);
+}
+
+/** The values that differ from the defaults, for "copy changes" in the lab. */
+export function lookChanges(): Partial<Record<LookKey, number>> {
+  const out: Partial<Record<LookKey, number>> = {};
+  for (const key of Object.keys(LOOK_SPEC) as LookKey[]) if (LOOK[key] !== LOOK_SPEC[key].v) out[key] = LOOK[key];
+  return out;
 }

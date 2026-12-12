@@ -2,13 +2,18 @@
 // is baked into a cube map for the water's reflections and a PMREM environment for every other material, and re-baked
 // only when the time of day or the look changes. The haze and the ambient light come from the same sky model, on the
 // CPU (skyModel.ts), so everything agrees on how bright the day is.
+//
+// Shadows: on desktops the sun casts cascaded shadow maps that cover the whole view (three's SunLight: two cascades,
+// fitted to the camera each frame, no material patching); on phones one map follows the raft.
 import {
-  CircleGeometry, Color, CubeCamera, DirectionalLight, Fog, HalfFloatType, HemisphereLight, LinearMipmapLinearFilter,
+  CircleGeometry, Color, CubeCamera, DirectionalLight, HalfFloatType, HemisphereLight, LinearMipmapLinearFilter,
   MathUtils, Mesh, MeshBasicMaterial, PMREMGenerator, Scene, Vector3, WebGLCubeRenderTarget, type WebGLRenderer,
   type WebGLRenderTarget,
 } from 'three';
+import { SunLight } from 'three/examples/jsm/lights/SunLight.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { LOOK } from './look.ts';
+import type { Quality } from './quality.ts';
 import { horizonRadiance, type SkyParams, skyIrradiance } from './skyModel.ts';
 
 /** Where the sun is at a time of day (hours). North is +z, so the river (flowing toward -z) runs into the light. */
@@ -22,20 +27,28 @@ export function sunDirection(hours: number, out = new Vector3()): Vector3 {
 
 /** A rough albedo of the land around the river (grass, trees, shade), for the light it bounces. */
 const LAND_ALBEDO: [number, number, number] = [0.07, 0.1, 0.05];
+/** m: how far from the camera the cascades reach; beyond it the haze carries the distance. */
+const SHADOW_REACH = 220;
+/** m: the half width of the phone's single shadow map around the raft. */
+const SINGLE_HALF = 40;
 
 export class SkyRig {
   readonly sky: Sky;
-  readonly sun: DirectionalLight;
+  /** The sun as a light: cascaded on desktops, one following map on phones. */
+  readonly sun: SunLight | DirectionalLight;
   readonly hemi: HemisphereLight;
-  readonly fog: Fog;
   /** The sky as a cube map, for the water. */
   readonly envCube: WebGLCubeRenderTarget;
   readonly sunDir = new Vector3();
   /** The sun's light on a surface facing it, and the sky's on a level one: the water lights itself with these. */
   readonly sunLight = new Color();
   readonly skyLight = new Color();
+  /** The horizon's radiance: the colour distance fades into. */
+  readonly fogColor = new Color();
   /** The exposure for the light as it is now: the eye adapting over the day. */
   exposure = LOOK.exposure;
+  /** Valley mist density at the river, thicker at dawn. */
+  mist = 0;
   hours = 10.5;
   private readonly skyScene = new Scene();
   private readonly ground: Mesh<CircleGeometry, MeshBasicMaterial>;
@@ -44,8 +57,9 @@ export class SkyRig {
   private env: WebGLRenderTarget | null = null;
   private readonly renderer: WebGLRenderer;
   private readonly scene: Scene;
+  private bakedKey = '';
 
-  constructor(renderer: WebGLRenderer, scene: Scene, shadowMapSize: number) {
+  constructor(renderer: WebGLRenderer, scene: Scene, quality: Quality) {
     this.renderer = renderer;
     this.scene = scene;
     this.sky = new Sky();
@@ -53,25 +67,39 @@ export class SkyRig {
     this.sky.renderOrder = -1;
     scene.add(this.sky);
 
-    this.sun = new DirectionalLight(0xffffff, LOOK.sun);
-    this.sun.castShadow = shadowMapSize > 0;
-    this.sun.shadow.mapSize.set(shadowMapSize, shadowMapSize);
-    const cam = this.sun.shadow.camera;
-    cam.left = -40;
-    cam.right = 40;
-    cam.top = 40;
-    cam.bottom = -40;
-    cam.near = 1;
-    cam.far = 280;
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.05;
-    scene.add(this.sun, this.sun.target);
-
+    const size = quality.shadowMapSize;
+    if (quality.shadows === 'cascades') {
+      const sun = new SunLight(0xffffff, LOOK.sun);
+      sun.castShadow = size > 0;
+      sun.shadow.mapSize.set(size, size);
+      sun.shadow.camera.near = 0.5;
+      sun.shadow.camera.far = SHADOW_REACH;
+      sun.shadow.bias = -0.0003;
+      sun.shadow.normalBias = 0.04;
+      this.sun = sun;
+      scene.add(sun);
+    } else {
+      const sun = new DirectionalLight(0xffffff, LOOK.sun);
+      sun.castShadow = size > 0;
+      sun.shadow.mapSize.set(size, size);
+      const cam = sun.shadow.camera;
+      cam.left = -SINGLE_HALF;
+      cam.right = SINGLE_HALF;
+      cam.top = SINGLE_HALF;
+      cam.bottom = -SINGLE_HALF;
+      cam.near = 1;
+      cam.far = 280;
+      sun.shadow.bias = -0.0004;
+      sun.shadow.normalBias = 0.05;
+      this.sun = sun;
+      scene.add(sun, sun.target);
+    }
     // The environment already holds the sky; this adds only the light bounced up from the ground.
     this.hemi = new HemisphereLight(0x000000, 0x000000, 1);
     scene.add(this.hemi);
-    this.fog = new Fog(0xffffff, LOOK.fogNear, LOOK.fogFar);
-    scene.fog = this.fog;
+    // Lights light every layer: the water is drawn in a pass of its own (src/render/layers.ts).
+    this.sun.layers.enableAll();
+    this.hemi.layers.enableAll();
 
     // The bake sees the sky above and the land below; Sky.js alone repeats the horizon under it.
     this.ground = new Mesh(new CircleGeometry(6000, 32).rotateX(-Math.PI / 2).translate(0, -20, 0), new MeshBasicMaterial());
@@ -107,13 +135,16 @@ export class SkyRig {
     this.sun.color.setRGB(1, 0.6 + 0.37 * warm, 0.38 + 0.52 * warm);
     this.sun.intensity = LOOK.sun * up;
     this.sunLight.copy(this.sun.color).multiplyScalar(this.sun.intensity);
+    if (this.sun instanceof DirectionalLight) this.sun.shadow.radius = LOOK.shadowSoft;
+    else this.sun.shadow.radius = LOOK.shadowSoft;
 
     const sky = skyIrradiance(this.sunDir, this.params());
     this.skyLight.setRGB(sky[0], sky[1], sky[2]).multiplyScalar(LOOK.env);
     const horizon = horizonRadiance(this.sunDir, this.params());
-    this.fog.color.setRGB(horizon[0], horizon[1], horizon[2]);
-    this.fog.near = LOOK.fogNear;
-    this.fog.far = LOOK.fogFar;
+    this.fogColor.setRGB(horizon[0], horizon[1], horizon[2]);
+    // Mist lies in the valley at dawn and burns off by mid-morning; a little gathers again at dusk.
+    const dawn = (1 - MathUtils.smoothstep(hours, 6.5, 9.5)) * (hours < 13 ? 1 : 0) + MathUtils.smoothstep(hours, 17.5, 20) * 0.4;
+    this.mist = LOOK.mist * (1 + LOOK.mistDawn * dawn);
 
     // The land's brightness: its albedo under the sun and the sky (what it bounces back up).
     const level = this.sunLight.clone().multiplyScalar(el).add(this.skyLight);
@@ -123,7 +154,12 @@ export class SkyRig {
     this.ground.material.color.copy(land);
     this.hemi.groundColor.copy(land).multiplyScalar(LOOK.bounce);
     this.scene.environmentIntensity = LOOK.env;
-    this.bake();
+    // The bake costs a few milliseconds: only when what it shows has changed.
+    const key = [hours, LOOK.turbidity, LOOK.rayleigh, LOOK.mie, LOOK.mieG, LOOK.cloudCoverage, LOOK.sun, LOOK.env, LOOK.bounce].join(',');
+    if (key !== this.bakedKey) {
+      this.bakedKey = key;
+      this.bake();
+    }
   }
 
   /** Re-bakes the reflections and the environment light from the sky as it is now. */
@@ -141,10 +177,14 @@ export class SkyRig {
     u.showSunDisc.value = disc;
   }
 
-  /** Keeps the sun's shadow box on what the camera looks at. */
+  /** Keeps the light on what the camera looks at, and the clouds moving. */
   follow(target: Vector3, time: number): void {
-    this.sun.target.position.copy(target);
-    this.sun.position.copy(target).addScaledVector(this.sunDir, 140);
+    if (this.sun instanceof DirectionalLight) {
+      this.sun.target.position.copy(target);
+      this.sun.position.copy(target).addScaledVector(this.sunDir, 140);
+    } else {
+      this.sun.position.copy(this.sunDir);
+    }
     this.sky.material.uniforms.time.value = time;
   }
 
@@ -156,5 +196,6 @@ export class SkyRig {
     this.sky.material.dispose();
     this.ground.geometry.dispose();
     this.ground.material.dispose();
+    this.sun.dispose();
   }
 }

@@ -1,22 +1,29 @@
 // Everything on screen, drawn from the sim's snapshots. The view reads the sim and never writes to it: each display
 // frame it draws between the last two snapshots by the fraction of a tick that has passed (docs/ARCHITECTURE.md §8).
+// The frame itself goes through the post pipeline (src/render/post/pipeline.ts): the world, then the water over a
+// copy of it, then the air, bloom, tone mapping and the grade.
 import {
-  AgXToneMapping, type DataTexture, MathUtils, PCFShadowMap, Quaternion, Scene, SRGBColorSpace, Vector2, Vector3,
+  Color, LinearSRGBColorSpace, MathUtils, NoToneMapping, PCFShadowMap, Quaternion, Scene, Vector2, Vector3,
   WebGLRenderer,
 } from 'three';
 import { emptySample, type RiverField } from '../sim/river/field.ts';
 import type { Snapshot } from '../sim/sim.ts';
 import { CameraRig } from './camera.ts';
 import { CargoView } from './cargo.ts';
+import { SprayView } from './fx/spray.ts';
 import { isLookKey, LOOK, type LookKey } from './look.ts';
-import { waterNormalTexture } from './noise.ts';
+import { Pipeline, type PostFrame } from './post/pipeline.ts';
 import { PropsView } from './props.ts';
 import type { Quality } from './quality.ts';
 import { RaftView } from './raft.ts';
 import { SkyRig } from './sky.ts';
 import { StandIn } from './standin.ts';
 import { TerrainView } from './terrain.ts';
-import { WaterView } from './water.ts';
+import { WaterTextures, WaterView } from './water/index.ts';
+import type { WaterDebug } from './water/material.ts';
+import { checkParity, type ParityResult } from './water/parity.ts';
+import { RippleSim } from './water/ripples.ts';
+import { Wakes } from './water/wakes.ts';
 
 export interface ViewMetrics {
   tier: string;
@@ -24,6 +31,7 @@ export interface ViewMetrics {
   fps: number;
   frameMs: { p50: number; p95: number; max: number };
   renderCpuMs: number;
+  /** Every pass of the last frame: shadows, world, water, post. */
   drawCalls: number;
   triangles: number;
   geometries: number;
@@ -31,6 +39,11 @@ export interface ViewMetrics {
   pixelRatio: number;
   width: number;
   height: number;
+  /** GPU ms per pass (running means), when timing is on (?debug=render) and the browser can time. */
+  gpuMs: Record<string, number>;
+  /** Whole frames' GPU time (with timing on) and the render's CPU time, per frame. */
+  gpuFrameMs: { p50: number; p95: number };
+  cpuFrameMs: { p50: number; p95: number };
 }
 
 function percentile(sorted: number[], p: number): number {
@@ -45,14 +58,24 @@ export class View {
   readonly sky: SkyRig;
   readonly quality: Quality;
   readonly gpu: string;
+  readonly pipeline: Pipeline;
   private river: RiverField | null = null;
   private water: WaterView | null = null;
   private terrain: TerrainView | null = null;
   private props: PropsView | null = null;
+  private spray: SprayView | null = null;
   private readonly raft = new RaftView();
   private readonly cargo = new CargoView();
   private readonly standIn = new StandIn();
-  private readonly ripples: DataTexture;
+  private readonly waterTextures: WaterTextures;
+  private readonly ripples: RippleSim | null;
+  private readonly wakes = new Wakes();
+  private readonly blade = new Vector3();
+  private lastTime = 0;
+  private readonly cpuTimes: number[] = [];
+  /** Where the camera was last frame: spray is warmed up where it jumps to. */
+  private readonly lastEye = new Vector3(1e9, 0, 0);
+  private waterDebug: WaterDebug = 'off';
   private readonly frameTimes: number[] = [];
   private renderCpu = 0;
   private lastInfo = { calls: 0, triangles: 0 };
@@ -64,19 +87,34 @@ export class View {
   private readonly forward = new Vector3();
   private readonly size = new Vector2();
   private readonly sample = emptySample();
+  private readonly post: PostFrame;
+  /**
+   * Set by pages that move the camera themselves (the water lab's orbit controls, the shots): the view leaves the
+   * camera where it is, keeps its aspect current, and lights and shadows this point instead of the raft.
+   */
+  freeFocus: Vector3 | null = null;
 
   constructor(canvas: HTMLCanvasElement, quality: Quality, gpu: string) {
     this.quality = quality;
     this.gpu = gpu;
-    this.renderer = new WebGLRenderer({ canvas, antialias: quality.antialias, powerPreference: 'high-performance' });
+    // No MSAA: the pipeline draws into its own targets and anti-aliases at the end.
+    this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.maxPixelRatio));
-    this.renderer.toneMapping = AgXToneMapping;
-    this.renderer.outputColorSpace = SRGBColorSpace;
+    // The composite tone-maps and encodes; the renderer itself only ever draws linear light into targets.
+    this.renderer.toneMapping = NoToneMapping;
+    this.renderer.outputColorSpace = LinearSRGBColorSpace;
     this.renderer.shadowMap.enabled = quality.shadowMapSize > 0;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.sky = new SkyRig(this.renderer, this.scene, quality.shadowMapSize);
-    this.ripples = waterNormalTexture(quality.waterNormalSize);
+    this.pipeline = new Pipeline(this.renderer, quality);
+    this.sky = new SkyRig(this.renderer, this.scene, quality);
+    this.waterTextures = new WaterTextures(quality);
+    this.ripples = quality.ripples > 0 ? new RippleSim(quality.ripples) : null;
     this.scene.add(this.raft.group, this.raft.loose, this.cargo.group, this.standIn.group);
+    this.post = {
+      exposure: 0.1, toneMap: 0, bloom: 0, bloomThreshold: 1, ao: 0, vignette: 0, fogColor: new Color(),
+      sunColor: new Color(), sunDir: new Vector3(0, 1, 0), fogNear: 70, fogFar: 950, mist: 0, mistHeight: 9,
+      mistBase: 0, sunGlow: 0, grade: { saturation: 1, contrast: 0, warmth: 0, shadowTint: 0 },
+    };
     this.resize();
   }
 
@@ -85,10 +123,13 @@ export class View {
     if (river === this.river) return;
     this.clearRiver();
     this.river = river;
-    this.water = new WaterView(river, this.sky.envCube.texture, this.ripples, this.quality.waterDetail);
-    this.terrain = new TerrainView(river, this.quality.terrainStep);
-    this.props = new PropsView(river, this.terrain.ground, this.quality.trees, this.quality.rocks);
-    this.scene.add(this.water.group, this.terrain.group, this.props.group);
+    this.water = new WaterView(river, this.sky.envCube.texture, this.waterTextures, this.quality, this.ripples);
+    this.water.setDebug(this.waterDebug);
+    this.terrain = new TerrainView(river, this.quality.terrainStep, this.quality.tier === 'phone' ? 128 : 256);
+    const q = this.quality;
+    this.props = new PropsView(river, this.terrain.ground, { trees: q.trees, rocks: q.rocks, grass: q.grass }, this.terrain.textures);
+    this.spray = new SprayView(river, this.quality.spray, this.quality.spray / 900, this.waterTextures.foam);
+    this.scene.add(this.water.group, this.terrain.group, this.props.group, this.spray.mesh);
     this.rig.snap();
   }
 
@@ -98,7 +139,11 @@ export class View {
       this.scene.remove(part.group);
       part.dispose();
     }
-    this.water = this.terrain = this.props = null;
+    if (this.spray) {
+      this.scene.remove(this.spray.mesh);
+      this.spray.dispose();
+    }
+    this.water = this.terrain = this.props = this.spray = null;
   }
 
   setTime(hours: number): void {
@@ -119,9 +164,28 @@ export class View {
     return { ...LOOK, hours: this.sky.hours };
   }
 
+  /** Shows one of the water's debug views (flow, thickness, foam, ...; 'off' for the picture). */
+  setWaterDebug(mode: WaterDebug): void {
+    this.waterDebug = mode;
+    this.water?.setDebug(mode);
+  }
+
+  /** The water parity check (src/render/water/parity.ts): the GPU's surface against the sim's, at 64 points. */
+  parity(): ParityResult | null {
+    if (!this.water || !this.river) return null;
+    const bake = this.water.bake;
+    return checkParity(this.renderer, this.river, this.water.chunks(), bake.texture, Math.max(bake.ds, (2 * bake.layout.halfSpan) / (bake.cols - 1)));
+  }
+
+  /** GPU timing per pass, for ?debug=render and the perf runs. */
+  setTiming(on: boolean): void {
+    this.pipeline.timer.enabled = on;
+  }
+
   /** Draws the world `alpha` of the way from `prev` to `next`. `time` is seconds of game time, for the water's motion. */
   render(prev: Snapshot, next: Snapshot, alpha: number, dt: number, time: number): void {
     const started = performance.now();
+    this.renderer.info.reset();
     const a = MathUtils.clamp(alpha, 0, 1);
     const pa = prev.raft.p, pb = next.raft.p;
     this.p.set(pa[0] + (pb[0] - pa[0]) * a, pa[1] + (pb[1] - pa[1]) * a, pa[2] + (pb[2] - pa[2]) * a);
@@ -156,17 +220,71 @@ export class View {
     this.target.set(this.p.x, surface, this.p.z);
     const canvas = this.renderer.domElement;
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-    this.rig.update(this.target, yaw, dt, aspect);
-    this.sky.follow(this.rig.focus, time);
-    this.water?.update(time, this.sky.sunDir, this.sky.sunLight, this.sky.skyLight);
-    this.renderer.toneMappingExposure = this.sky.exposure;
-    this.renderer.render(this.scene, this.rig.camera);
-    this.lastInfo = { calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles };
+    if (this.freeFocus) {
+      const camera = this.rig.camera;
+      if (camera.aspect !== aspect) {
+        camera.aspect = aspect;
+        camera.updateProjectionMatrix();
+      }
+      this.rig.focus.copy(this.freeFocus);
+    } else {
+      this.rig.update(this.target, yaw, dt, aspect);
+    }
+    // The wakes step on game time, so a paused game holds them still and a sped-up one runs them faster.
+    const gameDt = MathUtils.clamp(time - this.lastTime, 0, 0.1);
+    this.lastTime = time;
+    if (this.water && this.river) {
+      const sources = this.wakes.collect(this.river, prev, next, a, this.p.x, this.p.z, this.raft.bladeWorld(this.blade), gameDt);
+      this.water.stepRipples(this.renderer, this.p.x, this.p.z, surface, gameDt, sources);
+    }
+    const eye = this.rig.camera.position;
+    if (this.spray && eye.distanceTo(this.lastEye) > 40) this.spray.prewarm(eye.x, eye.z);
+    this.lastEye.copy(eye);
+    this.spray?.step(gameDt, eye.x, eye.z);
+    this.draw(time, surface);
     this.renderCpu = performance.now() - started;
+    this.cpuTimes.push(this.renderCpu);
+    if (this.cpuTimes.length > 240) this.cpuTimes.shift();
     if (dt > 0) {
       this.frameTimes.push(dt * 1000);
       if (this.frameTimes.length > 240) this.frameTimes.shift();
     }
+  }
+
+  /** One frame through the pipeline, from wherever the camera rig is. */
+  draw(time: number, surface: number): void {
+    const camera = this.rig.camera;
+    camera.updateMatrixWorld();
+    this.sky.follow(this.rig.focus, time);
+    const water = this.water;
+    water?.update(time, this.sky);
+    this.props?.update(time);
+    const post = this.post;
+    post.exposure = this.sky.exposure;
+    post.toneMap = LOOK.toneMap;
+    post.bloom = LOOK.bloom;
+    post.bloomThreshold = LOOK.bloomThreshold;
+    post.ao = LOOK.ao;
+    post.vignette = LOOK.vignette;
+    post.fogColor.copy(this.sky.fogColor);
+    post.sunColor.copy(this.sky.sunLight);
+    post.sunDir.copy(this.sky.sunDir);
+    post.fogNear = LOOK.fogNear;
+    post.fogFar = LOOK.fogFar;
+    post.mist = this.sky.mist;
+    post.mistHeight = LOOK.mistHeight;
+    post.mistBase = surface;
+    post.sunGlow = LOOK.sunGlow;
+    post.grade.saturation = LOOK.saturation;
+    post.grade.contrast = LOOK.contrast;
+    post.grade.warmth = LOOK.warmth;
+    post.grade.shadowTint = LOOK.shadowTint;
+    const spray = this.spray, sky = this.sky;
+    this.pipeline.render(this.scene, camera, post, (copy, size) => {
+      water?.setFrame(copy, size, camera);
+      spray?.update(sky.sunDir, sky.sunLight, sky.skyLight, copy, size);
+    });
+    this.lastInfo = { calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles };
   }
 
   resize(): void {
@@ -174,6 +292,8 @@ export class View {
     const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
     const size = this.renderer.getSize(this.size);
     if (size.x !== w || size.y !== h) this.renderer.setSize(w, h, false);
+    this.renderer.getDrawingBufferSize(this.size);
+    this.pipeline.setSize(this.size.x, this.size.y);
   }
 
   metrics(): ViewMetrics {
@@ -193,7 +313,17 @@ export class View {
       pixelRatio: this.renderer.getPixelRatio(),
       width: canvas.width,
       height: canvas.height,
+      gpuMs: this.pipeline.timer.results(),
+      gpuFrameMs: spread(this.pipeline.timer.frames),
+      cpuFrameMs: spread(this.cpuTimes),
     };
+  }
+
+  /** Forgets the frame times measured so far (the perf runs measure from a settled start). */
+  resetMetrics(): void {
+    this.frameTimes.length = 0;
+    this.cpuTimes.length = 0;
+    this.pipeline.timer.reset();
   }
 
   dispose(): void {
@@ -202,11 +332,19 @@ export class View {
     this.cargo.dispose();
     this.standIn.dispose();
     this.sky.dispose();
-    this.ripples.dispose();
+    this.waterTextures.dispose();
+    this.ripples?.dispose();
+    this.pipeline.dispose();
     this.renderer.dispose();
   }
 }
 
 function round2(v: number): number {
   return Math.round(v * 100) / 100;
+}
+
+/** The median and 95th percentile of some milliseconds. */
+function spread(values: readonly number[]): { p50: number; p95: number } {
+  const sorted = [...values].sort((x, y) => x - y);
+  return { p50: round2(percentile(sorted, 0.5)), p95: round2(percentile(sorted, 0.95)) };
 }

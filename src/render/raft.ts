@@ -160,6 +160,12 @@ export class RaftView {
     this.oar.rotation.set(this.oarPitch, swing, 0);
   }
 
+  /** Where the oar's blade is in the world (after the raft's group has its matrix for the frame), for the wakes. */
+  bladeWorld(out: Vector3): Vector3 {
+    this.oar.updateWorldMatrix(true, false);
+    return out.set(0, 0, this.oarLength).applyMatrix4(this.oar.matrixWorld);
+  }
+
   /**
    * Rebuilds the meshes when the raft's pieces change, or a cell looks more battered; with the rest of the snapshot, it
    * also draws what building shows (render/build.ts).

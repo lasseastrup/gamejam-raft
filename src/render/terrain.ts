@@ -2,11 +2,12 @@
 // needs. One rectilinear grid, fine near the river and coarser toward the horizon, cut into tiles so the camera culls
 // what it cannot see.
 import {
-  BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMaterial,
+  BufferAttribute, BufferGeometry, type DataArrayTexture, Group, Mesh, type MeshStandardMaterial,
 } from 'three';
-import { emptySample, type RiverField, type RiverSample } from '../sim/river/field.ts';
+import { emptySample, type Island, type RiverField, type RiverSample } from '../sim/river/field.ts';
+import { groundMaterial, groundTextures } from './ground.ts';
 import { fbm, valueNoise } from './noise.ts';
-import { EXTEND_DOWN, EXTEND_UP, extendedCentre } from './water.ts';
+import { EXTEND_DOWN, EXTEND_UP, extendedCentre } from './water/layout.ts';
 
 /** m of terrain past the river's bounding box at fine spacing, and in all. */
 const FINE_MARGIN = 90;
@@ -20,24 +21,31 @@ const TILE = 32;
 const CORRIDOR = 14;
 /** m past the water's edge of each column of the bank mesh: dense where the bank meets the water. */
 const BANK_COLUMNS = [0, 0.25, 0.6, 1, 1.5, 2.1, 2.8, 3.7, 4.8, 6.2, 8, 10.5, CORRIDOR];
-/** Columns across the riverbed. */
-const BED_COLUMNS = 12;
+/** Columns across the riverbed: enough to draw an island's shore where a fork parts the river. */
+const BED_COLUMNS = 24;
 /** m between the bank mesh's cross-sections, and cross-sections per chunk. */
 const BANK_STEP = 2;
 const BANK_CHUNK = 24;
 
-/** Per metre of water, how much red, green and blue the water takes out of the light reaching the bed and back. */
-const ABSORB = [0.5, 0.16, 0.11];
 
 export interface Ground {
   /** The ground's height at (x, z). */
   height(x: number, z: number): number;
-  /** How far (x, z) is from the water's edge (negative in the channel). */
+  /** How far (x, z) is from the water's edge onto land: negative in the channel, positive on banks and islands. */
   beyond(x: number, z: number): number;
+}
+
+/** How far (x, z) is onto land, for a sample of it: from the bank's edge, or from an island's shore. */
+function landward(river: RiverField, q: RiverSample, isle: Island): number {
+  const beyond = Math.abs(q.d) - q.halfWidth;
+  if (beyond >= 0 || q.inChannel) return beyond;
+  river.island(q.s, isle);
+  return isle.half > 0 ? isle.half - Math.abs(q.d - isle.d) : beyond;
 }
 
 export function makeGround(river: RiverField, seed = 1): Ground {
   const s: RiverSample = emptySample();
+  const isle: Island = { d: 0, half: 0 };
   let hint = -1;
   const look = (x: number, z: number) => {
     river.sample(x, z, s, hint);
@@ -49,6 +57,12 @@ export function makeGround(river: RiverField, seed = 1): Ground {
       const q = look(x, z);
       if (q.inChannel) return q.groundY;
       const beyond = Math.abs(q.d) - q.halfWidth;
+      if (beyond < 0) {
+        // An island: the field's rise from its shore, with a few lumps on top so it is not a ruled ridge.
+        const inside = landward(river, q, isle);
+        const t = Math.min(1, Math.max(0, (inside - 2) / 6));
+        return q.groundY + (fbm(x / 9, z / 9, 3, seed + 3) - 0.4) * 1.4 * t * t * (3 - 2 * t);
+      }
       const rise = (t0: number, t1: number) => {
         const t = Math.min(1, Math.max(0, (beyond - t0) / (t1 - t0)));
         return t * t * (3 - 2 * t);
@@ -59,8 +73,7 @@ export function makeGround(river: RiverField, seed = 1): Ground {
       return q.groundY + hills + lumps + ridge;
     },
     beyond(x, z) {
-      const q = look(x, z);
-      return Math.abs(q.d) - q.halfWidth;
+      return landward(river, look(x, z), isle);
     },
   };
 }
@@ -87,53 +100,101 @@ function axis(lo: number, fineLo: number, fineHi: number, hi: number, fine: numb
   return [...before, ...inner, ...after];
 }
 
-const tmp = new Color();
-const tmp2 = new Color();
-const GRASS = new Color(0.11, 0.22, 0.05);
-const GRASS_DRY = new Color(0.27, 0.28, 0.1);
-const MUD = new Color(0.17, 0.13, 0.09);
-const GRAVEL = new Color(0.33, 0.3, 0.25);
-const ROCK = new Color(0.27, 0.26, 0.24);
+const smooth = (e0: number, e1: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
 
-function groundColor(out: Color, x: number, z: number, h: number, surface: number, ny: number, beyond: number): Color {
-  const above = h - surface;
-  const n = valueNoise(x / 6, z / 6, 3);
+/** Where a point of ground is, for painting it. */
+interface Spot {
+  x: number;
+  z: number;
+  /** m, the ground's height and the water's there. */
+  h: number;
+  surface: number;
+  /** The ground normal's up component: 1 flat, less on slopes. */
+  ny: number;
+  /** m onto land from the water's edge (negative under water). */
+  land: number;
+  /** m/s, the water's speed (on land, the nearest water's). */
+  speed: number;
+  /** m along the river to the nearest waterfall's lip (Infinity without one). */
+  toFall: number;
+}
+
+/**
+ * What the ground at a spot is made of, as weights of the ground layers (grass, earth, gravel, sand), a tint for
+ * variety at scales the textures repeat at, and how much bare rock shows. Written to `out` at `o`: 4 weights, 3 tint,
+ * 1 rock.
+ */
+function paint(p: Spot, out: Float32Array, o: number): void {
+  const n1 = valueNoise(p.x / 4.5, p.z / 4.5, 3);
+  const n2 = valueNoise(p.x / 13, p.z / 13, 8);
+  const above = p.h - p.surface;
+  let grass = 0, earth = 0, gravel = 0, sand = 0, rock = 0;
+  let tr = 1, tg = 1, tb = 1;
   if (above < -0.02) {
-    // The bed: gravel and sand, darkened and tinted by the water above it.
-    out.copy(GRAVEL).lerp(MUD, valueNoise(x / 3, z / 3, 8) * 0.6);
-    const depth = -above;
-    out.r *= Math.exp(-ABSORB[0] * depth * 2);
-    out.g *= Math.exp(-ABSORB[1] * depth * 2);
-    out.b *= Math.exp(-ABSORB[2] * depth * 2);
-    return out;
+    // The bed: cobbles and gravel where the water runs fast, sand settling where it is slow and deep, silt in the
+    // slowest. Green-brown algae on stones in calm water. The water's colour is the water's job: the bed is dry-coloured.
+    const slow = 1 - smooth(0.7, 2.4, p.speed);
+    const deep = smooth(0.4, 2.6, -above);
+    gravel = Math.max(0, 0.5 + 0.5 * (1 - slow) + (n1 - 0.5) * 0.9);
+    sand = Math.max(0, slow * (0.3 + deep * 0.5) + (n2 - 0.45) * 0.8);
+    earth = Math.max(0, slow * slow * (n1 - 0.35) * 0.8);
+    const algae = slow * smooth(0.45, 0.75, n2) * 0.5;
+    tr = 1 - algae * 0.35; tg = 1 - algae * 0.12; tb = 1 - algae * 0.45;
+  } else {
+    // The shore: a ragged band of gravel and sand the water covers when it rises, then earth, then grass.
+    const band = 0.5 + valueNoise(p.x / 3.2, p.z / 3.2, 13) * 1.8;
+    const t = smooth(band * 0.35, band, p.land);
+    gravel = (1 - t) * (0.45 + n1 * 0.7);
+    sand = (1 - t) * (0.25 + (1 - n1) * 0.6) * (1 - smooth(2, 4, p.speed));
+    earth = (1 - t) * 0.25 + t * smooth(0.6, 0.85, n2) * 0.55 + t * smooth(0.85, 0.7, p.ny) * 0.8;
+    grass = t;
+    // Grass dries toward straw on open, higher ground; lusher low down by the water.
+    const dry = fbm(p.x / 40, p.z / 40, 3, 21) * smooth(0, 8, above);
+    tr = 0.9 + dry * 0.35 + (n1 - 0.5) * 0.12; tg = 0.94 + dry * 0.1 + (n1 - 0.5) * 0.1; tb = 0.9 - dry * 0.15;
+    // Bare rock along fast water and around a waterfall's ledge.
+    rock = (1 - t) * smooth(3.2, 4.6, p.speed) * 0.7;
   }
-  out.copy(GRASS).lerp(GRASS_DRY, fbm(x / 40, z / 40, 3, 21) * 0.7 * Math.min(1, above / 6));
-  out.multiplyScalar(0.85 + n * 0.3);
-  // A wet, muddy edge where the bank meets the water, ragged rather than a ruled stripe.
-  const edge = 0.6 + valueNoise(x / 2.5, z / 2.5, 13) * 1.4;
-  if (beyond < edge + 0.6) {
-    const wet = Math.min(1, Math.max(0, (edge + 0.6 - beyond) / 0.6));
-    tmp2.copy(MUD).lerp(GRAVEL, n * 0.5).multiplyScalar(0.8 + 0.2 * Math.min(1, above / 0.4));
-    out.lerp(tmp2, wet);
-  }
-  if (ny < 0.8) out.lerp(ROCK, Math.min(1, (0.8 - ny) * 4));
-  return out;
+  // The fall's ledge: rock on the banks and the bed just above and below the lip.
+  rock = Math.max(rock, (1 - smooth(4, 14, Math.abs(p.toFall))) * (above > -1 ? 1 : 0.7));
+  const sum = grass + earth + gravel + sand + 1e-6;
+  out[o] = grass / sum; out[o + 1] = earth / sum; out[o + 2] = gravel / sum; out[o + 3] = sand / sum;
+  out[o + 4] = tr; out[o + 5] = tg; out[o + 6] = tb;
+  out[o + 7] = Math.min(1, rock);
+}
+
+/** m along the river from s to the nearest waterfall's lip. */
+function toFall(river: RiverField, s: number): number {
+  let best = Infinity;
+  for (const f of river.falls) if (Math.abs(s - f.s) < Math.abs(best)) best = s - f.s;
+  return best;
+}
+
+/** The ground's textures are the same for every river: made once, kept for the page's life. */
+let textures: { size: number; texture: DataArrayTexture } | null = null;
+function sharedTextures(size: number): DataArrayTexture {
+  if (!textures || textures.size !== size) textures = { size, texture: groundTextures(size) };
+  return textures.texture;
 }
 
 export class TerrainView {
   readonly group = new Group();
   readonly ground: Ground;
+  /** The ground's layer textures (the rocks use its rock). */
+  readonly textures: DataArrayTexture;
   private readonly material: MeshStandardMaterial;
   private readonly bankMaterial: MeshStandardMaterial;
   private readonly geometries: BufferGeometry[] = [];
 
-  constructor(river: RiverField, fineStep: number) {
+  constructor(river: RiverField, fineStep: number, textureSize = 256) {
     this.ground = makeGround(river);
+    const tex = sharedTextures(textureSize);
+    this.textures = tex;
     // The grid is pushed back in depth, so where it meets the bank mesh the bank mesh wins.
-    this.material = new MeshStandardMaterial({
-      vertexColors: true, roughness: 0.93, metalness: 0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2,
-    });
-    this.bankMaterial = new MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 });
+    this.material = groundMaterial(tex, { polygonOffset: true });
+    this.bankMaterial = groundMaterial(tex);
     const { x: px, z: pz } = centreline(river);
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (let i = 0; i < px.length; i++) {
@@ -177,26 +238,20 @@ export class TerrainView {
     for (let k = 0; k < nx * nz; k++) {
       if (beyond[k] < CORRIDOR - 3.5) heights[k] = Math.min(heights[k], surface[k] - 6);
     }
+    const spot: Spot = { x: 0, z: 0, h: 0, surface: 0, ny: 1, land: 0, speed: 0, toFall: Infinity };
+    const painted = new Float32Array(8);
     for (let tj = 0; tj < nz - 1; tj += TILE) {
       for (let ti = 0; ti < nx - 1; ti += TILE) {
         const w = Math.min(TILE, nx - 1 - ti), h = Math.min(TILE, nz - 1 - tj);
         const count = (w + 1) * (h + 1);
-        const pos = new Float32Array(count * 3);
-        const nor = new Float32Array(count * 3);
-        const col = new Float32Array(count * 3);
+        const mesh = new GroundMesh(count);
         for (let j = 0; j <= h; j++) {
           for (let i = 0; i <= w; i++) {
             const gi = ti + i, gj = tj + j, g = gj * nx + gi, v = j * (w + 1) + i;
-            pos[v * 3] = xs[gi];
-            pos[v * 3 + 1] = heights[g];
-            pos[v * 3 + 2] = zs[gj];
-            nor[v * 3] = normals[g * 3];
-            nor[v * 3 + 1] = normals[g * 3 + 1];
-            nor[v * 3 + 2] = normals[g * 3 + 2];
-            groundColor(tmp, xs[gi], zs[gj], heights[g], surface[g], normals[g * 3 + 1], beyond[g]);
-            col[v * 3] = tmp.r;
-            col[v * 3 + 1] = tmp.g;
-            col[v * 3 + 2] = tmp.b;
+            spot.x = xs[gi]; spot.z = zs[gj]; spot.h = heights[g]; spot.surface = surface[g];
+            spot.ny = normals[g * 3 + 1]; spot.land = beyond[g];
+            paint(spot, painted, 0);
+            mesh.set(v, xs[gi], heights[g], zs[gj], normals[g * 3], normals[g * 3 + 1], normals[g * 3 + 2], painted, surface[g]);
           }
         }
         const index = new Uint32Array(w * h * 6);
@@ -208,19 +263,17 @@ export class TerrainView {
             index[n++] = b; index[n++] = c; index[n++] = d;
           }
         }
-        const g = new BufferGeometry();
-        g.setAttribute('position', new BufferAttribute(pos, 3));
-        g.setAttribute('normal', new BufferAttribute(nor, 3));
-        g.setAttribute('color', new BufferAttribute(col, 3));
-        g.setIndex(new BufferAttribute(index, 1));
-        g.computeBoundingSphere();
-        this.geometries.push(g);
-        const mesh = new Mesh(g, this.material);
-        mesh.receiveShadow = true;
-        this.group.add(mesh);
+        this.add(mesh.geometry(index), this.material);
       }
     }
     this.buildBanks(river);
+  }
+
+  private add(g: BufferGeometry, material: MeshStandardMaterial): void {
+    this.geometries.push(g);
+    const mesh = new Mesh(g, material);
+    mesh.receiveShadow = true;
+    this.group.add(mesh);
   }
 
   /** The riverbed and banks as a river-aligned mesh, in chunks along the river. */
@@ -232,19 +285,31 @@ export class TerrainView {
     // An offset u means: |u| <= 1 a fraction of the half width across the bed, beyond that (|u| - 1) metres past the edge.
     const cols = offsets.length;
     const probe = emptySample();
+    const isle: Island = { d: 0, half: 0 };
     const e = 0.35;
     const total = Math.ceil((river.length + EXTEND_UP + EXTEND_DOWN) / BANK_STEP);
-    for (let r0 = 0; r0 < total; r0 += BANK_CHUNK) {
-      const rows = Math.min(BANK_CHUNK, total - r0);
-      const count = (rows + 1) * cols;
-      const pos = new Float32Array(count * 3);
-      const nor = new Float32Array(count * 3);
-      const col = new Float32Array(count * 3);
+    // Rows every BANK_STEP, and either side of each lip: a lip is a step in the bed and the banks too, and a slope
+    // across a whole row's gap would let the water above the lip show over the bank beside it.
+    const rowS: number[] = [];
+    for (let r = 0; r <= total; r++) rowS.push(-EXTEND_UP + r * BANK_STEP);
+    for (const f of river.falls) rowS.push(f.s - 0.01, f.s + 0.01);
+    rowS.sort((a, b) => a - b);
+    for (let i = rowS.length - 1; i > 0; i--) if (rowS[i] - rowS[i - 1] < 0.005) rowS.splice(i, 1);
+    const spot: Spot = { x: 0, z: 0, h: 0, surface: 0, ny: 1, land: 0, speed: 0, toFall: Infinity };
+    const painted = new Float32Array(8);
+    for (let r0 = 0; r0 < rowS.length - 1; r0 += BANK_CHUNK) {
+      const rows = Math.min(BANK_CHUNK, rowS.length - 1 - r0);
+      const mesh = new GroundMesh((rows + 1) * cols);
       let hint = -1;
       for (let r = 0; r <= rows; r++) {
-        const s = -EXTEND_UP + (r0 + r) * BANK_STEP;
+        const s = rowS[r0 + r];
         const c = extendedCentre(river, s);
-        const hw = river.halfWidth(Math.max(0, Math.min(river.length, s)));
+        const sc = Math.max(0, Math.min(river.length, s));
+        const hw = river.halfWidth(sc);
+        // The water's speed mid-river here, for the bed's and the shore's make-up.
+        river.sample(c.x, c.z, probe, hint);
+        const midSpeed = Math.hypot(probe.flowX, probe.flowZ);
+        spot.toFall = toFall(river, s);
         for (let k = 0; k < cols; k++) {
           const u = offsets[k];
           const d = Math.abs(u) <= 1 ? u * hw : Math.sign(u) * (hw + Math.abs(u) - 1);
@@ -255,17 +320,11 @@ export class TerrainView {
           const len = Math.hypot(dx, 1, dz);
           river.sample(x, z, probe, hint);
           hint = probe.segment;
-          const v = r * cols + k;
-          pos[v * 3] = x;
-          pos[v * 3 + 1] = h;
-          pos[v * 3 + 2] = z;
-          nor[v * 3] = -dx / len;
-          nor[v * 3 + 1] = 1 / len;
-          nor[v * 3 + 2] = -dz / len;
-          groundColor(tmp, x, z, h, probe.surfaceY, 1 / len, Math.abs(probe.d) - probe.halfWidth);
-          col[v * 3] = tmp.r;
-          col[v * 3 + 1] = tmp.g;
-          col[v * 3 + 2] = tmp.b;
+          spot.x = x; spot.z = z; spot.h = h; spot.surface = probe.surfaceY; spot.ny = 1 / len;
+          spot.land = landward(river, probe, isle);
+          spot.speed = probe.inChannel ? Math.hypot(probe.flowX, probe.flowZ) : midSpeed;
+          paint(spot, painted, 0);
+          mesh.set(r * cols + k, x, h, z, -dx / len, 1 / len, -dz / len, painted, probe.surfaceY);
         }
       }
       const index = new Uint32Array(rows * (cols - 1) * 6);
@@ -278,16 +337,7 @@ export class TerrainView {
           index[n++] = b; index[n++] = d; index[n++] = c;
         }
       }
-      const g = new BufferGeometry();
-      g.setAttribute('position', new BufferAttribute(pos, 3));
-      g.setAttribute('normal', new BufferAttribute(nor, 3));
-      g.setAttribute('color', new BufferAttribute(col, 3));
-      g.setIndex(new BufferAttribute(index, 1));
-      g.computeBoundingSphere();
-      this.geometries.push(g);
-      const mesh = new Mesh(g, this.bankMaterial);
-      mesh.receiveShadow = true;
-      this.group.add(mesh);
+      this.add(mesh.geometry(index), this.bankMaterial);
     }
   }
 
@@ -295,6 +345,44 @@ export class TerrainView {
     for (const g of this.geometries) g.dispose();
     this.material.dispose();
     this.bankMaterial.dispose();
+  }
+}
+
+/** The vertex arrays of a piece of ground, filled one vertex at a time. */
+class GroundMesh {
+  private readonly pos: Float32Array;
+  private readonly nor: Float32Array;
+  private readonly col: Float32Array;
+  private readonly layers: Float32Array;
+  private readonly shore: Float32Array;
+
+  constructor(count: number) {
+    this.pos = new Float32Array(count * 3);
+    this.nor = new Float32Array(count * 3);
+    this.col = new Float32Array(count * 3);
+    this.layers = new Float32Array(count * 4);
+    this.shore = new Float32Array(count * 2);
+  }
+
+  set(v: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, painted: Float32Array, water: number): void {
+    this.pos.set([x, y, z], v * 3);
+    this.nor.set([nx, ny, nz], v * 3);
+    this.layers.set(painted.subarray(0, 4), v * 4);
+    this.col.set(painted.subarray(4, 7), v * 3);
+    this.shore[v * 2] = water;
+    this.shore[v * 2 + 1] = painted[7];
+  }
+
+  geometry(index: Uint32Array): BufferGeometry {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new BufferAttribute(this.nor, 3));
+    g.setAttribute('color', new BufferAttribute(this.col, 3));
+    g.setAttribute('aGround', new BufferAttribute(this.layers, 4));
+    g.setAttribute('aShore', new BufferAttribute(this.shore, 2));
+    g.setIndex(new BufferAttribute(index, 1));
+    g.computeBoundingSphere();
+    return g;
   }
 }
 

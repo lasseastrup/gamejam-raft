@@ -90,6 +90,68 @@ shadow chunks so it sits in the same light as everything else.
   island; grass, trees and a proper shore round it are the river look's to add. The fork river (`forkRiver()`,
   scenario `fork`) has a 12 m island 150 m long.
 
+**What M1 built** (`src/render/water/`, 2026-12-12): every row of the table, on every tier, in the water lab
+(`dev/water.html`). The numbers are in `src/render/look.ts` and `src/render/quality.ts`.
+
+- **Flow you can read.** Two-phase flow-mapped normals at 7 m and 2.1 m (one layer on phones), sliding at the
+  field's flow; turbulent water is choppier, and below a fall, where it churns but goes nowhere, a boil breaks the
+  surface up. The flow,
+  turbulence and foam are baked per 48 m chunk into a half-float texture array: rows every 0.5 m and 128 columns
+  across on high, 96 on medium, 1 m and 64 on phones.
+- **Depth colour.** Beer–Lambert along the view ray's path through the water (the scene copy's depth minus the
+  surface's), with absorption 0.5, 0.13 and 0.26 per metre (red, green, blue) and the body's scatter 0.008, 0.032 and
+  0.026: a green-teal forest river. The light going down to the bed is absorbed too (`waterDown` 0.6). Biome
+  palettes come with biomes.
+- **Refraction.** The scene copy (half size on phones), bent by the surface's slope, more through thicker water (up
+  to 2 m; `refract` 0.9). The bend saturates (slope / (1 + 1.5 |slope|)) so steep chop never tears the bed apart,
+  and a depth test keeps anything above the water from bleeding in.
+- **Reflection.** The baked sky cube with Schlick Fresnel (F0 0.02), and a screen-space march against the copy's
+  depth for banks, trees and the raft: 28 steps on high, 14 on medium, none on phones; it fades at the screen's
+  edges and for things 60–110 m away along the ray.
+- **Glitter.** GGX on the detail normals (roughness 0.2), picked up by bloom (threshold 1.2, strength 0.05).
+- **Foam.** The field bake marks where white water starts: churned water (from turbulence 0.55 up, at 0.3 of that
+  where waves stand, since the shader whitens their crests), the first 18 m below each fall, and a fringe where fast
+  water runs thin. It carries that downstream row by row, spreading a little sideways, with a life of 9 s; carried
+  foam fades and never piles up where more is made. The shader adds white water that breaks just upstream of each
+  wave's crest and trails through the trough, wake foam from the ripple simulation and a band at the shore. It
+  draws all of it from one ranked lace texture (G of the foam texture): keeping the top x of it covers x of the
+  water, and the cover is amount^1.4 (at most 0.88), so a trace is a broken web of threads, more foam a net with
+  holes, and thick foam a sheet with dark holes. The lace is mapped in the river's own coordinates (s along, d
+  across), squeezed along the flow to 0.6 at 3 m/s; turning world coordinates to the local flow sheared it into a
+  grid wherever the flow turned. Far off, where its threads are finer than a pixel, it shows its cover as a pale
+  film.
+- **Wakes and splashes.** A wave-equation height field 64 m across that follows the raft and is carried downstream
+  with the water (512² on high, 256² on medium, 128² on phones). The raft's edges push it where they move through the
+  water and as the raft heaves, the oar stirs it, loose pieces and packages splash it, and boulders in the flow raise
+  standing V-shaped wakes. Steep waves break into foam.
+- **Rapids.** The vertex shader raises `standingWave` exactly as the sim does (`waveGlsl.ts`), and the normals add
+  its analytic slope, so the waves light as they stand. Crests get chop, translucency where the sun shines through
+  them, and foam trailing behind; spray flies off waves of 0.12 m and up.
+- **Waterfalls** (`falls.ts`). A curtain along the parabola from each lip, 18 rows (closer together near the lip)
+  and a column every 0.7 m. Its streaks ride on the seconds since the water left the lip, so they fall with it and
+  stretch as it speeds up. It leaves the lip glassy (the scene behind, bent and tinted, plus the sky's reflection),
+  curls white over the edge, breaks into ropes of white as it falls and is all white at the foot, ragged at its
+  edges. It fades out where the lip runs into the bank, and blends over the river's surface after it, so a thin edge
+  never shows the bed through the water. The plunge pool boils white for a few metres (the field's foam where
+  turbulence is 0.85 falls to nothing at 0.3) and the foam drifts off as lace; mist rolls off it and droplets fly
+  (on high, 90 particles a second from an 18 m lip, 40 % of them mist; at most 900, 500 and 220 alive on high,
+  medium and phones).
+- **Caustics.** A procedural caustic web, laid from above on whatever is seen under the water (bed, rocks, the sim's
+  boulders): two layers drifting different ways on high and medium, where the darker of the two keeps the web
+  sharp, and one on phones. They are strongest a little under the surface and fade with depth (e^−0.45 per metre),
+  and are gone in shadow, under foam and when the sun is low.
+- **Wet line.** The ground darkens (albedo × 0.58) and turns glossy (roughness 0.32) below and just above the
+  water's height at each vertex; rocks get a wet band that rides higher where the water runs fast past them. On every
+  tier: it costs a few instructions.
+- **Shore blend.** The water fades in over its first 0.18 m of depth, so it meets the banks without a line.
+- **The parity test** (`parity.ts`): 64 points, a quarter of them on standing waves, read back from the GPU's mesh
+  and field textures. On the lab river: height within 0.001 m, the waves' rise within 0.001 m on 22 points, flow
+  within 0.022 m/s (0.037 on phones, whose field texels are twice as big). Flow is not compared at points where the
+  sim's flow bends within one field texel ("rough": the lip, beside boulders; 4 of 64 on the lab river, 16 on
+  phones), since a texture cannot hold a step.
+- **Not used:** `Water2.js` and `GPUComputationRenderer`; the river material and the ping-pong wake simulation are
+  our own, borrowing their ideas.
+
 ## 3. Light, sky and air
 
 - **Sky.** A procedural sky (`Sky.js`, with a cloud layer of our own), a sun and a moon. The PMREM environment is
@@ -120,6 +182,33 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
 - **AgX** for now; the comparison with Neutral waits for the gallery (M1). One shadow map (2048 on high, 1024 on
   phones) that follows the raft; no post-processing yet.
 
+**What M1 built** (`src/render/post/`, `src/render/sky.ts`, 2026-12-12):
+
+- **The pipeline** is our own passes rather than `EffectComposer` (ARCHITECTURE §6): the opaque world into a
+  half-float target; GTAO (three's shader; full size on high, half on medium, none on phones); a copy of the scene
+  with its linear depth, which the water reads; the water and the effects; bloom from a mip chain (6, 5 and 4 levels);
+  the composite; SMAA on high, FXAA on medium and phones.
+- **The composite**, in order: ambient occlusion (strength 1), distance haze in the sky's horizon colour from 70 m,
+  swallowing 70 % of the view at 3200 m; valley mist (0.0003 per metre at the river, a scale height of 9 m, ten
+  times as thick at dawn, burnt off by half past nine, gathering again from half past five); the sun's glow in the
+  haze when looking toward it (0.6); exposure; bloom; tone mapping; the grade; dithering.
+- **AgX, chosen over Neutral** on the gallery: Neutral is punchier, but it crushes backlit trees at dusk and clips
+  harder on the glitter, where AgX keeps both. The grade gives AgX the colour Neutral had: saturation 1.2 and an
+  S-curve contrast of 0.2 (from 1.08 and 0.12), warmth 0.03, cool shadows 0.04, vignette 0.18. The grade is a 3D
+  LUT built from those numbers at load (`grade.ts`), so a biome's palette is a different set of numbers.
+- **Shadows:** three's `SunLight` on desktops instead of `CSM.js` (LOOK §7 asked for 3 cascades on high): two
+  cascades fitted to the camera each frame and blended into each other, reaching 220 m (2048² each on high, 1024² on
+  medium), with no material patching. Two hold the shadows sharp at the raft and still reach the far bank. Phones
+  keep one 1024² map 80 m across that follows the raft. The filter radius is 1.6 texels.
+- **Time of day.** The sun rises at 6:00, stands 57° high at 13:00 and sets at 20:00; the river's north-going
+  stretches run into the light. The environment is re-baked when the hour or a sky number changes. M0's exposure
+  curve holds.
+- **GPU timings** per pass (`post/timer.ts`, `EXT_disjoint_timer_query_webgl2`), in the lab's panel, the game's
+  `?debug=render` and `metrics().gpuMs`. On high at 1080p: opaque about 0.6 ms, ambient occlusion 0.8, the water
+  0.6–1.0, everything else together 0.3 (see §7).
+- **Not built:** the moon and night, light shafts, weather (`setWeather`, `?weather`: skipped in M1; rain, overcast
+  and fog banks come with M5's biomes) and dynamic resolution (the budgets hold without it).
+
 ## 4. The world
 
 - **Terrain.** Height fields generated per chunk around the river field: banks, terraces, gorge cliffs.
@@ -134,6 +223,27 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
 - **Built things.** Docks, the post office, the trading posts and bridges are modular kits made by Blender scripts
   into GLB (scripted, so an agent can change them).
 - **Life.** Birds crossing, fish jumping, fireflies at dusk, leaves drifting on the current.
+
+**What M1 built** (`src/render/ground.ts`, `terrain.ts`, `props.ts`, 2026-12-12), a first pass:
+
+- **Ground.** Five layers made at load from seeded noise instead of CC0 sets (nothing was downloaded in M1; a set
+  can replace a layer later without touching the material): grass with blades and a few flowers, earth with
+  pebbles, gravel of two sizes, rippled sand, and banded rock with sparse cracks. 256² each (128² on phones) in one
+  texture array with mipmaps. One `MeshStandardMaterial` blends them by per-vertex weights with height blending (the
+  pebbles show through thin sand), turns to triplanar rock from about 35° of slope (all rock at 53°) and where the
+  terrain marks rock, and bumps by the layers' height. Tiles: 2.6 m grass, 2.2 m earth, 1.6 m gravel, 2.4 m sand,
+  5.5 m rock.
+- **Painting** (`terrain.ts`): the bed is gravel where the water runs fast, sand where it is slow and deep, earth
+  between, with a green algae tint in slow water; a ragged shore band of gravel and sand 0.5–2.3 m wide, then earth,
+  then grass; bare rock along water faster than about 4 m/s and round each fall (all rock within 4 m of the lip,
+  none beyond 14 m). Islands get grass, a shore and trees.
+- **Props.** Pines in five drooping tiers, birches with banded trunks, bushes, grass tufts, and reeds in slow
+  shallows, all instanced and swaying in the wind (stiffer near the ground). Rocks in three shapes (icospheres with
+  cuts, noise and baked occlusion) with a triplanar rock layer, moss on top and a wet band at the water; the sim's
+  boulders with a splash band; broken rock heaped at both ends of each fall's lip and along its pool. Counts on high,
+  medium and phones: 1100, 700 and 380 pines (with a quarter as many birches and 40 % bushes), 320, 200 and 110 rocks,
+  5000, 2500 and 700 tufts. Forest clumps by a slow noise.
+- **Not built:** LODs and impostors (the budgets hold without them), Blender kits (the jetties are M4's code), life.
 
 ## 5. The bear and props on screen
 
@@ -182,11 +292,33 @@ from M1 if the budgets need it; M0 renders at the tier's fixed pixel ratio.
 The tier is picked from the device (touch and screen size) and GPU timings in the first 3 s; `?quality=` overrides
 it.
 
+**What M1 measured** (`npm run perf`, 2026-12-12; RTX 3080, Chrome headed off-screen at 1920×1080, three 5 s samples
+each, with other agents' Chrome and Node running on the machine). The tiers as built differ from the table in two
+places: `high` has two shadow cascades (§3), and screen-space reflection is a march inside the water's shader (28
+steps on high, 14 on medium) rather than a pass at half or quarter resolution.
+
+| Where | Draw calls | Triangles | Frames (vsync) | GPU per frame, uncapped |
+|---|---|---|---|---|
+| Game, `high`, the helmsman on seed 1 | 178 | 829 k | 126 fps, p95 8.1 ms: every frame on the display's ~8 ms refresh | p95 3.1–3.3 ms (376–388 fps) |
+| Lab, `high`, five views (follow, rocks, waves, falls, pool) | 88–164 | 712–823 k | 125–126 fps, p95 8.1 ms | p95 2.3–2.8 ms (373–540 fps); the falls cost most |
+| Game, `medium` | 156–159 | 569–571 k | not measured (no integrated GPU here) | |
+| Game, `phone` (emulated, 585×1266) | 106–109 | 265–267 k | not measured (no phone) | |
+| Lab, `phone`, the falls (emulated) | 63 | 219 k | not measured | |
+
+- On high, a frame's GPU time uncapped: opaque 0.55–0.9 ms, ambient occlusion 0.6–0.8, copy 0.04, water 0.6–1.0,
+  bloom 0.07, composite 0.06, SMAA 0.14. The render's CPU time per frame: p95 1.2–3.5 ms with vsync. The sim:
+  0.24–0.66 ms a tick.
+- With vsync the GPU's own timer reads 3.5–7.4 ms a frame, because the GPU clocks down when it has time to spare;
+  PLAYTESTING §4 says how frames are judged.
+- Not measured: `medium` on an integrated GPU, `phone` on a real phone (its 30 fps waits for the owner's phone and
+  the Pages build), Safari and Firefox.
+
 ## 8. How we know it looks great
 
 - **The owner approves the look** at three gates: M1 (water), M4 (first playable) and M6, from the look gallery and
   a live build on a desktop and a phone.
-- **The look gallery** ([PLAYTESTING §6](PLAYTESTING.md#6-the-look-gallery)) renders fixed shots: camera, seed, time and weather. Approved
-  shots become the bar, and every visual change shows before and after.
+- **The look gallery** ([PLAYTESTING §6](PLAYTESTING.md#6-the-look-gallery)) renders fixed shots: camera, seed,
+  time and tier (weather joins in M5). Approved shots become the bar, and every visual change shows before and
+  after.
 - **This document** keeps the direction, the palettes and the techniques; `shots/` keeps the shot list and the
   approved pictures.
