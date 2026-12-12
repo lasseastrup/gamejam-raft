@@ -41,6 +41,9 @@ export interface ViewMetrics {
   height: number;
   /** GPU ms per pass (running means), when timing is on (?debug=render) and the browser can time. */
   gpuMs: Record<string, number>;
+  /** Whole frames' GPU time (with timing on) and the render's CPU time, per frame. */
+  gpuFrameMs: { p50: number; p95: number };
+  cpuFrameMs: { p50: number; p95: number };
 }
 
 function percentile(sorted: number[], p: number): number {
@@ -69,6 +72,7 @@ export class View {
   private readonly wakes = new Wakes();
   private readonly blade = new Vector3();
   private lastTime = 0;
+  private readonly cpuTimes: number[] = [];
   /** Where the camera was last frame: spray is warmed up where it jumps to. */
   private readonly lastEye = new Vector3(1e9, 0, 0);
   private waterDebug: WaterDebug = 'off';
@@ -239,6 +243,8 @@ export class View {
     this.spray?.step(gameDt, eye.x, eye.z);
     this.draw(time, surface);
     this.renderCpu = performance.now() - started;
+    this.cpuTimes.push(this.renderCpu);
+    if (this.cpuTimes.length > 240) this.cpuTimes.shift();
     if (dt > 0) {
       this.frameTimes.push(dt * 1000);
       if (this.frameTimes.length > 240) this.frameTimes.shift();
@@ -308,12 +314,16 @@ export class View {
       width: canvas.width,
       height: canvas.height,
       gpuMs: this.pipeline.timer.results(),
+      gpuFrameMs: spread(this.pipeline.timer.frames),
+      cpuFrameMs: spread(this.cpuTimes),
     };
   }
 
   /** Forgets the frame times measured so far (the perf runs measure from a settled start). */
   resetMetrics(): void {
     this.frameTimes.length = 0;
+    this.cpuTimes.length = 0;
+    this.pipeline.timer.reset();
   }
 
   dispose(): void {
@@ -331,4 +341,10 @@ export class View {
 
 function round2(v: number): number {
   return Math.round(v * 100) / 100;
+}
+
+/** The median and 95th percentile of some milliseconds. */
+function spread(values: readonly number[]): { p50: number; p95: number } {
+  const sorted = [...values].sort((x, y) => x - y);
+  return { p50: round2(percentile(sorted, 0.5)), p95: round2(percentile(sorted, 0.95)) };
 }

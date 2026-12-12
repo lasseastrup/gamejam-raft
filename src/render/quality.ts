@@ -74,6 +74,11 @@ const QUALITY: Record<QualityTier, Quality> = {
   },
 };
 
+/** Each tier's budget (docs/LOOK.md §7), for the perf runs. */
+export const QUALITY_BUDGETS: Record<QualityTier, Budget> = {
+  high: QUALITY.high.budget, medium: QUALITY.medium.budget, phone: QUALITY.phone.budget,
+};
+
 export function quality(tier: QualityTier): Quality {
   return QUALITY[tier];
 }

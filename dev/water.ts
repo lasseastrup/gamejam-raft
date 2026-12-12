@@ -484,6 +484,8 @@ export interface LabApi {
   draw(frames?: number): void;
   metrics(): ViewMetrics;
   resetMetrics(): void;
+  /** GPU timings per pass in metrics().gpuMs. */
+  timing(on: boolean): void;
   parity(): ParityResult | null;
   errors(): string[];
   /** The river's falls, forks and docks, and a point at s (d across, h above the surface): for placing cameras. */
@@ -518,6 +520,7 @@ const api: LabApi = {
   },
   metrics: () => view.metrics(),
   resetMetrics: () => view.resetMetrics(),
+  timing: (on) => view.setTiming(on),
   parity: () => view.parity(),
   errors: () => capturedErrors(),
   river: () => ({ name: sim.river.name, length: sim.river.length, falls: [...sim.river.falls], forks: [...sim.river.forks], docks: [...sim.river.docks] }),

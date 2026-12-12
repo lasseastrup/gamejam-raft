@@ -88,13 +88,19 @@ async function boot(): Promise<void> {
   window.addEventListener('resize', () => view.resize());
 
   if (params.debug !== null) {
+    // ?debug=render adds the GPU's milliseconds per pass of the post pipeline (where the timer query exists).
+    const render = params.debug === 'render';
+    if (render) view.setTiming(true);
     setInterval(() => {
       const m = api.metrics();
       const s = game.sim;
+      const gpu = render
+        ? (Object.keys(m.gpuMs).length ? `gpu ${Object.entries(m.gpuMs).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(' · ')}\n` : 'gpu: no timer query here\n')
+        : '';
       hud.debug(
         `${m.tier} · ${m.width}×${m.height} @${m.pixelRatio}\n` +
           `${m.fps} fps · p95 ${m.frameMs.p95} ms · render ${m.renderCpuMs} ms · sim ${m.simTickMs} ms/tick\n` +
-          `${m.drawCalls} draws · ${(m.triangles / 1000).toFixed(0)}k tris · ${m.geometries} geo · ${m.textures} tex\n` +
+          `${m.drawCalls} draws · ${(m.triangles / 1000).toFixed(0)}k tris · ${m.geometries} geo · ${m.textures} tex\n` + gpu +
           (s ? `tick ${s.tick} · seed ${s.seed} · ${s.scenario} · ${game.driver}\nhash ${s.hash()}\n${afloat(s.observe())}` : ''),
       );
     }, 500);

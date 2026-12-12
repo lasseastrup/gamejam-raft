@@ -41,6 +41,8 @@ export interface LaunchOptions {
   /** Use SwiftShader even when the GPU works: what a machine without one, like CI, gets. */
   software?: boolean;
   browser?: string;
+  /** More Chrome flags (the perf runs place the window off-screen and lift the frame-rate cap). */
+  args?: string[];
 }
 
 function browserPath(asked?: string): { name: string; path: string } {
@@ -59,7 +61,7 @@ export async function launchBrowser(options: LaunchOptions = {}): Promise<Launch
     const browser = await chromium.launch({
       executablePath: path,
       headless: !options.headed,
-      args: ['--autoplay-policy=no-user-gesture-required', ...gl.args],
+      args: ['--autoplay-policy=no-user-gesture-required', ...gl.args, ...(options.args ?? [])],
     });
     const page = await browser.newPage();
     const renderer = await page.evaluate(() => {

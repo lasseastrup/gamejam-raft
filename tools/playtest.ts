@@ -3,10 +3,13 @@
 //   npm run playtest -- --seed 7 --bot helmsman            the drift scenario, a shot every 10 s of game time
 //   npm run playtest -- --seed 7 --scenario narrows --every 5
 //   npm run playtest -- --phone | --quality medium | --dist | --software | --headed
+//   npm run playtest -- --perf               frame times against the tier's budget, at 1080p in a headed window placed
+//                                            off-screen (headless pacing is not a real browser's); --uncapped lifts vsync
 //
 // The bot plays on game time: the page is paused and stepped, so a four-minute run takes seconds and every run of a
 // seed draws the same pictures. A shot is taken every `--every` seconds, at each event (at most one every 3 s) and at
-// the end. Then the same seed runs for 5 s at real speed to measure frame times (headless, so indicative only).
+// the end. Then the same seed runs for 5 s at real speed to measure frame times (headless, so indicative only, unless
+// --perf).
 //
 // Writes tmp/playtests/<date>-<seed>-<bot>-<scenario>/: report.md, report.json, replay.json, shots/*.png, and
 // contact.png with every shot on one sheet. Node then plays the same seed and bot and must reach the same hash.
@@ -17,7 +20,9 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runHeadless } from '../src/sim/run.ts';
 import { args, ROOT } from './lib/args.ts';
+import { QUALITY_BUDGETS, isQualityTier } from '../src/render/quality.ts';
 import { DESKTOP, decodePng, launchBrowser, looksAlive, openPage, PHONE, pictureStats, waitForGame } from './lib/browser.ts';
+import { describeFrames, type FrameMetrics, HD, judgeFrames, perfFlags } from './lib/perf.ts';
 import { serve } from './lib/server.ts';
 
 const opts = args(process.argv.slice(2));
@@ -26,7 +31,9 @@ const bot = opts.string('bot', 'helmsman');
 const scenario = opts.string('scenario', 'drift');
 const every = opts.number('every', 10);
 const quality = opts.optional('quality');
-const device = opts.flag('phone') ? PHONE : DESKTOP;
+const perf = opts.flag('perf');
+const uncapped = opts.flag('uncapped');
+const device = opts.flag('phone') ? PHONE : perf ? HD : DESKTOP;
 /** Ticks per step between looks at the run: events are caught within this much game time. */
 const CHUNK = 25;
 /** s: the least game time between two shots taken for events, so a raft grinding along a bank is not 40 shots. */
@@ -46,7 +53,9 @@ interface Shot {
 
 const started = Date.now();
 const served = await serve({ dist: opts.flag('dist') });
-const launched = await launchBrowser({ headed: opts.flag('headed'), software: opts.flag('software') });
+const launched = await launchBrowser({
+  headed: opts.flag('headed') || perf, software: opts.flag('software'), args: perf ? perfFlags(uncapped) : [],
+});
 const query = `?seed=${seed}&scenario=${scenario}&bot=${bot}&paused${quality ? `&quality=${quality}` : ''}`;
 console.log(`playtest: ${served.url}${query} on ${device.name}, ${launched.name} (${launched.gl}: ${launched.renderer})`);
 const opened = await openPage(launched.browser, served.url + query, device);
@@ -99,19 +108,33 @@ try {
   if (!agrees) problems.push(`Node does not reproduce the run: Node ${node.hash} at tick ${node.ticks}, Chrome ${hash} at tick ${final.tick}`);
   if (final.outcome === 'broken' || final.outcome === 'outside') problems.push(`the run broke an invariant: ${final.outcome}`);
 
-  // Real time, for frame times: the same seed again, played by the bot for 5 s.
+  // Real time, for frame times: the same seed again, played by the bot for 5 s once the first frames have settled.
   await page.evaluate((o) => window.__game!.reset(o), { seed, scenario, bot });
+  if (perf) await page.evaluate(() => window.__game!.timing(true));
   await page.evaluate(() => window.__game!.resume());
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.__game!.resetMetrics());
   await page.waitForTimeout(5000);
   const metrics = await page.evaluate(() => window.__game!.metrics());
   await page.evaluate(() => window.__game!.pause());
+  // --perf: the tier's budget (docs/LOOK.md §7). Draw calls and triangles do not depend on what else the machine
+  // runs, so going over fails; frame times are judged as tools/lib/perf.ts says, and reported.
+  let budgetLine = '';
+  if (perf && isQualityTier(metrics.tier)) {
+    const budget = QUALITY_BUDGETS[metrics.tier];
+    const frames = judgeFrames(metrics as FrameMetrics, budget.frameMs, uncapped);
+    if (metrics.drawCalls > budget.drawCalls) problems.push(`${metrics.drawCalls} draw calls, over the ${metrics.tier} budget of ${budget.drawCalls}`);
+    if (metrics.triangles > budget.triangles) problems.push(`${Math.round(metrics.triangles / 1000)}k triangles, over the ${metrics.tier} budget of ${budget.triangles / 1000}k`);
+    budgetLine = `${metrics.tier} budget ${budget.frameMs} ms, ${budget.drawCalls} draws, ${budget.triangles / 1e6}M triangles: ` +
+      `frames ${frames.ok ? 'within' : 'OVER'}; ${describeFrames(metrics as FrameMetrics, budget.frameMs, uncapped)}`;
+  }
   problems.push(...opened.problems, ...(await page.evaluate(() => window.__game!.errors())));
 
   const outcome = final.outcome ?? 'unfinished';
   const summary = `seed ${seed} ${bot} on ${scenario}: ${outcome} at ${final.time.toFixed(1)} s, ` +
     `${Math.round(final.raft.s)}/${Math.round(final.riverLength)} m, ${node.hits} hits, hash ${hash}` +
     ` (Node ${agrees ? 'agrees' : 'DISAGREES'})`;
-  const perf = `${metrics.fps} fps, frame p50 ${metrics.frameMs.p50} ms, p95 ${metrics.frameMs.p95} ms, ` +
+  const perfText = `${metrics.fps} fps, frame p50 ${metrics.frameMs.p50} ms, p95 ${metrics.frameMs.p95} ms, ` +
     `${metrics.drawCalls} draws, ${Math.round(metrics.triangles / 1000)}k triangles, ${metrics.width}×${metrics.height} ` +
     `(${metrics.tier}, ${metrics.gpu})`;
   const report = {
@@ -127,7 +150,9 @@ try {
     summary,
     '',
     `- Device: ${device.name}; ${launched.name} on ${launched.gl === 'gpu' ? 'the GPU' : 'SwiftShader'} (${launched.renderer})`,
-    `- Frame times (5 s at real speed, headless, so indicative): ${perf}`,
+    perf ? `- Frame times (5 s at real speed, headed off-screen${uncapped ? ', uncapped' : ''}): ${perfText}` :
+      `- Frame times (5 s at real speed, headless, so indicative): ${perfText}`,
+    ...(budgetLine ? [`- Budget: ${budgetLine}`] : []),
     `- Problems: ${problems.length ? '' : 'none'}`,
     ...problems.map((p) => `  - ${p}`),
     '',
@@ -151,7 +176,7 @@ try {
     .grid { display: grid; grid-template-columns: repeat(${portrait ? 8 : 4}, 1fr); gap: 8px; }
     figure { margin: 0; } img { width: 100%; display: block; border-radius: 4px; }
     figcaption { padding: 3px 0 0; } .ev { color: #f4b740; }
-    </style></head><body><h1>${summary}</h1><p>${perf}${problems.length ? ` · ${problems.length} problems` : ''}</p>
+    </style></head><body><h1>${summary}</h1><p>${perfText}${problems.length ? ` · ${problems.length} problems` : ''}</p>
     <div class="grid">${shots.map((s) => `<figure><img src="${s.file}"><figcaption${s.event ? ' class="ev"' : ''}>` +
       `${s.time.toFixed(0)} s · ${s.note}</figcaption></figure>`).join('')}</div></body></html>`;
   writeFileSync(join(OUT, 'contact.html'), html);
@@ -161,7 +186,8 @@ try {
   await sheet.close();
 
   console.log(`  ${summary}`);
-  console.log(`  ${perf}`);
+  console.log(`  ${perfText}`);
+  if (budgetLine) console.log(`  ${budgetLine}`);
   console.log(`  ${shots.length} shots; contact.png, report.md and replay.json in ${OUT}`);
   failed = problems.length > 0;
 } catch (e) {
