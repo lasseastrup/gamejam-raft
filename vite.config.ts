@@ -8,6 +8,7 @@ const PAGES = {
   main: root('./index.html'),
   dev: root('./dev/index.html'),
   river: root('./dev/river.html'),
+  bear: root('./dev/bear.html'),
 };
 
 export default defineConfig({

@@ -12,14 +12,16 @@
     #hud { position: fixed; left: 10px; top: 10px; pointer-events: none; text-shadow: 0 1px 2px #000; max-width: 46ch; }
     #hud b { color: #f2b544; }
     #hud .keys { color: #c9d6d2; margin-top: 4px; }
-    #bar { position: fixed; left: 50%; transform: translateX(-50%); top: 8px; display: flex; gap: 6px; }
+    #bar { position: fixed; left: 50%; transform: translateX(-50%); top: 8px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: 60vw; }
     button, select, input[type=text] { font: inherit; color: #f1ecdf; background: #1d3d42; border: 0; border-radius: 6px; padding: 4px 10px; }
     button { cursor: pointer; color: #f2b544; }
     button:hover { background: #26525a; }
     button.on { background: #f2b544; color: #10262a; }
     #menu { position: fixed; right: 0; top: 0; bottom: 0; width: 330px; overflow-y: auto; background: rgba(12, 29, 32, 0.92); padding: 10px 12px 40px; box-sizing: border-box; transform: translateX(100%); transition: transform 0.15s; }
     #menu.open { transform: none; }
-    #menu h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #b9c9c4; margin: 14px 0 6px; cursor: pointer; }
+    #menu .file { font-size: 11px; color: #7f9a95; margin: 16px 0 0; }
+    #menu h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #b9c9c4; margin: 4px 0 6px; cursor: pointer; }
+    #menu .tools input[type=text] { width: 110px; }
     #menu .row { display: grid; grid-template-columns: 10px 1fr 90px 52px; gap: 6px; align-items: center; margin: 2px 0; }
     #menu .row label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #menu .row input[type=range] { width: 90px; }

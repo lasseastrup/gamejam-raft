@@ -1,5 +1,6 @@
 // The bear playground (docs/PLAYTESTING.md §7): the bear's controller in a small world of its own, with the
 // animation viewer, the debug menu and the contact sheets. ?view=sheet draws contact sheets for npm run verify:bear.
+import { startPlayground } from './bear/playground.ts';
 import { startSheet } from './bear/sheet.ts';
 
 const params = new URLSearchParams(location.search);
@@ -12,3 +13,4 @@ function fail(e: unknown): void {
 }
 
 if (view === 'sheet') startSheet(params).catch(fail);
+else startPlayground(params).catch(fail);

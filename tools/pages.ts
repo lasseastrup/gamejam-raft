@@ -14,4 +14,5 @@ export const PAGES: PageSpec[] = [
   { name: 'game', path: '?seed=1&paused', game: true },
   { name: 'dev', path: 'dev/', game: false, expect: { what: 'renders its links', selector: 'a', count: 5 } },
   { name: 'river', path: 'dev/river.html?seed=1', game: false, expect: { what: 'lists its segments', selector: '#segments tr', count: 6 } },
+  { name: 'bear', path: 'dev/bear.html', game: false, expect: { what: 'runs the bear and lists its tunables', selector: '#menu .row', count: 20 } },
 ];
