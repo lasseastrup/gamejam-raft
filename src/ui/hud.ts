@@ -1,109 +1,253 @@
-// The heads-up display: how far down the river, the end-of-run card and the pause card, plus the debug panel with
-// ?debug. Plain DOM over the canvas; it reads observations and never touches the sim.
+// The heads-up display (docs/LOOK.md §9): the river strip (the run's stretches, docks, landings, falls and the
+// harbour, with the bear's raft moving along it), the distance and speed, a hint for what the controls do now, the
+// pause and sound buttons, the pause card and the end-of-run postcard, plus the debug panel with ?debug. Plain DOM
+// over the canvas; it reads observations and never touches the sim. The cards are screens for the menu navigation
+// (nav.ts), so a gamepad, the keyboard or a finger can work them.
 import type { Observation } from '../sim/observe.ts';
 import type { Outcome } from '../sim/sim.ts';
+import type { Action } from '../game/bindings.ts';
+import type { InputDevice } from '../game/input.ts';
+import { BEAR, ICONS, MARKS, POSTMARK } from './art.ts';
+import { type Course, courseOf, type RunInfo } from './course.ts';
+import type { MenuNav, Screen } from './nav.ts';
 
-const ENDINGS: Record<Outcome, { title: string; line: string }> = {
-  finished: { title: 'Made it!', line: 'The raft reached the end of the river.' },
-  timeout: { title: 'Out of time', line: 'The day ran out before the river did.' },
-  stuck: { title: 'Stuck', line: 'The raft ran aground and stayed there.' },
-  sunk: { title: 'Sunk', line: 'More aboard than the floats could hold: the raft went under.' },
-  capsized: { title: 'Capsized', line: 'The raft tipped over.' },
-  wrecked: { title: 'Wrecked', line: 'The rocks broke the raft apart.' },
-  outside: { title: 'Lost the river', line: 'The raft left the water. That should not happen: please send the replay.' },
-  broken: { title: 'Something broke', line: 'The simulation hit an impossible state. Please send the replay.' },
+type Tone = 'good' | 'meh' | 'bad';
+
+const ENDINGS: Record<Outcome, { title: string; line: string; stamp: string; tone: Tone }> = {
+  finished: { title: 'Made it!', line: 'The raft reached the harbour.', stamp: 'Arrived', tone: 'good' },
+  timeout: { title: 'Out of time', line: 'The day ran out before the river did.', stamp: 'Late', tone: 'meh' },
+  stuck: { title: 'Stuck', line: 'The raft ran aground and stayed there.', stamp: 'Stuck', tone: 'meh' },
+  sunk: { title: 'Sunk', line: 'More aboard than the floats could hold: the raft went under.', stamp: 'Sunk', tone: 'bad' },
+  capsized: { title: 'Capsized', line: 'The raft tipped over.', stamp: 'Tipped', tone: 'bad' },
+  wrecked: { title: 'Wrecked', line: 'The rocks broke the raft apart.', stamp: 'Wrecked', tone: 'bad' },
+  outside: { title: 'Lost the river', line: 'The raft left the water. That should not happen: please send the replay.', stamp: 'Lost', tone: 'bad' },
+  broken: { title: 'Something broke', line: 'The simulation hit an impossible state. Please send the replay.', stamp: 'Error', tone: 'bad' },
 };
+
+/** Seconds of run time the opening hint (how to move) stays up; the hints for what is near stay whenever they fit. */
+const OPENING_HINT_S = 14;
+/** ms between the run ending and its postcard, so the crash or the arrival can be seen. */
+const END_DELAY_MS = 1100;
+
+export interface HudActions {
+  resume(): void;
+  settings(): void;
+  /** This river again, from the top (the pause card). */
+  restart(): void;
+  /** Another run (the end card): a new river unless the seed is fixed. */
+  again(): void;
+  title(): void;
+  pause(): void;
+  mute(): void;
+}
+
+/** What the app knows about a run that ended: whether it set a record. */
+export interface EndNote {
+  newBest: boolean;
+}
+
+const noop = () => {};
 
 export class Hud {
   readonly root: HTMLDivElement;
-  onRestart: () => void = () => {};
-  onResume: () => void = () => {};
-  private readonly bar: HTMLDivElement;
+  actions: HudActions = { resume: noop, settings: noop, restart: noop, again: noop, title: noop, pause: noop, mute: noop };
+  /** Set by the app: the cards open as menu screens. */
+  nav: MenuNav | null = null;
+  /** The key or button bound to an action, as a keycap for the hints ('' on touch). */
+  glyph: (action: Action) => string = () => '';
+  /** Asked once, when a run's postcard is built. */
+  endNote: (obs: Observation) => EndNote = () => ({ newBest: false });
+  device: InputDevice = 'keyboard';
+  hints = true;
+  readonly pauseScreen: Screen;
+  readonly endScreen: Screen;
+  private readonly strip: HTMLDivElement;
+  private readonly track: HTMLDivElement;
   private readonly fill: HTMLDivElement;
+  private readonly raft: HTMLDivElement;
   private readonly label: HTMLDivElement;
   private readonly hint: HTMLDivElement;
-  private hintText = '';
-  private readonly card: HTMLDivElement;
-  private readonly pauseCard: HTMLDivElement;
+  private readonly muteButton: HTMLButtonElement;
+  private readonly pauseLine: HTMLParagraphElement;
+  private readonly endCard: HTMLDivElement;
   private readonly debugPanel: HTMLPreElement | null;
+  private course: Course | null = null;
+  private labelText = '';
+  private hintText = '';
+  private progress = -1;
   private shownOutcome: Outcome | null = null;
+  private endDue = 0;
+  private endObs: Observation | null = null;
+  private paused = false;
   private replayLink: string | null = null;
 
   constructor(parent: HTMLElement, debug: boolean) {
-    this.root = document.createElement('div');
-    this.root.className = 'hud';
-    this.bar = document.createElement('div');
-    this.bar.className = 'hud-bar';
-    this.fill = document.createElement('div');
-    this.fill.className = 'hud-fill';
-    this.bar.appendChild(this.fill);
-    this.label = document.createElement('div');
-    this.label.className = 'hud-label';
-    this.hint = document.createElement('div');
-    this.hint.className = 'hud-hint';
-    this.card = document.createElement('div');
-    this.card.className = 'card';
-    this.card.hidden = true;
-    this.pauseCard = document.createElement('div');
-    this.pauseCard.className = 'card';
-    this.pauseCard.hidden = true;
-    this.pauseCard.innerHTML = '<h1>Paused</h1><p>Esc, Start or the button to go on.</p>';
-    const resume = document.createElement('button');
-    resume.textContent = 'Resume';
-    resume.addEventListener('click', () => this.onResume());
-    this.pauseCard.appendChild(resume);
+    this.root = el('div', 'hud');
+    this.strip = el('div', 'strip');
+    this.strip.setAttribute('aria-hidden', 'true');
+    this.track = el('div', 'strip-track');
+    this.fill = el('div', 'strip-fill');
+    this.track.append(this.fill);
+    this.raft = el('div', 'strip-raft');
+    this.raft.innerHTML = BEAR;
+    this.strip.append(this.track, this.raft);
+    this.label = el('div', 'hud-label');
+    this.hint = el('div', 'hud-hint');
+    this.hint.hidden = true;
+    const buttons = el('div', 'hud-buttons');
+    this.muteButton = iconButton('hud-btn hud-mute', ICONS.soundOn, 'Sound on or off', () => this.actions.mute());
+    this.muteButton.dataset.sound = 'toggle';
+    const pause = iconButton('hud-btn hud-pause', ICONS.pause, 'Pause', () => this.actions.pause());
+    buttons.append(this.muteButton, pause);
     this.debugPanel = debug ? document.createElement('pre') : null;
     if (this.debugPanel) this.debugPanel.className = 'hud-debug';
-    this.root.append(this.bar, this.label, this.hint, this.card, this.pauseCard);
-    if (this.debugPanel) this.root.appendChild(this.debugPanel);
-    parent.appendChild(this.root);
+    this.root.append(this.strip, this.label, this.hint, buttons);
+    if (this.debugPanel) this.root.append(this.debugPanel);
+
+    // The pause card.
+    const pauseRoot = el('div', 'screen dim');
+    pauseRoot.hidden = true;
+    const pauseCard = el('div', 'card pause-card screen-in');
+    pauseCard.innerHTML = '<h1>Paused</h1>';
+    this.pauseLine = document.createElement('p');
+    const menu = el('div', 'menu');
+    const resume = textButton('btn primary big', ICONS.play, 'Resume', () => this.actions.resume());
+    resume.dataset.sound = 'back';
+    menu.append(
+      resume,
+      textButton('btn', ICONS.gear, 'Settings', () => this.actions.settings()),
+      textButton('btn', ICONS.again, 'Restart river', () => this.actions.restart()),
+      textButton('btn', ICONS.home, 'Title', () => this.actions.title()),
+    );
+    pauseCard.append(this.pauseLine, menu);
+    pauseRoot.append(pauseCard);
+    this.pauseScreen = { root: pauseRoot, back: () => this.actions.resume(), initial: () => resume };
+
+    // The end card.
+    const endRoot = el('div', 'screen dim');
+    endRoot.hidden = true;
+    this.endCard = el('div', 'card end-card screen-in');
+    endRoot.append(this.endCard);
+    this.endScreen = { root: endRoot, back: null, initial: () => this.endCard.querySelector<HTMLElement>('.btn.primary') };
+
+    parent.append(this.root, pauseRoot, endRoot);
   }
 
-  update(obs: Observation, length: number): void {
-    const progress = Math.max(0, Math.min(1, obs.raft.s / length));
-    this.fill.style.width = `${(progress * 100).toFixed(1)}%`;
-    this.label.textContent = `${Math.round(obs.raft.s)} / ${Math.round(length)} m · ${obs.raft.speed.toFixed(1)} m/s`;
-    // Say what the controls do now.
-    const key = (k: string) => `<span class="key"> (${k})</span>`;
-    const bear = obs.bear;
-    const hint = bear.steering
-      ? `At the tiller: left and right turn, up rows, down back-rows · Use${key('Q')} lets go`
-      : bear.canClimb
-        ? `Jump${key('Space')} climbs out`
-        : bear.swimming
-          ? 'Swim back to the raft and jump by its edge'
-          : bear.carry === 'heavy'
-            ? `Grab${key('E')} puts it down · too heavy to throw`
-            : bear.carrying
-              ? `Grab${key('E')} puts it down · hold Throw${key('F')} to aim, let go to throw`
-              : bear.nearTiller
-                ? `Use${key('Q')} takes the tiller`
-                : 'The stick runs · Jump, Grab and Throw · the tiller is at the stern';
-    if (hint !== this.hintText) this.hint.innerHTML = this.hintText = hint;
+  update(obs: Observation, run: RunInfo): void {
+    if (!this.course || this.course.river !== run.river) this.setCourse(courseOf(run));
+    const course = this.course!;
+    const progress = Math.max(0, Math.min(1, obs.raft.s / course.finish));
+    if (Math.abs(progress - this.progress) > 0.0005) {
+      this.progress = progress;
+      this.fill.style.width = `${(progress * 100).toFixed(2)}%`;
+      this.raft.style.left = `${(progress * 100).toFixed(2)}%`;
+    }
+    const label = `<b>${Math.max(0, Math.round(obs.raft.s))} m</b> <span class="of">of ${Math.round(course.finish)}</span> · ${obs.raft.speed.toFixed(1)} m/s`;
+    if (label !== this.labelText) this.label.innerHTML = this.labelText = label;
+    const hint = this.hints && !obs.outcome ? this.hintFor(obs) : '';
+    if (hint !== this.hintText) {
+      this.hintText = hint;
+      this.hint.innerHTML = hint;
+      this.hint.hidden = hint === '';
+    }
     const outcome = obs.outcome as Outcome | null;
     if (outcome !== this.shownOutcome) {
       this.shownOutcome = outcome;
-      this.showEnd(outcome, obs);
+      if (outcome) {
+        this.endDue = performance.now() + END_DELAY_MS;
+        this.endObs = obs;
+      } else {
+        this.endDue = 0;
+        this.endObs = null;
+        this.showEnd(null);
+      }
+    }
+    if (this.endDue && performance.now() >= this.endDue) {
+      this.endDue = 0;
+      this.showEnd(this.endObs ? obs : null);
+    }
+    if (this.paused) this.pauseLine.textContent = `River No. ${obs.seed} · ${Math.round(obs.raft.s)} of ${Math.round(course.finish)} m`;
+  }
+
+  private setCourse(course: Course): void {
+    this.course = course;
+    this.progress = -1;
+    for (const old of this.strip.querySelectorAll('.strip-mark')) old.remove();
+    for (const old of this.track.querySelectorAll('.strip-stretch')) old.remove();
+    course.stretches.forEach((s, i) => {
+      if (i % 2 === 0) return;
+      const band = el('div', 'strip-stretch');
+      band.style.left = `${(s.from * 100).toFixed(2)}%`;
+      band.style.width = `${((s.to - s.from) * 100).toFixed(2)}%`;
+      this.track.insertBefore(band, this.fill);
+    });
+    // Falls under the rest, then docks and landings, the harbour last; the raft rides over them all.
+    const order = { falls: 0, landing: 1, dock: 2, office: 3, harbour: 4 } as const;
+    for (const m of [...course.marks].sort((a, b) => order[a.kind] - order[b.kind])) {
+      const mark = el('div', `strip-mark ${m.kind}`);
+      mark.innerHTML = MARKS[m.kind];
+      mark.style.left = `${(m.at * 100).toFixed(2)}%`;
+      this.strip.insertBefore(mark, this.raft);
     }
   }
 
-  private showEnd(outcome: Outcome | null, obs: Observation): void {
-    this.card.hidden = outcome === null;
-    if (!outcome) return;
+  private hintFor(obs: Observation): string {
+    const g = (a: Action) => this.glyph(a);
+    const bear = obs.bear;
+    if (bear.steering) return `At the tiller: left and right turn, up rows, down back-rows · Use${g('use')} lets go`;
+    if (bear.canClimb) return `Jump${g('jump')} climbs out`;
+    if (bear.swimming) return 'Swim back to the raft and jump by its edge';
+    if (bear.carry === 'heavy') return `Grab${g('grab')} puts it down · too heavy to throw`;
+    if (bear.carrying) return `Grab${g('grab')} puts it down · hold Throw${g('throw')} to aim, let go to throw`;
+    if (bear.nearTiller) return `Use${g('use')} takes the tiller`;
+    if (obs.time > OPENING_HINT_S) return '';
+    if (this.device === 'touch') return 'The stick runs · Jump, Grab and Throw · the tiller is at the stern';
+    const move = this.device === 'gamepad' ? 'The stick runs' : `${g('up')}${g('left')}${g('down')}${g('right')} run`;
+    return `${move} · Jump${g('jump')} · Grab${g('grab')} · Throw${g('throw')} · the tiller is at the stern`;
+  }
+
+  private showEnd(obs: Observation | null): void {
+    const open = obs !== null && obs.outcome !== null;
+    this.endScreen.root.hidden = !open;
+    if (!open) {
+      this.nav?.close(this.endScreen);
+      return;
+    }
+    const outcome = obs.outcome as Outcome;
     const e = ENDINGS[outcome];
-    this.card.innerHTML = `<h1>${e.title}</h1><p>${e.line}</p><p class="stats">${Math.round(obs.raft.s)} m in ${formatTime(obs.time)} · seed ${obs.seed}</p>`;
-    const again = document.createElement('button');
-    again.textContent = 'Go again (R)';
-    again.addEventListener('click', () => this.onRestart());
-    this.card.appendChild(again);
+    const note = this.endNote(obs);
+    const finish = this.course ? Math.round(this.course.finish) : 0;
+    const aboard = obs.cargo.filter((c) => c.where === 'aboard' && c.condition > 0).length;
+    const cargo = obs.cargo.length
+      ? `<div><dt>Parcels</dt><dd>${aboard} of ${obs.cargo.length}</dd></div>`
+      : `<div><dt>Raft</dt><dd>${obs.raft.cells} of ${obs.raft.cells + obs.raft.cellsLost}</dd></div>`;
+    this.endCard.innerHTML =
+      `<div class="postmark ${e.tone}">${POSTMARK}<span>${e.stamp}</span></div>` +
+      `<h1>${e.title}</h1><p class="line">${e.line}</p>` +
+      '<dl class="stats">' +
+      `<div><dt>Distance</dt><dd>${Math.round(obs.raft.s)} m${note.newBest ? '<em class="best">Best!</em>' : ''}</dd></div>` +
+      `<div><dt>Time</dt><dd>${formatTime(obs.time)}</dd></div>` +
+      cargo +
+      `<div><dt>River</dt><dd>No. ${obs.seed}</dd></div>` +
+      '</dl>';
+    if (outcome !== 'finished' && finish > 0) {
+      const left = Math.max(0, finish - Math.round(obs.raft.s));
+      this.endCard.querySelector('.line')!.textContent += ` ${left} m short of the harbour.`;
+    }
+    const row = el('div', 'row');
+    const again = textButton('btn primary', ICONS.again, 'Go again', () => this.actions.again());
+    again.dataset.sound = 'start';
+    row.append(again, textButton('btn', ICONS.home, 'Title', () => this.actions.title()));
+    this.endCard.append(row);
     if (this.replayLink) {
       const a = document.createElement('a');
       a.href = this.replayLink;
       a.download = `rapid-post-${obs.seed}.json`;
       a.textContent = 'Save replay';
       a.className = 'replay-link';
-      this.card.appendChild(a);
+      this.endCard.append(a);
     }
+    this.nav?.open(this.endScreen);
   }
 
   /** With ?record, the end card offers the run's replay as a file. */
@@ -112,7 +256,22 @@ export class Hud {
   }
 
   setPaused(paused: boolean, ended: boolean): void {
-    this.pauseCard.hidden = !paused || ended;
+    const show = paused && !ended;
+    if (show === this.paused) return;
+    this.paused = show;
+    this.pauseScreen.root.hidden = !show;
+    if (show) this.nav?.open(this.pauseScreen);
+    else this.nav?.close(this.pauseScreen);
+  }
+
+  setMuted(muted: boolean): void {
+    this.muteButton.innerHTML = muted ? ICONS.soundOff : ICONS.soundOn;
+    this.muteButton.setAttribute('aria-pressed', String(muted));
+  }
+
+  /** Forgets the hint, so the next update writes it again (the device or the bindings changed). */
+  refreshHint(): void {
+    this.hintText = '\u0000';
   }
 
   debug(text: string): void {
@@ -120,7 +279,31 @@ export class Hud {
   }
 }
 
-function formatTime(seconds: number): string {
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  e.className = className;
+  return e;
+}
+
+export function textButton(className: string, icon: string, text: string, onClick: () => void): HTMLButtonElement {
+  const b = el('button', className);
+  b.type = 'button';
+  b.innerHTML = `${icon}<span>${text}</span>`;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+export function iconButton(className: string, icon: string, label: string, onClick: () => void): HTMLButtonElement {
+  const b = el('button', className);
+  b.type = 'button';
+  b.innerHTML = icon;
+  b.setAttribute('aria-label', label);
+  b.title = label;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+export function formatTime(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
   return `${m}:${s.toString().padStart(2, '0')}`;

@@ -1,0 +1,22 @@
+<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+<defs><clipPath id="c"><rect width="64" height="64" rx="14"/></clipPath></defs>
+<g clip-path="url(#c)">
+<rect width="64" height="64" fill="#1d5c5e"/>
+<path d="M0 50q8-4 16 0t16 0 16 0 16 0V64H0Z" fill="#2f8584"/>
+<path d="M0 55q8-4 16 0t16 0 16 0 16 0V64H0Z" fill="#46a3a0"/>
+<g transform="translate(6.00 2.38) scale(0.8125)">
+<circle cx="14.5" cy="23" r="8" fill="#7b4f2e"/><circle cx="49.5" cy="23" r="8" fill="#7b4f2e"/>
+<circle cx="14.5" cy="23" r="4" fill="#c98f62"/><circle cx="49.5" cy="23" r="4" fill="#c98f62"/>
+<circle cx="32" cy="37" r="19.5" fill="#94643c"/>
+<ellipse cx="32" cy="45.5" rx="10.5" ry="7.8" fill="#e8c9a0"/>
+<ellipse cx="32" cy="41.2" rx="4.4" ry="3.2" fill="#2b1d15"/>
+<path d="M28.2 47.4q3.8 2.6 7.6 0" fill="none" stroke="#2b1d15" stroke-width="1.7" stroke-linecap="round"/>
+<circle cx="24.2" cy="36.2" r="2.7" fill="#2b1d15"/><circle cx="39.8" cy="36.2" r="2.7" fill="#2b1d15"/>
+<circle cx="25.1" cy="35.2" r="0.9" fill="#fff"/><circle cx="40.7" cy="35.2" r="0.9" fill="#fff"/>
+<path d="M12.6 30.5Q12.6 11.5 32 11.5T51.4 30.5Z" fill="#f4a63a"/>
+<path d="M20 17.5Q25 14 31 13.6" fill="none" stroke="#ffd58a" stroke-width="2.6" stroke-linecap="round"/>
+<rect x="29.6" y="12" width="4.8" height="18" rx="2.4" fill="#e0862a"/>
+<rect x="10.5" y="28.6" width="43" height="4.8" rx="2.4" fill="#d9772a"/>
+</g>
+</g>
+</svg>

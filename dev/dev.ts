@@ -46,6 +46,10 @@ section('The water lab', 'The river drawn by the game\'s renderer, with a slider
   ['water lab, phone tier', 'dev/water.html?quality=phone'],
   ['water lab, the narrows', 'dev/water.html?scenario=narrows&camera=fast'],
 ]);
+section('The interface', 'Every HUD state (the hints, pause, the ends of a run, the title, Settings) without running the game, and the game\'s title screen.', [
+  ['HUD states', 'dev/hud.html'],
+  ['the title', '?title'],
+]);
 section('Looks and tools', 'The light at other times of day, touch controls on a desktop, the debug panel and the render timings.', [
   ['dawn', '?time=6.8&seed=1'],
   ['evening', '?time=18.5&seed=1'],
