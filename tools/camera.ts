@@ -14,6 +14,7 @@
 //   bank    beside the highest bank along the raft's way (ground 4–10 m past the water's edge)
 //   rapids  10 m before the fastest water
 //   fall    10 m before a waterfall's lip
+//   drop    the raft 6 m past the lip, in the pool below it
 //   hit     just after the hardest knock
 // The page is stepped on game time up to each moment and drawn on the way, so the camera's springs run as they would.
 // Writes tmp/camera/<label>/<seed>-<moment>[-phone].png and sheet.png; --compare <label> adds compare-<label>.png, the
@@ -104,6 +105,7 @@ async function moments(seed: number): Promise<Moment[]> {
   if (fast.s > 0) found.push({ name: 'rapids', tick: reach(fast.s - 10), note: `${fast.v.toFixed(1)} m/s water at ${Math.round(fast.s)} m` });
   const fall = river.falls.find((f) => f.s > s0 + 20 && f.s < s1);
   if (fall) found.push({ name: 'fall', tick: reach(fall.s - 10), note: `a ${fall.drop.toFixed(1)} m fall at ${Math.round(fall.s)} m` });
+  if (fall) found.push({ name: 'drop', tick: reach(fall.s + 6), note: `6 m past the lip of a ${fall.drop.toFixed(1)} m fall` });
   const hits = events.filter((e) => e.type === 'hit').sort((a, b) => (b.speed as number) - (a.speed as number));
   if (hits.length) found.push({ name: 'hit', tick: hits[0].tick + 3, note: `a ${hits[0].speed} m/s knock` });
   return found.filter((m) => m.tick >= 0 && (!only || only.includes(m.name))).sort((a, b) => a.tick - b.tick);

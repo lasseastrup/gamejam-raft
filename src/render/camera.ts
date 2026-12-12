@@ -136,6 +136,7 @@ export class CameraRig {
   private river: RiverField | null = null;
   private ground: CameraGround | null = null;
   private readonly sample = emptySample();
+  private readonly probe = emptySample();
   private readonly speed: Spring = { x: 0, v: 0 };
   private readonly distance: Spring = { x: 20, v: 0 };
   private readonly pitch: Spring = { x: 46, v: 0 };
@@ -158,6 +159,7 @@ export class CameraRig {
     this.river = river;
     this.ground = ground;
     this.sample.segment = -1;
+    this.probe.segment = -1;
     this.placed = false;
   }
 
@@ -292,17 +294,23 @@ export class CameraRig {
     this.shake(dt);
   }
 
-  /** m the camera must rise so the bear's head on the raft stays in sight over the banks, and the camera over the ground. */
+  /**
+   * m the camera must rise so the bear's head on the raft stays in sight over the banks and over the lip of a fall the
+   * raft has just gone down (the water above it stands higher than the raft), and the camera keeps above the ground.
+   */
   private clearance(target: Vector3, cx: number, cy: number, cz: number): number {
     const ground = this.ground;
     if (!ground) return 0;
     const B = RIVER_CAMERA.bank;
+    const river = this.river, probe = this.probe;
     const hx = target.x, hy = target.y + B.head, hz = target.z;
     let need = 0;
     for (let i = 2; i <= B.samples; i++) {
       const f = i / B.samples;
       const x = hx + (cx - hx) * f, z = hz + (cz - hz) * f, y = hy + (cy - hy) * f;
-      const over = ground.height(x, z) + (i === B.samples ? B.cameraClear : B.clear) - y;
+      let top = ground.height(x, z);
+      if (river) top = Math.max(top, river.sample(x, z, probe, probe.segment).surfaceY);
+      const over = top + (i === B.samples ? B.cameraClear : B.clear) - y;
       // Raising the camera by r raises this point of the line by r × f.
       if (over > 0) need = Math.max(need, over / f);
     }
