@@ -26,7 +26,8 @@
     "check": "node tools/check.ts",
     "art:bear": "node tools/art-bear.ts",
     "verify:bear": "node tools/verify-bear.ts",
-    "filmstrip": "node tools/filmstrip.ts"
+    "filmstrip": "node tools/filmstrip.ts",
+    "camera": "node tools/camera.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-deterministic-compat": "^0.21.0",
