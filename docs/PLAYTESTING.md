@@ -149,8 +149,8 @@ yet built.
 - **`dev/river.html?seed=7`** is a top-down map of the river a seed generates, as the sim sees it: the water coloured
   by speed, the segments named at the bank, the boulders, and the line a starter raft can take through each boulder
   field. Beside it, a table of the segments (where, how long, wide, deep and fast, how far each turns) and a link to
-  play the river. Islands show dark green, and the table says which channel of a fork runs fast; docks join it
-  when they exist. Arrows step through seeds.
+  play the river. Islands show dark green, docks, trading posts and the harbour's pier as timber footprints, and
+  the table gives each segment's stretch and which channel of a fork runs fast. Arrows step through seeds.
 
   The pages below arrive with their milestones.
 - **`dev/water.html`** (M1) is the water lab: the sample river with sliders for every water value, the times of day

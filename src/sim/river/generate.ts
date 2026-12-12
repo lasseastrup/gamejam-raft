@@ -1,20 +1,24 @@
-// The river generator: a run's river from its seed (docs/GAME-DESIGN.md §5). It chains segments (a glide to start,
-// then bends, rock gardens, rapids, narrows, waterfalls, forks and glides as FOLLOWS allows, and a landing to end) and turns the
-// centreline through them without ever heading back upstream. It picks one discharge for the whole river, so each
-// segment's depth follows from its width and speed, and scatters boulders through rock gardens and rapids, always
-// leaving a line through them, and driftwood through the calm water. The result is a RiverSpec like the hand-made
-// sample's, so everything that reads a river reads this one. Every number is in rules/river.ts; the dev page
-// dev/river.html draws any seed's river as a map.
+// The river generator: a run's river from its seed (docs/GAME-DESIGN.md §2, §5). It lays out the run: the post
+// office's pool, then stretches that each start with a glide and chain bends, rock gardens, rapids, narrows,
+// waterfalls, forks and glides as FOLLOWS allows, a landing between each two stretches and the harbour at the mouth.
+// It turns the centreline through them without ever heading back upstream. It picks one discharge for the whole
+// river, so each segment's depth follows from its width and speed, scatters boulders through rock gardens and
+// rapids, always leaving a line through them, builds docks into each stretch's calm water, a trading post at each
+// landing and the harbour's pier, and lays driftwood through the calm water. The result is a RiverSpec like the
+// hand-made sample's, so everything that reads a river reads this one. Every number is in rules/river.ts; the dev
+// page dev/river.html draws any seed's river as a map.
 import { cos, PI, sin } from '../core/dmath.ts';
 import { Rng } from '../core/rng.ts';
 import type { PieceName } from '../rules/pieces.ts';
 import { CELL } from '../rules/raft.ts';
-import { BOULDERS, DRIFTWOOD, FALLS, FOLLOWS, FORKS, RIVER, SEGMENTS, type SegmentKind } from '../rules/river.ts';
+import { BOULDERS, DOCKS, DRIFTWOOD, FALLS, FOLLOWS, FORKS, RIVER, SEGMENTS, type SegmentKind, STRETCHES } from '../rules/river.ts';
 import type { Boulder, Island } from './field.ts';
-import { type ForkChannel, type ForkSpec, PolylineRiver, type Profile, type RiverSpec } from './polyline.ts';
+import { type DockSpec, type ForkChannel, type ForkSpec, PolylineRiver, type Profile, type RiverSpec } from './polyline.ts';
 
 export interface Segment {
   kind: SegmentKind;
+  /** The stretch it belongs to (0 for the first), or -1 for the post office's pool, a landing and the harbour. */
+  stretch: number;
   /** m along the river where it starts, and how long it is. */
   s: number;
   length: number;
@@ -44,11 +48,22 @@ export interface Driftwood {
   hp: number;
 }
 
+/** A stretch of the run, between the post office or a landing and the next landing or the harbour. */
+export interface Stretch {
+  index: number;
+  /** m along the river where it starts and ends. */
+  s0: number;
+  s1: number;
+}
+
 export interface GeneratedRiver {
   seed: number;
   /** m³/s through every section. */
   discharge: number;
   segments: Segment[];
+  stretches: Stretch[];
+  /** m along the river where the harbour's bay starts: reaching it ends the run. */
+  harbour: number;
   river: PolylineRiver;
   /** In order along the river. */
   driftwood: Driftwood[];
@@ -66,16 +81,63 @@ export function generateRiver(seed: number): GeneratedRiver {
   const points = centreline(segments);
   // The spline through the points is a little shorter than the arcs it follows: scale the segments to fit it.
   const planned = segments.reduce((sum, seg) => sum + seg.length, 0);
-  const fit = new PolylineRiver(spec(seed, points, segments, discharge, [])).length / planned;
+  const fit = new PolylineRiver(spec(seed, points, segments, discharge, [], [])).length / planned;
   for (const seg of segments) {
     seg.s *= fit;
     seg.length *= fit;
   }
-  const bare = new PolylineRiver(spec(seed, points, segments, discharge, []));
+  const bare = new PolylineRiver(spec(seed, points, segments, discharge, [], []));
   const boulders = scatter(rng, segments, bare);
-  const river = new PolylineRiver(spec(seed, points, segments, discharge, boulders));
-  // Its own stream, so the driftwood never moves the river or its boulders.
-  return { seed, discharge, segments, river, driftwood: driftwood(new Rng(seed, 'river:driftwood'), segments, river) };
+  // The docks and the driftwood have their own streams, so neither moves the river, its boulders or each other.
+  const rocky = new PolylineRiver(spec(seed, points, segments, discharge, boulders, []));
+  const docks = placeDocks(new Rng(seed, 'river:docks'), segments, rocky);
+  const river = new PolylineRiver(spec(seed, points, segments, discharge, boulders, docks));
+  const stretches: Stretch[] = [];
+  for (const seg of segments) {
+    if (seg.stretch < 0) continue;
+    const last = stretches[stretches.length - 1];
+    if (last && last.index === seg.stretch) last.s1 = seg.s + seg.length;
+    else stretches.push({ index: seg.stretch, s0: seg.s, s1: seg.s + seg.length });
+  }
+  const harbour = segments[segments.length - 1].s;
+  return { seed, discharge, segments, stretches, harbour, river, driftwood: driftwood(new Rng(seed, 'river:driftwood'), segments, river) };
+}
+
+/**
+ * The run's jetties: docks in the calm water of each stretch (on the inside of a bend, where its eddy is; on either
+ * bank of a glide; on the outer bank of a fork's slow channel, along its island), off the boulders and apart, then
+ * a trading post halfway along each landing and the harbour's pier.
+ */
+function placeDocks(rng: Rng, segments: readonly Segment[], river: PolylineRiver): DockSpec[] {
+  const docks: DockSpec[] = [];
+  const bank = (): -1 | 1 => (rng.next() < 0.5 ? -1 : 1);
+  for (let k = 0; k < STRETCHES.count; k++) {
+    // Where in each candidate segment a dock may stand: clear of its ends, or along a fork's island.
+    const spans: { seg: Segment; from: number; to: number; slow: -1 | 1 | 0 }[] = [];
+    for (const seg of segments) {
+      if (seg.stretch !== k) continue;
+      if (seg.kind === 'glide' || seg.kind === 'bend') spans.push({ seg, from: seg.s + DOCKS.endClear, to: seg.s + seg.length - DOCKS.endClear, slow: 0 });
+      const fork = seg.fork ? river.forks.find((f) => f.s0 >= seg.s && f.s1 <= seg.s + seg.length) : undefined;
+      if (fork) spans.push({ seg, from: fork.head + DOCKS.endClear, to: fork.tail - DOCKS.endClear, slow: fork.fast < 0 ? 1 : -1 });
+    }
+    const room = spans.filter((sp) => sp.to - sp.from > DOCKS.length);
+    for (let placed = 0, tries = 0; placed < DOCKS.perStretch && room.length > 0 && tries < 80; tries++) {
+      const { seg, from, to, slow } = room[rng.int(0, room.length)];
+      const s = rng.range(from, to);
+      const side = slow !== 0 ? slow : seg.kind === 'bend' ? (seg.turn > 0 ? -1 : 1) : bank();
+      const reach = rng.range(DOCKS.reach[0], DOCKS.reach[1]);
+      if (docks.some((o) => Math.abs(o.s - s) < DOCKS.spacing)) continue;
+      const tip = river.halfWidth(s) - reach;
+      if (river.boulders.some((b) => Math.abs(b.s - s) < DOCKS.clear + DOCKS.length && side * b.d > tip - DOCKS.clear - b.r)) continue;
+      docks.push({ kind: 'dock', stretch: k, s, side, reach, length: DOCKS.length });
+      placed++;
+    }
+  }
+  for (const seg of segments) {
+    if (seg.kind === 'landing') docks.push({ kind: 'post', stretch: -1, s: seg.s + seg.length / 2, side: bank(), reach: DOCKS.post.reach, length: DOCKS.post.length });
+    if (seg.kind === 'harbour') docks.push({ kind: 'harbour', stretch: -1, s: seg.s + Math.min(30, seg.length / 2), side: bank(), reach: DOCKS.harbour.reach, length: DOCKS.harbour.length });
+  }
+  return docks.sort((a, b) => a.s - b.s);
 }
 
 /** m from a piece's middle to its corners. */
@@ -107,6 +169,8 @@ function driftwood(rng: Rng, segments: readonly Segment[], river: PolylineRiver)
       river.island(s, isle);
       if (isle.half > 0 && Math.abs(d - isle.d) < isle.half + DRIFTWOOD.bankClear) continue;
       if (river.boulders.some((b) => near(b.s, b.d, s, d, b.r + DRIFTWOOD.boulderClear + PIECE_REACH))) continue;
+      // Nor where it would lie against a jetty or in its eddy, where it would never float free.
+      if (river.docks.some((k) => Math.abs(k.s - s) < k.length / 2 + DRIFTWOOD.spacing && k.side * d > k.edge - k.reach - DRIFTWOOD.bankClear - DOCKS.beside)) continue;
       if (out.some((o) => near(o.s, o.d, s, d, DRIFTWOOD.spacing))) continue;
       const c = river.centre(s);
       out.push({ s, d, x: c.x - c.tz * d, z: c.z + c.tx * d, yaw, piece, hp });
@@ -121,13 +185,16 @@ function near(s0: number, d0: number, s1: number, d1: number, gap: number): bool
   return ds * ds + dd * dd < gap * gap;
 }
 
-/** The run's segments, in order, each with its width, speed, depth and turn. */
+/**
+ * The run's segments, in order, each with its width, speed, depth and turn: the post office's pool, then each
+ * stretch from a glide on as FOLLOWS allows (scaled by its ramp) until it is long enough, with a landing after it,
+ * or the harbour after the last.
+ */
 function chain(rng: Rng, detail: Rng, discharge: number): Segment[] {
   const segments: Segment[] = [];
-  let kind: SegmentKind = 'glide';
   let s = 0;
   let heading = 0;
-  for (;;) {
+  const add = (kind: SegmentKind, stretch: number) => {
     const rule = SEGMENTS[kind];
     const length = rng.range(rule.length[0], rule.length[1]);
     const width = rng.range(rule.width[0], rule.width[1]);
@@ -146,7 +213,7 @@ function chain(rng: Rng, detail: Rng, discharge: number): Segment[] {
     if (Math.abs(heading + turn) > RIVER.maxHeading) turn = Math.sign(turn) * (RIVER.maxHeading - Math.abs(heading));
     const radius = Math.max(RIVER.minRadius, RIVER.minRadiusWidths * width);
     if (Math.abs(turn) * radius > length) turn = (Math.sign(turn) * length) / radius;
-    const seg: Segment = { kind, s, length, width, depth, speed, turn };
+    const seg: Segment = { kind, stretch, s, length, width, depth, speed, turn };
     if (kind === 'falls') {
       seg.fall = {
         lip: detail.range(FALLS.lip[0], FALLS.lip[1]),
@@ -159,11 +226,22 @@ function chain(rng: Rng, detail: Rng, discharge: number): Segment[] {
     segments.push(seg);
     s += length;
     heading += turn;
-    if (kind === 'landing') return segments;
-    kind = s + SEGMENTS.landing.length[0] >= RIVER.length ? 'landing' : pick(rng, FOLLOWS[kind]);
-    // A fork is long: near the end one would carry the river far past its length, so the water glides on instead.
-    if (kind === 'fork' && s + SEGMENTS.fork.length[1] + SEGMENTS.landing.length[1] > RIVER.length + 200) kind = 'glide';
+  };
+  add('office', -1);
+  for (let k = 0; k < STRETCHES.count; k++) {
+    const end = s + rng.range(STRETCHES.length[0], STRETCHES.length[1]);
+    const ramp = STRETCHES.ramp[Math.min(k, STRETCHES.ramp.length - 1)];
+    let kind: SegmentKind = 'glide';
+    for (;;) {
+      add(kind, k);
+      if (s >= end) break;
+      kind = pick(rng, FOLLOWS[kind].map(([next, w]) => [next, w * (ramp[next] ?? 1)] as const));
+      // A fork is long: one starting near the stretch's end would carry it far past, so the water glides on instead.
+      if (kind === 'fork' && s + SEGMENTS.fork.length[1] > end + STRETCHES.forkOver) kind = 'glide';
+    }
+    add(k < STRETCHES.count - 1 ? 'landing' : 'harbour', -1);
   }
+  return segments;
 }
 
 /** A fork's two channels for a river this wide where it parts: one fast and shallow, one slow, sharing the discharge. */
@@ -217,7 +295,7 @@ function centreline(segments: readonly Segment[]): [number, number][] {
   return points;
 }
 
-function spec(seed: number, points: [number, number][], segments: readonly Segment[], discharge: number, boulders: Boulder[]): RiverSpec {
+function spec(seed: number, points: [number, number][], segments: readonly Segment[], discharge: number, boulders: Boulder[], docks: DockSpec[]): RiverSpec {
   const width: [number, number][] = [];
   const depth: [number, number][] = [];
   const falls: { s: number; drop: number }[] = [];
@@ -250,6 +328,7 @@ function spec(seed: number, points: [number, number][], segments: readonly Segme
     boulders,
     falls,
     forks,
+    docks,
   };
 }
 

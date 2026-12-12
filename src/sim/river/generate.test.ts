@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Hasher } from '../core/hash.ts';
-import { SEGMENTS } from '../rules/river.ts';
+import { DOCKS, SEGMENTS, STRETCHES } from '../rules/river.ts';
+import { emptySample } from './field.ts';
 import { generateRiver } from './generate.ts';
 import { riverProblems } from './invariants.ts';
 import { findLine, lineAt } from './lines.ts';
@@ -52,6 +53,55 @@ describe('the river generator', () => {
       for (const fast of [...speed('narrows'), ...speed('rapids')]) {
         for (const slow of [...speed('glide'), ...speed('landing')]) expect(fast).toBeGreaterThan(slow);
       }
+    }
+  });
+
+  it('lays out a run: the post office, stretches with docks, a trading post at each landing, the harbour', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const g = generateRiver(seed);
+      expect(g.segments[0].kind).toBe('office');
+      expect(g.segments[g.segments.length - 1].kind).toBe('harbour');
+      expect(g.stretches).toHaveLength(STRETCHES.count);
+      expect(g.segments.filter((s) => s.kind === 'landing')).toHaveLength(STRETCHES.count - 1);
+      for (const st of g.stretches) {
+        expect(g.river.docks.filter((k) => k.kind === 'dock' && k.stretch === st.index)).toHaveLength(DOCKS.perStretch);
+        expect(st.s1 - st.s0).toBeGreaterThan(STRETCHES.length[0] * 0.95);
+      }
+      expect(g.river.docks.filter((k) => k.kind === 'post')).toHaveLength(STRETCHES.count - 1);
+      expect(g.river.docks.filter((k) => k.kind === 'harbour')).toHaveLength(1);
+      // The first stretch is the gentlest: never a waterfall.
+      expect(g.segments.some((s) => s.stretch === 0 && s.kind === 'falls')).toBe(false);
+    }
+  });
+
+  it('slows the water behind a jetty into an eddy, turns it out round the jetty ahead of it, and leaves the river above alone', () => {
+    const g = generateRiver(1);
+    const river = g.river;
+    const probe = emptySample();
+    const flow = (s: number, out: number, k: (typeof river.docks)[number]) => {
+      // `out` m from the water's edge on the dock's bank.
+      const c = river.centre(s), d = k.side * (k.edge - out);
+      river.sample(c.x - c.tz * d, c.z + c.tx * d, probe);
+      return Math.hypot(probe.flowX, probe.flowZ);
+    };
+    for (const k of river.docks.filter((x) => x.kind === 'dock')) {
+      const behind = k.s + k.length / 2 + k.reach;
+      const free = flow(behind, k.reach + DOCKS.beside + 2, k);
+      expect(flow(behind, k.reach / 2, k)).toBeLessThan(0.3 * free);
+      // Just ahead of its face the water flows out toward the channel, at least 30 degrees off the bank, to carry drift
+      // round the tip.
+      const face = river.centre(k.s - k.length / 2 - k.reach / 2), dFace = k.side * (k.edge - k.reach / 2);
+      river.sample(face.x - face.tz * dFace, face.z + face.tx * dFace, probe);
+      const outward = -k.side * (probe.flowX * -face.tz + probe.flowZ * face.tx);
+      expect(outward).toBeGreaterThan(0.5 * Math.hypot(probe.flowX, probe.flowZ));
+      // Upstream, the water by its bank runs as by the other bank: the section's profile, untouched by the jetty.
+      if (river.docks.some((o) => o !== k && Math.abs(o.s - k.s) < 40)) continue;
+      const above = k.s - k.length / 2 - (DOCKS.approach + 1) * k.reach - 2;
+      const c = river.centre(above), d = k.side * (k.edge - k.reach / 2);
+      river.sample(c.x - c.tz * d, c.z + c.tx * d, probe);
+      const near = Math.hypot(probe.flowX, probe.flowZ);
+      river.sample(c.x + c.tz * d, c.z - c.tx * d, probe);
+      expect(near / Math.hypot(probe.flowX, probe.flowZ)).toBeCloseTo(1, 1);
     }
   });
 

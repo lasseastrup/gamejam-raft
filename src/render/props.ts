@@ -11,6 +11,7 @@ import {
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Rng } from '../sim/core/rng.ts';
 import { emptySample, type Island, type RiverField } from '../sim/river/field.ts';
+import { buildDocks } from './docks.ts';
 import { fbm, valueNoise } from './noise.ts';
 import type { Ground } from './terrain.ts';
 import { extendedCentre } from './water/layout.ts';
@@ -390,6 +391,10 @@ export class PropsView {
       this.placeRock(mesh, x, y, z, size, rng, probe.surfaceY, out < 3 ? 0.35 : 0.1);
     }
     this.addBoulders(river, rockMat);
+    // The jetties: docks, trading posts and the harbour's pier.
+    const docks = buildDocks(river, ground);
+    this.group.add(docks.group);
+    this.disposables.push(docks);
     for (const child of this.group.children) {
       if (child instanceof InstancedMesh) child.computeBoundingSphere();
     }

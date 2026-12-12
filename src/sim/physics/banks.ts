@@ -1,6 +1,6 @@
 // The banks as static walls along both sides of the channel, built from the river field so they sit exactly where
 // the water ends, the boulders as static pillars from the bed to above the surface, and each fork's island as a row
-// of pillars along its spine as wide as the island is there.
+// of pillars along its spine as wide as the island is there, and each jetty as a block from the bed to its deck.
 import { quatOfYaw, yawOf } from '../core/frames.ts';
 import type { Island, RiverField } from '../river/field.ts';
 import { RAPIER, type World } from './rapier.ts';
@@ -66,3 +66,22 @@ export function buildIslands(world: World, river: RiverField): void {
     }
   }
 }
+
+/**
+ * Each jetty: a block from 3 m under the surface to its deck, from 1 m into the bank out to its tip, so a raft
+ * bumps along its side and the bear can stand on it.
+ */
+export function buildDocks(world: World, river: RiverField): void {
+  for (const k of river.docks) {
+    const bottom = k.deckY - DOCK_DEPTH;
+    const desc = RAPIER.ColliderDesc.cuboid((k.reach + 1) / 2, (k.deckY - bottom) / 2, k.length / 2)
+      .setTranslation(k.x, (k.deckY + bottom) / 2, k.z)
+      .setRotation(quatOfYaw(yawOf(k.tx, k.tz)))
+      .setFriction(0.5)
+      .setRestitution(0.1);
+    world.createCollider(desc);
+  }
+}
+
+/** m from a jetty's deck down to the bottom of its block: below any bed it stands in. */
+const DOCK_DEPTH = 3.6;
