@@ -41,7 +41,7 @@ export class Loose {
     at: { x: number; y: number; z: number }, q: { x: number; y: number; z: number; w: number }) {
     this.id = id;
     this.from = from;
-    this.hull = buildHull(fragment.layout);
+    this.hull = buildHull(fragment.layout, fragment.frame);
     this.hp = fragment.hp.slice();
     this.centre = middleOf(this.hull);
     this.water = new HullWater(this.hull);

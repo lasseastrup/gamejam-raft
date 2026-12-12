@@ -2,7 +2,8 @@
 // end; the bend and narrows scenarios start on it. The rock river: a straight chute with one big boulder in it, for
 // watching (and testing) what rock does to a raft. The falls river: a straight run over one 3 m waterfall. The fork
 // river: a straight run round a long island, fast and rocky on its left, slow on its right. The lab river: every kind
-// of water on one short river, for M1's water lab.
+// of water on one short river, for M1's water lab. The slipway river: a run's head as the generator makes it, the
+// post office's calm pool and then a glide and a bend, for the slipway scenarios.
 import { cos, sin } from '../core/dmath.ts';
 import type { Boulder } from './field.ts';
 import { PolylineRiver, type RiverSpec } from './polyline.ts';
@@ -124,6 +125,27 @@ function placed(spec: RiverSpec, rocks: readonly (readonly [number, number, numb
   });
 }
 
+/**
+ * About 340 m: the post office's pool (34 m wide, 1 m/s, as a run's river starts: rules/river.ts SEGMENTS.office), a
+ * glide (1.6 m/s), a bend to the left (2.4 m/s), another glide and a wide, calm end.
+ */
+export const SLIPWAY_RIVER: RiverSpec = {
+  name: 'slipway',
+  points: path([[40, 0], [80, 0.15], [70, 0.9], [80, -0.2], [70, 0]]),
+  width: [[0, 34], [36, 34], [52, 26], [120, 26], [135, 22], [190, 22], [205, 24], [270, 24], [290, 40]],
+  depth: [[0, 3.5], [36, 3.5], [52, 2.9], [120, 2.9], [135, 2.3], [190, 2.3], [205, 2.8], [270, 2.8], [290, 3.7]],
+  discharge: 80,
+  slope: 0.003,
+  surfaceY: 0,
+};
+
+let slipway: PolylineRiver | null = null;
+
+export function slipwayRiver(): PolylineRiver {
+  slipway ??= new PolylineRiver(SLIPWAY_RIVER);
+  return slipway;
+}
+
 let fork: PolylineRiver | null = null;
 
 export function forkRiver(): PolylineRiver {
@@ -161,6 +183,6 @@ export function sampleRiver(): PolylineRiver {
 }
 
 /** The hand-made rivers a scenario can run on, by name. */
-export const HAND_MADE = { sample: sampleRiver, rock: rockRiver, falls: fallsRiver, fork: forkRiver, lab: labRiver } as const;
+export const HAND_MADE = { sample: sampleRiver, rock: rockRiver, falls: fallsRiver, fork: forkRiver, lab: labRiver, slipway: slipwayRiver } as const;
 
 export type HandMadeRiver = keyof typeof HAND_MADE;
