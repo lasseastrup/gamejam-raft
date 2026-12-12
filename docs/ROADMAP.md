@@ -302,15 +302,18 @@ drawn deck and its paws on the drawn oar, what it carries in its paws. Every run
 `run` scenario, the default; `drift` keeps the old start): the bear on the jetty, a 3 × 2 log raft held in the slip,
 six log bundles on the pile. Grab takes a piece; carried, its ghost shows green or red on the raft; Grab builds it in,
 puts it back on the pile or sets it down; Use at the lever launches. The tiller's grip moved to 0.47 m forward of the
-post and 0.45 m to its right, where the paws meet the oar. The bots build through inputs alone with one shared
-routine (to 3 × 4 and away at about 22 s, no dunks on 36 runs), and over 200 rivers the helmsman reaches stretch 3 on
-94 % (target 70 %) and the idle bot fails within stretch 2 on 97 % (target 95 %). On the way: the jetty is level with
-the raft (the bear walks over the 0.15 m of water between); the capsule hovers 1 cm, which frees it from seams in a
-turned raft where the controller stuck; and the walk climbs steps by hand, since Rapier's autostep never did. The
-debug menu opens in the game on backquote; a run whose rules it changed is marked tuned on its end card and in its
-replay. The playground and its 42 films now run the real controller in the bear's yard, a still pond with a course of
-fixed blocks (`yard`); every film's moments happen. Not done here: the river camera (the follow camera frames the
-raft, so the bear building is small on screen), streaming, and the contracts at the post office. SIM_VERSION 16.
+post and 0.45 m to its right, where the paws meet the oar. The bots build through inputs alone with one shared routine
+(to 3 × 4 and away at about 22 s, no dunks on 36 runs). Over 200 rivers the helmsman reaches stretch 3 on 94 % (target
+70 %) and finishes on 92 %; the idle bot fails within stretch 2 on 94 % (93 % over 1,000), short of the 95 % target
+since main's whirlpools and dams came in (97 % before). The post office is not the cause: from the old start (`drift`)
+the same 200 rivers give 93 %. On the way: the jetty is level with the raft (the bear walks over the 0.15 m of water
+between); the capsule hovers 1 cm, which frees it from seams in a turned raft where the controller stuck; the walk
+climbs steps by hand, since Rapier's autostep never did; and Grab never takes what the bear stands on (a chaos run
+took the log under its feet, and Rapier trapped on the removed body). The debug menu opens in the game on backquote; a
+run whose rules it changed is marked tuned on its end card and in its replay. The playground and its 42 films now run
+the real controller in the bear's yard, a still pond with a course of fixed blocks (`yard`); every film's moments
+happen. Not done here: the river camera (the follow camera frames the raft, so the bear building is small on screen),
+streaming, and the contracts at the post office. SIM_VERSION 16.
 
 ### M4: The first playable loop
 
