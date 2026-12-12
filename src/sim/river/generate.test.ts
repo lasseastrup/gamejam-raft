@@ -74,7 +74,7 @@ describe('the river generator', () => {
     }
   });
 
-  it('slows the water behind a jetty into an eddy, and leaves the river upstream of it alone', () => {
+  it('slows the water behind a jetty into an eddy, turns it out round the jetty ahead of it, and leaves the river above alone', () => {
     const g = generateRiver(1);
     const river = g.river;
     const probe = emptySample();
@@ -88,9 +88,15 @@ describe('the river generator', () => {
       const behind = k.s + k.length / 2 + k.reach;
       const free = flow(behind, k.reach + DOCKS.beside + 2, k);
       expect(flow(behind, k.reach / 2, k)).toBeLessThan(0.3 * free);
+      // Just ahead of its face the water flows out toward the channel, at least 30 degrees off the bank, to carry drift
+      // round the tip.
+      const face = river.centre(k.s - k.length / 2 - k.reach / 2), dFace = k.side * (k.edge - k.reach / 2);
+      river.sample(face.x - face.tz * dFace, face.z + face.tx * dFace, probe);
+      const outward = -k.side * (probe.flowX * -face.tz + probe.flowZ * face.tx);
+      expect(outward).toBeGreaterThan(0.5 * Math.hypot(probe.flowX, probe.flowZ));
       // Upstream, the water by its bank runs as by the other bank: the section's profile, untouched by the jetty.
       if (river.docks.some((o) => o !== k && Math.abs(o.s - k.s) < 40)) continue;
-      const above = k.s - k.length - k.reach - 2;
+      const above = k.s - k.length / 2 - (DOCKS.approach + 1) * k.reach - 2;
       const c = river.centre(above), d = k.side * (k.edge - k.reach / 2);
       river.sample(c.x - c.tz * d, c.z + c.tx * d, probe);
       const near = Math.hypot(probe.flowX, probe.flowZ);

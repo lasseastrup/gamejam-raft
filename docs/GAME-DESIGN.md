@@ -265,8 +265,9 @@ throwing (M3b), pay and the other conditions (M4), the net's HP, and the plank d
 water: on either bank of a glide, the inside of a bend, or the outer bank of a fork's slow channel. A dock is a plank
 jetty 3–4 m out from the bank and 2.4 m along it on piles, its deck 0.55 m above the water, with a mooring post at its
 tip and a basket on its deck. A landing has a trading post's 5 m jetty and a hut on the bank, the harbour an 8 m pier
-and a shed. The raft bumps along a jetty's side, and in its lee the water slows to 15 % of its speed for four
-reaches downstream: an eddy to moor in. Recipients, throwing and mooring come with M4.
+and a shed. Ahead of a jetty the water turns out to pass its tip, so it carries a drifting raft round the jetty
+rather than pinning it on its face. The raft bumps along a jetty's side, and in its lee the water slows to 15 % of
+its speed for four reaches downstream: an eddy to moor in. Recipients, throwing and mooring come with M4.
 
 **Delivering**
 

@@ -257,8 +257,11 @@ budget.
 **Progress (2026-12-12): the run's river.** Every seed's river is now a run's: the post office's pool, three
 stretches of 240–410 m with two docks each, a landing with a trading post after each of the first two, and the
 harbour's bay at the mouth (1.0–1.4 km). The first stretch is the gentlest. Docks are plank jetties with a mooring post
-and a basket, drawn and solid, with an eddy in their lee. A run now ends 20 m into the harbour's bay. The invariants
-check the layout and every dock (a clear line past it, an eddy behind it) over 1,000 seeds.
+and a basket, drawn and solid. The water turns out round a jetty ahead of it, which carries drift past rather than
+pinning it on the face, and slows into an eddy in its lee. A run now ends 20 m into the harbour's bay. The invariants
+check the layout and every dock (a clear line past it, an eddy behind it) over 1,000 seeds. On the quick batch the
+helmsman gets through all 24 runs and the idle bot 75 %. When mooring comes, the stuck rule (slower than 0.15 m/s
+for 20 s) must spare a moored raft.
 
 **Owner gate: a full run is fun.**
 

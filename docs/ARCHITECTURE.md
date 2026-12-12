@@ -226,8 +226,8 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
     them, and reports their height and phase per place (`waveAmp`, `wavePhase`) so the renderer draws the same
     waves from `standingWave`'s formula. `depth` and `centre(s).y` stay measured from the mean surface;
   - docks (`RiverSpec.docks`, `RiverField.docks`, `DOCKS`): jetties out from a bank (a stretch's docks, a landing's
-    trading post, the harbour's pier), each with its footprint, deck height, mooring post and basket. In a jetty's
-    lee the field slows the water into an eddy. Physics stands each as a block from the bed to its deck
+    trading post, the harbour's pier), each with its footprint, deck height, mooring post and basket. Ahead of a
+    jetty the field turns the water out round its tip, and in its lee slows it into an eddy. Physics stands each as a block from the bed to its deck
     (`buildDocks`), `lines.ts` treats it as moving its bank out, and `src/render/docks.ts` draws them all as one
     merged mesh;
   - forks (`RiverSpec.forks`, `RiverField.forks`, `island(s)`): an island parts the river into two channels that

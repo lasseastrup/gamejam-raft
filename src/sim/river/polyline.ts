@@ -169,6 +169,10 @@ export class PolylineRiver implements RiverField {
   readonly falls: readonly Fall[];
   readonly forks: readonly Fork[];
   readonly docks: readonly Dock[];
+  // What eddy() last found: the share of its speed the water keeps, and the outward flow it adds, as a share of that
+  // speed. Fields rather than a returned pair, as sample() runs thousands of times a tick.
+  private eddySlow = 1;
+  private eddyTurn = 0;
   private readonly spec: RiverSpec;
   private readonly drops: readonly { s: number; drop: number }[];
   private readonly forkSpecs: readonly ForkSpec[];
@@ -263,19 +267,22 @@ export class PolylineRiver implements RiverField {
    * How much a jetty slows the water at (s, d), as a factor on the flow: still beside it and in its lee, easing back
    * to the river's own speed upstream of it, out toward the channel and downstream.
    */
-  private eddy(s: number, d: number): number {
-    let k = 1;
+  private eddy(s: number, d: number): void {
+    let k = 1, turn = 0;
     for (const dock of this.docks) {
       const along = s - (dock.s + dock.length / 2);
-      const lee = DOCKS.lee * dock.reach;
-      if (along < -dock.length - dock.reach || along > lee) continue;
+      const lee = DOCKS.lee * dock.reach, ahead = DOCKS.approach * dock.reach;
+      if (along < -dock.length - ahead || along > lee) continue;
       const out = dock.edge - dock.side * d;
       if (out > dock.reach + DOCKS.beside) continue;
       const a = along < -dock.length ? smooth((along + dock.length + dock.reach) / dock.reach) : along > lee / 2 ? 1 - smooth((along - lee / 2) / (lee / 2)) : 1;
       const b = out <= dock.reach ? 1 : 1 - smooth((out - dock.reach) / DOCKS.beside);
       k = Math.min(k, 1 - (1 - DOCKS.slack) * a * b);
+      // Ahead of its face the water turns out toward the channel to pass the tip: fully by half a reach out.
+      if (along < -dock.length) turn -= dock.side * DOCKS.turn * b * smooth((along + dock.length + ahead) / (ahead - dock.reach / 2));
     }
-    return k;
+    this.eddySlow = k;
+    this.eddyTurn = turn;
   }
 
   /**
@@ -471,9 +478,10 @@ export class PolylineRiver implements RiverField {
         out.slopeZ += along * uz + across * ux;
       }
       if (this.docks.length > 0) {
-        const k = this.eddy(s, d);
-        v *= k;
-        cross *= k;
+        // Round a jetty: the water ahead of it turns out at a share of its free speed, and slows into its lee.
+        this.eddy(s, d);
+        cross = cross * this.eddySlow + this.eddyTurn * v;
+        v *= this.eddySlow;
       }
       out.flowX = ux * v - uz * cross;
       out.flowZ = uz * v + ux * cross;

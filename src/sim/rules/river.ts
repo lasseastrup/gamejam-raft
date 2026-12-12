@@ -72,7 +72,9 @@ export const STRETCHES = {
  * jetty `reach` m out from the bank and `length` m along it, its deck `deck` m above the water, with a mooring post
  * at its tip and a basket on its deck. Each landing has a trading post's longer jetty, and the harbour a pier. In a
  * jetty's lee the water slows to `slack` of its speed for `lee` reaches downstream, easing back over `beside` m out
- * into the river: an eddy to moor in.
+ * into the river: an eddy to moor in. Ahead of a jetty, from `approach` reaches upstream, the water turns out to
+ * pass its tip, flowing out at up to `turn` of its speed, so it carries drift round the jetty rather than pinning it
+ * on its face.
  */
 export const DOCKS = {
   perStretch: 2,
@@ -87,6 +89,8 @@ export const DOCKS = {
   slack: 0.15,
   lee: 4,
   beside: 3,
+  approach: 2,
+  turn: 0.5,
 } as const;
 
 /**
