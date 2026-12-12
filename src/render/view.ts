@@ -7,6 +7,7 @@ import {
 import { emptySample, type RiverField } from '../sim/river/field.ts';
 import type { Snapshot } from '../sim/sim.ts';
 import { CameraRig } from './camera.ts';
+import { CargoView } from './cargo.ts';
 import { isLookKey, LOOK, type LookKey } from './look.ts';
 import { waterNormalTexture } from './noise.ts';
 import { PropsView } from './props.ts';
@@ -49,6 +50,7 @@ export class View {
   private terrain: TerrainView | null = null;
   private props: PropsView | null = null;
   private readonly raft = new RaftView();
+  private readonly cargo = new CargoView();
   private readonly standIn = new StandIn();
   private readonly ripples: DataTexture;
   private readonly frameTimes: number[] = [];
@@ -74,7 +76,7 @@ export class View {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.sky = new SkyRig(this.renderer, this.scene, quality.shadowMapSize);
     this.ripples = waterNormalTexture(quality.waterNormalSize);
-    this.scene.add(this.raft.group, this.raft.loose, this.standIn.group);
+    this.scene.add(this.raft.group, this.raft.loose, this.cargo.group, this.standIn.group);
     this.resize();
   }
 
@@ -126,6 +128,7 @@ export class View {
     this.q.fromArray(prev.raft.q).slerp(this.q2.fromArray(next.raft.q), a);
     this.raft.setRaft(next.raft);
     this.raft.setLoose(prev.loose, next.loose, a);
+    this.cargo.set(prev.cargo, next.cargo, a);
     this.raft.setTiller(prev.tiller, next.tiller, a, time);
     this.raft.group.position.copy(this.p);
     this.raft.group.quaternion.copy(this.q);
@@ -196,6 +199,7 @@ export class View {
   dispose(): void {
     this.clearRiver();
     this.raft.dispose();
+    this.cargo.dispose();
     this.standIn.dispose();
     this.sky.dispose();
     this.ripples.dispose();

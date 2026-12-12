@@ -1,14 +1,16 @@
 // The raft drawn from the same parts the sim floats (src/sim/rules/pieces.ts), so what holds it up is what you see:
 // lashed logs, plank decks on light frames, sealed barrels under the planks, ballast crates on top, and the tiller:
-// a post on the stern edge with the sweep oar pivoting on it, its blade in the water where the sim pushes it. Worn
-// cells look battered, and the pieces that break off float away as they looked on the raft.
+// a post on the stern edge with the sweep oar pivoting on it, its blade in the water where the sim pushes it, and the
+// cargo nets, a square of rope on their cells. Worn cells look battered, and the pieces that break off float away as
+// they looked on the raft.
 import {
   BoxGeometry, type BufferGeometry, Color, CylinderGeometry, Group, InstancedMesh, LatheGeometry, type Material,
   Matrix4, Mesh, MeshStandardMaterial, Quaternion, TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { Rng } from '../sim/core/rng.ts';
+import { NET } from '../sim/rules/cargo.ts';
 import { PIECES, type PieceName } from '../sim/rules/pieces.ts';
-import { BALLAST, TILLER } from '../sim/rules/raft.ts';
+import { BALLAST, CELL, TILLER } from '../sim/rules/raft.ts';
 import type { Snapshot } from '../sim/sim.ts';
 
 type RaftSnapshot = Snapshot['raft'];
@@ -46,6 +48,9 @@ const SCULL_SWING = 0.22;
 const SCULL_RATE = 1.3;
 
 const PLANKS = 5;
+/** A net's ropes: this many across each way, over this share of its cell. */
+const NET_ROPES = 7;
+const NET_SPAN = 0.9;
 /** Where a barrel's three hoops sit along it, as a share of its half length. */
 const HOOPS = [-0.72, 0, 0.72];
 
@@ -100,6 +105,7 @@ export class RaftView {
     post: new CylinderGeometry(0.045, 0.06, POST_HEIGHT, 8),
     shaft: new CylinderGeometry(0.042, 0.05, 1, 8).rotateX(Math.PI / 2),
     blade: new BoxGeometry(0.035, TILLER.bladeArea / BLADE_LENGTH, BLADE_LENGTH),
+    cord: new BoxGeometry(1, 0.014, 0.014),
   };
   private readonly materials = {
     log: new MeshStandardMaterial({ color: new Color(0.3, 0.19, 0.1), roughness: 0.82 }),
@@ -110,6 +116,7 @@ export class RaftView {
     hoop: new MeshStandardMaterial({ color: new Color(0.07, 0.07, 0.07), roughness: 0.45, metalness: 0.7 }),
     crate: new MeshStandardMaterial({ color: new Color(0.33, 0.31, 0.29), roughness: 0.92 }),
     oar: new MeshStandardMaterial({ color: new Color(0.4, 0.25, 0.12), roughness: 0.72 }),
+    cord: new MeshStandardMaterial({ color: new Color(0.42, 0.33, 0.2), roughness: 0.95 }),
   };
   /** The tiller: the post on the stern edge, and the oar on its pivot (the oar's +z runs down to the blade). */
   private readonly tiller = new Group();
@@ -151,11 +158,11 @@ export class RaftView {
   /** Rebuilds the meshes when the raft's pieces change, or a cell looks more battered. */
   setRaft(raft: RaftSnapshot): void {
     const key = raft.cells.map((c) => `${c.i},${c.j},${c.kind},${wornStage(c.hp)}`).join(';') + '|' +
-      raft.ballast.map((b) => `${b.x},${b.z},${b.kg}`).join(';');
+      raft.ballast.map((b) => `${b.x},${b.z},${b.kg}`).join(';') + '|' + raft.nets.map((n) => `${n.x},${n.z}`).join(';');
     if (key === this.key) return;
     this.key = key;
     this.clear();
-    this.meshes = this.build(raft.cells, raft.ballast);
+    this.meshes = this.build(raft.cells, raft.ballast, raft.nets);
     for (const mesh of this.meshes) this.group.add(mesh);
   }
 
@@ -185,15 +192,16 @@ export class RaftView {
   }
 
   /**
-   * The instanced meshes for these cells and crates: every part of every piece, one mesh per kind of part. Each cell
+   * The instanced meshes for these cells, crates and nets: every part of every piece, one mesh per kind of part. Each cell
    * draws from its own random numbers, so it looks the same whatever else is on the raft and once it floats off;
    * the wear draws from others, so an unhurt cell looks as it always did. A worn cell's lashings work loose: its logs
    * spread, slew and dip, its planks lift and skew, a battered one loses a plank or a beam, and the splintered wood
    * shows paler.
    */
-  private build(cells: readonly CellLook[], ballast: readonly { x: number; z: number; kg: number }[]): InstancedMesh[] {
+  private build(cells: readonly CellLook[], ballast: readonly { x: number; z: number; kg: number }[],
+    nets: readonly { x: number; z: number }[] = []): InstancedMesh[] {
     const batches = new Map<string, Batch>();
-    type Name = 'log' | 'beam' | 'plank' | 'joist' | 'barrel' | 'hoop' | 'crate';
+    type Name = 'log' | 'beam' | 'plank' | 'joist' | 'barrel' | 'hoop' | 'crate' | 'cord';
     let rng = new Rng(1, 'render:raft');
     const add = (name: Name, at: Vector3, q: Quaternion, scale: Vector3, shade: number, pale = 0, skip = false) => {
       const g = rng.range(0.96, 1.03), b = rng.range(0.92, 1.02);
@@ -254,6 +262,17 @@ export class RaftView {
     }
     rng = new Rng(1, 'render:crates');
     for (const b of ballast) add('crate', new Vector3(b.x, BALLAST.size / 2, b.z), level, one, rng.range(0.9, 1.1));
+    // Each net a square of ropes lying on its mat, the packages under it drawn with its cords over them.
+    const span = NET_SPAN * CELL.size, across = turn(Y_AXIS, Math.PI / 2);
+    for (const n of nets) {
+      for (let k = 0; k < NET_ROPES; k++) {
+        const f = -span / 2 + (k * span) / (NET_ROPES - 1);
+        const edge = k === 0 || k === NET_ROPES - 1 ? 1.6 : 1;
+        const shade = rng.range(0.9, 1.1);
+        add('cord', new Vector3(n.x, NET.thickness - 0.007, n.z + f), level, new Vector3(span, edge, edge), shade);
+        add('cord', new Vector3(n.x + f, NET.thickness - 0.005, n.z), across, new Vector3(span, edge, edge), shade);
+      }
+    }
     const meshes: InstancedMesh[] = [];
     for (const b of batches.values()) {
       const mesh = new InstancedMesh(b.geometry, b.material, b.matrices.length);

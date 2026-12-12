@@ -229,6 +229,16 @@ packages that are not netted).
 | Live (a crate of chickens) | 15 kg | 40 | It wobbles. Drop it and the chickens run loose on the deck. |
 | Express (any of the above) | | × 1.5 | Must arrive before the next landing |
 
+**Built so far** (`src/sim/cargo/`, numbers in `src/sim/rules/cargo.ts`; the `laden`, `knock`, `soaked` and `drop`
+scenarios). Every package is a box of real size and mass, so the water decides what floats: the heavy one sinks,
+the rest float and drift off with the current. On the deck a package stays where it is put until the raft shoves it
+harder than its grip holds: a knock on a rock, a drop, a steep tilt, or the water lifting it off a deck awash. Then it
+slides, tumbles and can go over the side, and once it lies still it stays put again where it stopped. A net (the mat
+on its cell holds two) keeps its packages fast, but they feel every jolt the raft does: jam jars under a net break
+when the raft rams a rock at 4 m/s, while loose ones slide on toward the bow. Letters are ruined after 2 s wet, and
+fragile goods break on a jolt over 4 m/s, as from a drop of about 0.8 m. Still to come: carrying, netting and
+throwing (M3b), pay and the other conditions (M4), the net's HP, and the plank deck's better grip.
+
 **Delivering**
 
 - **Throw** while drifting past. A throw into the recipient's basket pays × 1.5, a throw onto the dock × 1, and a

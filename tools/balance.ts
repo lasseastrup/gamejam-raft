@@ -32,6 +32,7 @@ interface RunSummary {
   riverLength: number;
   hits: number;
   cellsLost: number;
+  cargo: { loaded: number; aboard: number; whole: number };
   hash: string;
   deterministic: boolean;
 }
@@ -54,7 +55,7 @@ if (!isMainThread) {
     }
     const summary: RunSummary = {
       seed: r.seed, bot: r.bot, outcome: r.outcome ?? 'unfinished', seconds: r.seconds, distance: r.distance,
-      riverLength: r.riverLength, hits: r.hits, cellsLost: r.cellsLost, hash: r.hash, deterministic,
+      riverLength: r.riverLength, hits: r.hits, cellsLost: r.cellsLost, cargo: r.cargo, hash: r.hash, deterministic,
     };
     parentPort!.postMessage({ kind: 'run', summary } satisfies Answer);
   });
@@ -116,6 +117,12 @@ async function main(): Promise<void> {
       `${mean(finished, (r) => r.cellsLost).toFixed(1)} cells lost (${damaged} of them lost any)`);
     say(`- every run: mean ${Math.round(mean(runs, (r) => r.distance))} m, ${mean(runs, (r) => r.hits).toFixed(1)} hits, ` +
       `${mean(runs, (r) => r.cellsLost).toFixed(1)} cells lost`);
+    const loaded = runs[0]?.cargo.loaded ?? 0;
+    if (loaded > 0) {
+      say(`- cargo (${loaded} packages loaded): finished runs end with ${mean(finished, (r) => r.cargo.aboard).toFixed(1)} aboard, ` +
+        `${mean(finished, (r) => r.cargo.whole).toFixed(1)} of them whole; ${finished.filter((r) => r.cargo.whole === loaded).length} of ` +
+        `${finished.length} kept every package whole`);
+    }
     if (where.size) say(`- failures ended in: ${[...where.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ')}`);
     const failed = runs.filter((r) => r.outcome !== 'finished').slice(0, 12);
     if (failed.length) say(`- first failures: ${failed.map((r) => `seed ${r.seed} ${r.outcome} at ${Math.round(r.distance)} m`).join('; ')}`);

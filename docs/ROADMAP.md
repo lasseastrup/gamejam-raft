@@ -8,7 +8,7 @@ milestone starts or ends.
 | M0 | Foundation and harness | done 2026-12-12; CI passes on GitHub, and the Pages deploy waits for Pages to be switched on |
 | M1 | The water lab | not started |
 | M2 | The bear | not started |
-| M3a | River and raft sim | started 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood (see below) |
+| M3a | River and raft sim | started 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets (see below) |
 | M3b | The raft on the river | not started |
 | M4 | The first playable loop | not started |
 | M5 | Roguelike variety | not started |
@@ -169,7 +169,7 @@ The `ram` scenario drives the starter raft into a boulder at 4 m/s. The knock ta
 wears four cells off one by one, and what is left washes free. A pinned raft now breaks free at the price of cells
 instead of ending the run as `stuck`. On 1,000 seeds:
 - the helmsman gets through on 99.7 %; it lost a cell on 71 runs, and 2 were wrecked;
-- the idle bot gets through on 61 %. It is stuck in slow water on 26 % and wrecked on 13 %.
+- the idle bot gets through on 61 %. It is wrecked on 13 %, and on 26 % it is stuck, pinned on rock or a bank by water too slow to wear it through.
 
 **Progress (2026-12-12): driftwood.** The generator lays driftwood in the calm water, about 7 pieces a river (log
 bundles, plank decks and the odd barrel, worn to 50–100 % of their HP), clear of the banks, the boulders and each
@@ -182,9 +182,23 @@ driftwood caught on a boulder cannot hold a raft for good. The observation lists
 `flotsam` scenario lays a log beside the raft and a barrel ahead. On 1,000 seeds the helmsman gets through on
 99.7 % and the idle bot on 65 %. Fishing pieces out and building them in is M3b's.
 
+**Progress (2026-12-12): cargo with nets.** Packages are boxes of real size and mass: the stove sinks, the rest
+float and drift off with the current. On the deck the sim holds each where it rests, as part of the raft's body,
+until the deck shoves it harder than its grip holds: a knock, a drop, a tilt past the grip, or the water lifting it
+off a deck awash. Then it slides, tumbles and can go over the side, and once it lies still it is held where it
+stopped. Left to Rapier's friction, resting boxes crept on a turning raft (over one run a crate of chickens walked
+off the bow), so the grip is the sim's own rule. A net holds two packages fast, and they feel every jolt the raft
+does: jam jars under a net break when the raft rams a rock at 4 m/s, while loose ones slide on. Letters are ruined
+after 2 s wet, and fragile goods break on a jolt over 4 m/s. The observation lists the cargo, `npm run sim` and
+`npm run balance` count what arrives whole, the `laden`, `knock`, `soaked` and `drop` scenarios each show a
+rule, and the renderer draws every kind of package and the nets. With the full load (`--scenario laden`) on 1,000
+seeds, the helmsman gets through on 99.6 % and arrives with 5.6 of its 6 packages whole on average, all six on 81 %
+of its runs; the idle bot gets through on 65 %, with 2.5. Carrying, netting and throwing by hand are M3b's, pay M4's.
+
 Still to do in M3a:
 - waterfalls and forks, the last segment types of §5;
-- cargo with nets.
+- a raft pinned on rock that keeps bouncing off it (no contact lasting the 0.3 s strain waits for) takes no wear and
+  can stay pinned for good, though the current presses it harder than its lashings take: seed 867 laden, helmsman.
 
 ### M3b: The raft on the river
 
@@ -267,6 +281,6 @@ budget.
 | Realistic water is too heavy for phones | The `phone` tier and dynamic resolution, a phone in the gallery from M1, and the owner's phone at the M1 gate, not at the end. |
 | Realistic water and a cartoon bear do not belong together | One light for everything, chunky shapes with physically based surfaces, and the owner's gate on the gallery in M1 and M4. |
 | The water costs too much | Quality tiers, budgets measured in every playtest, the ripple sim and SSR scaled per tier. Shaders are warmed with `compileAsync` behind the loading screen. |
-| Cargo jitters on a rocking raft | Solver iterations, nets as joints, sleeping thresholds, CCD for throws, and a test that resting cargo on calm water stays put for 60 s. |
+| Cargo jitters on a rocking raft | Met in M3a: resting cargo is part of the raft's body until the deck shoves it harder than its grip holds (the sim's rule, not the solver's friction, which let boxes creep), nets hold without joints, CCD is on for loose packages, and a test keeps resting cargo still through a minute of calm water. |
 | Agents cannot judge looks | Owner gates, approved reference shots, and before/after sheets for every visual change. |
 | Scope creep | Fixed milestone contents. M4 is the smallest fun loop, and everything else waits for M5. |

@@ -3,6 +3,7 @@
 // pieces do on the water: logs float low and steady, barrels lift a light raft high, and a plank deck only weighs.
 // Most start at the top of the run's own river, generated from its seed; the few set at a place of a hand-made river
 // (the sample river's first bend and narrows, the rock river's boulder) run on that river whatever the seed.
+import type { Load } from '../cargo/cargo.ts';
 import type { Ballast } from '../raft/raft.ts';
 import type { PieceName } from '../rules/pieces.ts';
 import { STARTER } from '../rules/raft.ts';
@@ -18,6 +19,9 @@ export interface ScenarioStart {
   rider?: { x: number; z: number };
   /** The raft's speed as a fraction of the water's at the start. */
   carried: number;
+  /** Cells (i, j) with a cargo net, and the packages aboard (a netted one goes under the net of the cell below it). */
+  nets?: readonly (readonly [number, number])[];
+  cargo?: readonly Load[];
 }
 
 /** A piece of driftwood a scenario lays in the river: along (s) and across (d) it, which way it lies, its HP share. */
@@ -40,6 +44,19 @@ export interface Scenario {
 }
 
 const at = (s: number, d = 0, yawOffset = 0) => ({ s, d, yawOffset });
+
+/**
+ * A working load on the starter raft (cells 1 m apart, x right, z toward the stern, the bow row at z = -1.5): a parcel
+ * and a crate of jam jars fast under a net amidships, and letters, a stove, fish and a crate of chickens loose.
+ */
+const LOAD = [
+  { kind: 'parcel', x: -0.25, z: -0.5, netted: true },
+  { kind: 'fragile', x: 0.25, z: -0.5, netted: true },
+  { kind: 'letters', x: -1, z: 0.5, yaw: 0.3 },
+  { kind: 'heavy', x: 0, z: 0.5 },
+  { kind: 'perishable', x: 1, z: -0.5, yaw: -0.2 },
+  { kind: 'live', x: -1, z: -1.5 },
+] as const;
 
 export const SCENARIOS: Record<string, Scenario> = {
   drift: {
@@ -90,6 +107,36 @@ export const SCENARIOS: Record<string, Scenario> = {
     description: 'Moving with 3.5 m/s water straight at a big boulder: it hits square on, and the current pins it there.',
     river: 'rock',
     start: { raft: at(40), layout: STARTER, carried: 1 },
+  },
+  laden: {
+    name: 'laden',
+    description: 'The starter raft with a working load at the top of the run\'s river: a parcel and jam jars netted amidships, letters, a stove, fish and chickens loose.',
+    start: { raft: at(14), layout: STARTER, carried: 0, nets: [[1, 1]], cargo: LOAD },
+  },
+  knock: {
+    name: 'knock',
+    description: 'The laden raft moving with 3.5 m/s water straight at the rock river\'s boulder: the loose cargo slides on and the chickens go over the bow, while the netted jam jars take the jolt and break.',
+    river: 'rock',
+    start: { raft: at(40), layout: STARTER, carried: 1, nets: [[1, 1]], cargo: LOAD },
+  },
+  soaked: {
+    name: 'soaked',
+    description: 'Letters on a plank raft beside the bear at its stern corner: the corner goes awash, and the letters soak, float off and are ruined.',
+    start: { raft: at(14), layout: ['DDD', 'DDD', 'DDD', 'DDD'], rider: { x: 1.2, z: 1.6 }, carried: 0, cargo: [{ kind: 'letters', x: 0.65, z: 1.6 }] },
+  },
+  drop: {
+    name: 'drop',
+    description: 'Jam jars dropped onto the deck from 1.5 m break; jam jars from 0.4 m and a parcel from 1.5 m do not.',
+    start: {
+      raft: at(14),
+      layout: STARTER,
+      carried: 0,
+      cargo: [
+        { kind: 'fragile', x: -1, z: -0.5, above: 1.5 },
+        { kind: 'fragile', x: 1, z: -0.5, above: 0.4 },
+        { kind: 'parcel', x: 0, z: -1.5, above: 1.5 },
+      ],
+    },
   },
   sinking: {
     name: 'sinking',

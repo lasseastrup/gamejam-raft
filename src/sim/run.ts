@@ -19,6 +19,8 @@ export interface RunResult {
   /** Knocks that cost the raft HP, and the cells it lost. */
   hits: number;
   cellsLost: number;
+  /** Packages loaded at the start, still aboard at the end, and of those still whole (not broken or ruined). */
+  cargo: { loaded: number; aboard: number; whole: number };
   hash: string;
   /** The hash every 50 ticks. */
   hashes: string[];
@@ -63,6 +65,11 @@ export async function runHeadless(options: RunOptions, now: () => number = () =>
       riverLength: sim.river.length,
       hits: sim.events.all.filter((e) => e.type === 'hit').length,
       cellsLost: obs.raft.cellsLost,
+      cargo: {
+        loaded: obs.cargo.length,
+        aboard: obs.cargo.filter((c) => c.where === 'aboard').length,
+        whole: obs.cargo.filter((c) => c.where === 'aboard' && c.condition > 0).length,
+      },
       hash: sim.hash(),
       hashes,
       events: sim.events.all.slice(),

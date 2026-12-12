@@ -41,7 +41,10 @@ the most important document after the architecture. Commands marked with a miles
   `seed 1 helmsman drift: finished at 468.1 s, 1038/1053 m, 0 hits, 0 cells lost, hash 392d713884c31b88 (1500 ms)`
   and writes the run, with its events, its hashes every 50 ticks and its replay, as JSON. A hit is a knock against
   rock that cost the raft HP (`hit` events give the closing speed, the HP lost and how many cells took it); a
-  `break` event names the cells that broke and how many cells left with them. From M3a the line grows the run's story:
+  `break` event names the cells that broke and how many cells left with them. With cargo aboard, the line says how
+  many packages are still aboard and whole (`6/6 packages whole aboard`), and `cargo` events say what befell each:
+  `broken` (with the jolt that did it), `ruined` (wet too long), `overboard`, and `lost` (`why`: `sank` or
+  `drifted`). From M3a the line grows the run's story:
   `seed 7 courier: harbour 19:12, 9/11 delivered, 3 pieces lost, 412 coins, hash 9f3c…`.
 - **A run is about 0.07 ms per tick in Node**, so a whole run down a 1 km river takes about 1.5 s, and
   `npm run balance` spreads batches over worker threads. The physical hull (about 300 buoyancy columns on the starter raft) costs little of that.
@@ -53,7 +56,10 @@ the most important document after the architecture. Commands marked with a miles
   `yawRate` (rad/s, positive turning left, as yaw does), `beam` and `length` (m, across the cells it still has),
   `cells`, `cellsLost` and `weakest` (the most worn cell's HP as a share of its piece's). `afloat` lists
   everything afloat besides the raft, nearest first: driftwood and pieces broken off, with where each is, how far
-  from the raft, its cells and piece, where it came `from` and whether it is still `snagged`. The river
+  from the raft, its cells and piece, where it came `from` and whether it is still `snagged`. `cargo` lists every
+  package: its `kind`, `where` it is (`aboard`, `overboard` or `lost`), whether it is `netted`, where it is in the
+  world and, while aboard, on the deck (`deck`, in the raft's frame), its `condition` (1 whole, 0 broken or
+  ruined) and how long it has been `wet`. The river
   itself is in the observation: its `boulders`, and `sample`, `centre` and `heading` anywhere, as a player sees the
   water ahead. `rider` says where the bear's stand-in stands on the deck,
   whether it is `steering` (at the tiller or stepping to it), `atTiller` (holding the oar) and `nearTiller` (Use
@@ -62,7 +68,7 @@ the most important document after the architecture. Commands marked with a miles
 
   | Bot | What it does |
   |---|---|
-  | idle | Does nothing: the baseline, which proves the hazards bite. On generated rivers it drifts into rock gardens and rapids, where pins wear it down: on 1,000 seeds it gets through on 65 %, is wrecked on 12 % and ends stuck in slow water on 23 %. |
+  | idle | Does nothing: the baseline, which proves the hazards bite. On generated rivers it drifts into rock gardens and rapids, where pins wear it down: on 1,000 seeds it gets through on 65 % and is wrecked on 12 %. On the other 23 % it ends stuck: pinned on rock or a bank by 1–2 m/s of water, which presses too lightly to wear it through. |
   | helmsman | Walks to the tiller and takes it (Use), then works the oar as a player would. It plans a line 50 m ahead through the boulders, wide enough for its raft (`river/lines.ts`), and steers for where that line will be a few seconds on. Among rocks it back-ferries, the stern angled toward the line and the oar pulling back, which crosses fastest and slows the raft. In open water it rows ahead. Pinned on a rock, it back-rows and swings the stern toward the middle of the river. Everything goes through the oar's blade. |
   | courier | From M3a. The helmsman, plus it leaves the tiller in safe moments to throw at docks, net cargo, catch driftwood and patch holes. It builds from a template at landings. |
   | chaos | Random inputs from its own seeded stream, to find crashes and stuck states. |
@@ -168,6 +174,10 @@ yet built.
   | `big` | A 5 × 6 log raft, 3.8 t: the same oar turns it less than half as fast, and it bumps through the narrows |
   | `flotsam` | Driftwood in the first glide, in place of the river's own: a log bundle 4.5 m beside the raft drifts on with it, riding 17 cm up, and a barrel 50 m on waits by the bank until the raft is within 25 m |
   | `ram` | The starter raft moving with 3.5 m/s water straight at a 1.5 m boulder: it hits at about 4 m/s (36 HP off the bow cell), the current pins it and wears cells off one by one as loose pieces, and what is left washes free (idle: 4 cells lost; the helmsman steers round it) |
+  | `laden` | The starter raft with a working load at the top of the river: a parcel and jam jars under a net amidships; letters, a stove, fish and chickens loose. On calm water none of it moves; on 1,000 seeds the helmsman arrives with 5.6 of the 6 whole on average, all six on 81 % of runs |
+  | `knock` | The laden raft moving with 3.5 m/s water at the rock river's boulder: the netted jam jars take the jolt (4.6 m/s) and break, the loose cargo slides toward the bow and the chickens go over it; as the pin wears the cells away, the netted packages go with their cell |
+  | `soaked` | Letters beside the bear at a plank raft's stern corner: the corner goes 10 cm under, and the letters float off and are ruined after 2 s wet |
+  | `drop` | Jam jars dropped on the deck from 1.5 m break (a 6 m/s jolt); jam jars from 0.4 m and a parcel from 1.5 m land whole |
   | `sinking` | The barrel raft with 1.3 t of ballast: sinks within two seconds (outcome `sunk`) |
 
   To come with their features: `dock-throw`, `rapids-entry`, `waterfall`, `build-at-landing`,
@@ -176,14 +186,17 @@ yet built.
 - **Looking at how a raft floats:** `rp reset --scenario barrels`, `rp step 200`, `rp shot --camera deck` (low and
   close from the rear quarter, where the waterline, floats and list show), then `rp act --move 1,0 --ticks 75` to walk
   the bear to a side and shoot again. `rp eval "window.__game.state().raft"` gives the numbers.
+- **Looking at cargo:** `rp reset --scenario knock --bot idle`, `rp camera deck`, `rp step 480`, `rp shot`: the raft
+  just after it hits, the loose cargo slid to the bow and the chickens going over. `state().cargo` says where each
+  package is and how it fares.
 
 ## 8. Debug API and URL parameters
 
 - **`window.__game`** is in every build, as in Triband-gamejam, so the deployed build can be playtested too. Its
   types are in `src/game/testing.ts`.
   - `state()`: a plain JSON summary (tick, time, seed, scenario, driver, phase, outcome, the raft with its river
-    position and how it floats, the bear's stand-in, the last 20 events, error counts; the bear and cargo join it
-    with their milestones); `observe()`: what a bot sees;
+    position and how it floats, the bear's stand-in, the packages, the last 20 events, error counts; the bear joins
+    it with its milestone); `observe()`: what a bot sees;
   - `pause()`, `resume()`, `step(n, input?)`, `advance(seconds)`, `speed(x)`, and `hold(input, ticks)` for scripted
     input on game time;
   - `reset({ seed, scenario, bot })`, `setTime(hours)`; `setWeather()` comes with weather (M1);
@@ -215,7 +228,7 @@ yet built.
 
 | Kind | What it checks |
 |---|---|
-| Unit (Node) | Today: the deterministic maths against `Math` (within 2 ulps), the RNG, input quantising and replays, the river field (spacing, flow along the channel, constant discharge, fast narrows), the river generator (`river/generate.test.ts`: every invariant of `river/invariants.ts` over 100 seeds, the same river from the same seed, every segment kind showing up, fast narrows and slow glides, a line steering round a boulder within its slope, and a boulder in a straight test channel parting the flow, idling it in its wake and churning it white), damage (`raft/damage.test.ts`: the knock's HP by speed; breaking up: a lone broken cell, a chunk cut off from the tiller, the biggest part kept when the tiller's own cell breaks; the `ram` scenario: the knock by its closing speed, the pin wearing cells off as loose pieces, the same breakup every time), things afloat (`raft/afloat.test.ts`: driftwood bumping the raft costs no HP; a raft held against driftwood that rock holds strains its bow row; the `flotsam` scenario: the log floats and drifts on, the barrel waits until the raft draws near, the same every time), the sim (floating, drifting, the tiller: turning each way, a big raft turning slower, rowing and back-rowing, the held oar damping a spin, Use only within reach; walking, sinking, scenarios, restarts, the helmsman finishing), the hull and the water (`physics/water.test.ts`: masses and volumes, the textbook draft, lift equal to weight, barrels above logs above planks, listing toward planks, the bear's list and its push keeping the shared centre of mass). To come: docks reachable, forks and waterfalls in the generator; cargo; economy; boons |
+| Unit (Node) | Today: the deterministic maths against `Math` (within 2 ulps), the RNG, input quantising and replays, the river field (spacing, flow along the channel, constant discharge, fast narrows), the river generator (`river/generate.test.ts`: every invariant of `river/invariants.ts` over 100 seeds, the same river from the same seed, every segment kind showing up, fast narrows and slow glides, a line steering round a boulder within its slope, and a boulder in a straight test channel parting the flow, idling it in its wake and churning it white), damage (`raft/damage.test.ts`: the knock's HP by speed; breaking up: a lone broken cell, a chunk cut off from the tiller, the biggest part kept when the tiller's own cell breaks; the `ram` scenario: the knock by its closing speed, the pin wearing cells off as loose pieces, the same breakup every time), things afloat (`raft/afloat.test.ts`: driftwood bumping the raft costs no HP; a raft held against driftwood that rock holds strains its bow row; the `flotsam` scenario: the log floats and drifts on, the barrel waits until the raft draws near, the same every time), cargo (`cargo/cargo.test.ts`: resting cargo stays put for a minute of calm water, netted or not; jam jars dropped from 1.5 m break and from 0.4 m do not, nor a parcel; letters on a corner awash are ruined; in a knock the netted packages hold and the jam jars among them break, while the loose ones slide toward the bow, the chickens go over and what stays aboard is held again; the netted packages let go when their cell breaks off; the same every time), the sim (floating, drifting, the tiller: turning each way, a big raft turning slower, rowing and back-rowing, the held oar damping a spin, Use only within reach; walking, sinking, scenarios, restarts, the helmsman finishing), the hull and the water (`physics/water.test.ts`: masses and volumes, the textbook draft, lift equal to weight, barrels above logs above planks, listing toward planks, the bear's list and its push keeping the shared centre of mass). To come: docks reachable, forks and waterfalls in the generator; carrying, netting and throwing; economy; boons |
 | Determinism | The same seed and inputs give the same hashes twice in Node (`npm test`, `npm run sim -- --twice`), and the same in Node as in Chrome (smoke, playtest, `npm run replay -- --browser`) |
 | Controller | The numbers in [BEAR §4](BEAR.md#4-the-controller), within tolerance: reaching run speed, stopping, turning, jump heights and airtimes, the long jump's distance, the coyote and buffer windows. A bear standing on a drifting, turning, rocking raft moves less than 1 cm across it in 10 s. A bear jumping straight up from a raft in a steady current lands within 0.1 m of where it took off. Scripted inputs make the long jump from raft to dock and the dive catch. |
 | Animation | The `bear.glb` contract, foot sliding per locomotion clip at its speed, soles on the ground at rest |

@@ -1,5 +1,6 @@
 // The simulation: everything that decides what happens, stepped at 50 Hz from InputFrames. The page, the renderer,
 // the bots and the tools only read it (snapshot, observe, events) and feed it input.
+import { Cargo, type CargoSnapshot } from './cargo/cargo.ts';
 import { asin, cos, PI, wrapAngle } from './core/dmath.ts';
 import { EventLog, type SimEvent } from './core/events.ts';
 import { forwardOf, rotate, yawOfQuat } from './core/frames.ts';
@@ -17,6 +18,7 @@ import { Loose } from './raft/loose.ts';
 import { Raft } from './raft/raft.ts';
 import { Rider, riderStart } from './rider.ts';
 import { BEAR } from './rules/bear.ts';
+import { PACKAGES } from './rules/cargo.ts';
 import { PIECES } from './rules/pieces.ts';
 import { CELL, DAMAGE, LOOSE, TILLER } from './rules/raft.ts';
 import { DRIFTWOOD } from './rules/river.ts';
@@ -44,7 +46,11 @@ export interface Snapshot {
     /** Every cell on the raft, with its HP as a share of its piece's (1 is unhurt). */
     cells: { i: number; j: number; x: number; z: number; kind: string; hp: number }[];
     ballast: { x: number; z: number; kg: number }[];
+    /** The middles of the cells with a cargo net, in the raft's frame. */
+    nets: { x: number; z: number }[];
   };
+  /** Every package not lost, where it is in the world. */
+  cargo: CargoSnapshot[];
   /** Loose pieces adrift: each its own body, its cells placed in its own frame (the raft's when it broke off). */
   loose: {
     id: number;
@@ -84,6 +90,7 @@ export class Sim {
   private readonly knocks: Knock[] = [];
   private readonly loose: Loose[] = [];
   private looseIds = 0;
+  private readonly cargo: Cargo;
   /** The river's driftwood in order along it, and the next piece not yet set afloat. */
   private readonly driftwood: readonly Driftwood[];
   private nextDrift = 0;
@@ -133,13 +140,19 @@ export class Sim {
     const spot = start.rider ?? riderStart(this.raft);
     this.rider = new Rider(spot.x, spot.z);
     this.raft.carry(BEAR.mass, spot.x, spot.z, BEAR.inertiaAlong);
-    // Level and at rest, with its deck as high as its hull can hold everything aboard.
+    for (const [i, j] of start.nets ?? []) this.raft.addNet(j * this.raft.cols + i);
+    const loads = start.cargo ?? [];
+    const cargoKg = loads.reduce((kg, l) => kg + PACKAGES[l.kind].mass, 0);
+    // Level and at rest, with its deck as high as its hull can hold everything aboard, the cargo too.
     this.river.sample(x, z, sample);
-    this.raft.body.setTranslation({ x, y: restDeckY(this.raft.hull, this.raft.totalMass, sample.surfaceY), z }, true);
+    this.raft.body.setTranslation({ x, y: restDeckY(this.raft.hull, this.raft.totalMass + cargoKg, sample.surfaceY), z }, true);
     this.raft.water.segment = sample.segment;
     if (start.carried > 0) {
       this.raft.body.setLinvel({ x: sample.flowX * start.carried, y: 0, z: sample.flowZ * start.carried }, true);
     }
+    // The cargo moves with the raft from the start.
+    this.cargo = new Cargo(this.world, this.raft);
+    this.cargo.load(loads, motionOf(this.raft.body, emptyMotion()));
     this.viewYaw = heading;
     this.raftS = start.raft.s;
     this.tendAfloat();
@@ -167,10 +180,12 @@ export class Sim {
     // At the oar the stick works it in the raft's own frame: right turns the raft right (the stern pushed left), up
     // rows ahead, down back-rows.
     this.raft.tiller.work(body, this.river, this.rider.atTiller(this.raft), -input.mx, -input.my);
+    this.cargo.float(this.river);
     motionOf(body, this.before);
     this.world.step();
     this.tick++;
     this.takeDamage();
+    this.cargo.settle(this.river, this.before, this.tick, this.events);
     this.cullLoose();
     this.turnView();
     this.checkOutcome();
@@ -209,13 +224,14 @@ export class Sim {
     const raft = this.raft;
     const cells = broken.map((s) => ({ i: s % raft.cols, j: Math.floor(s / raft.cols), kind: raft.pieces[s] }));
     const motion = motionOf(raft.body, emptyMotion());
-    const fragments = raft.breakOff(broken);
-    if (!fragments) {
+    const result = raft.breakOff(broken);
+    if (!result) {
       this.wrecked = true;
       return;
     }
+    this.cargo.release(result.dropped, motion);
     let lost = 0;
-    for (const f of fragments) {
+    for (const f of result.fragments) {
       this.loose.push(Loose.brokenOff(this.world, this.looseIds++, f, raft.body, motion, raft.water.segment));
       lost += f.hp.length;
     }
@@ -345,7 +361,9 @@ export class Sim {
           i: c.i, j: c.j, x: c.x, z: c.z, kind: c.kind, hp: share(this.raft.hp[c.j * this.raft.cols + c.i], c.kind),
         })),
         ballast: this.raft.ballast.map((b) => ({ x: b.x, z: b.z, kg: b.kg })),
+        nets: this.raft.nets.map((s) => this.raft.cellCentre(s)),
       },
+      cargo: this.cargo.draw(),
       loose: this.loose.map((l) => {
         const lt = l.body.translation(), lq = l.body.rotation();
         return {
@@ -422,6 +440,7 @@ export class Sim {
       },
       tiller: { x: raft.tiller.grip.x, z: raft.tiller.grip.z, fx: raft.tiller.fx, fz: raft.tiller.fz },
       afloat: this.afloatNear(mx, mz),
+      cargo: this.cargo.observe(),
       viewYaw: this.viewYaw,
       river: this.river,
       outcome: this.outcome,
@@ -467,6 +486,7 @@ export class Sim {
       body(l.body);
       h.nums([l.solid ? 1 : 0, l.snag ? 1 : 0]);
     }
+    this.cargo.hash(h);
     return h.nums(this.rng.state()).str(this.outcome ?? '').digest();
   }
 

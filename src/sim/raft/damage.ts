@@ -8,6 +8,7 @@
 import { DT, ticksFor } from '../core/time.ts';
 import type { Collider, ContactManifold, RigidBody, World } from '../physics/rapier.ts';
 import { DAMAGE } from '../rules/raft.ts';
+import { AFLOAT_GROUP, LOOSE_GROUP } from './raft.ts';
 
 /** HP a knock at `speed` m/s takes off a cell. */
 export function impactDamage(speed: number): number {
@@ -144,10 +145,14 @@ export class Wear {
     }
   }
 
-  /** One collider the raft's collider may touch: rock and banks (no body, or a fixed one), or something afloat. */
+  /**
+   * One collider the raft's collider may touch: rock and banks (no body, or a fixed one), or something afloat. Cargo
+   * on the deck is neither: it is the raft's load, which the water holds up.
+   */
   private readonly visit = (other: Collider): void => {
     const parent = other.parent();
-    this.world!.contactPair(this.collider!, other, parent && !parent.isFixed() ? this.push : this.manifold);
+    if (!parent || parent.isFixed()) this.world!.contactPair(this.collider!, other, this.manifold);
+    else if ((other.collisionGroups() >>> 16) & (AFLOAT_GROUP | LOOSE_GROUP)) this.world!.contactPair(this.collider!, other, this.push);
   };
 
   /** One contact manifold with something afloat: only how hard it pressed on the cell over the step. */

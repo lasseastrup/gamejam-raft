@@ -146,7 +146,7 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   below the bed to above any deck, and boxes every 3 m along both banks.
 - **Damage** (`raft/damage.ts`, numbers in `DAMAGE`, [GAME-DESIGN §4](GAME-DESIGN.md#4-the-raft-health-cargo-bay-and-speed-in-one-grid)).
   After each step it reads the contacts of every raft collider (`contactPairsWith`, then `contactPair`'s
-  manifolds). Only rock and banks (static colliders) knock; something afloat only ever strains. A **knock** costs the cell 4 × (v − 1)² HP, v the fastest closing speed at the
+  manifolds). Only rock and banks (static colliders) knock; something afloat only ever strains, and packages never wear it. A **knock** costs the cell 4 × (v − 1)² HP, v the fastest closing speed at the
   manifold's solver contact points, from the raft's motion before the step; a cell is charged once per contact, at
   its hardest, since the solver can take two steps over one knock. **Strain**: the force the raft is held with (the
   contacts' impulses over the step, by rock or by something afloat, as when driftwood caught on a boulder lies
@@ -161,10 +161,27 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   each piece afloat when the raft comes within 120 m along the river, level at its rest draft, and holds it where it
   lies with a soft damped spring (`Loose.hold`, a snag in the slack water) until the raft comes within 25 m; then it
   floats free. The sim lets go of a piece 150 m from the raft, or of the oldest beyond 24.
-- **Packages.** Dynamic boxes with friction on the deck. Nets hold them with fixed joints, and CCD is on while
-  they are thrown.
-- **Everything afloat** (loose pieces and driftwood today; lost packages to come) uses the same buoyancy and drag,
-  so it drifts the way the river says.
+- **Packages** (`cargo/cargo.ts`, numbers in `rules/cargo.ts`). A package is a box of real size and mass. While it
+  rests on the deck it is a collider on the raft's own body (`Raft.stow`), held where it lies: it weighs on the raft
+  exactly where it is and moves exactly as the raft does. Whether it stays put is the sim's **grip rule**, not the
+  engine's friction: Rapier lets a box resting on a turning, rocking deck creep a few millimetres a second, and over
+  one run the helmsman's turns walked a crate of chickens half a metre to the bow and over it. Each step the sim takes
+  what that point of the deck asks of the package (gravity, less the deck's acceleration there, plus the water's lift
+  and the current's pull where the deck is awash) and splits it into the part pressing it onto the deck and the part
+  along it. What friction cannot hold (μ 0.6), and any lift off the deck, adds up to a slide that spare grip brakes
+  again; once that slide reaches 0.1 m/s the package breaks free with the motion it had and becomes a dynamic box of
+  its own (CCD on). A knock frees it at once, a tilt past the grip in a few steps, and the solver's one-step shudders
+  on a raft pinned on rock not at all: freeing on those shook packages loose and back again, and the raft's mass
+  flickering with them kept it from settling into the pin that wears it free. It slides, tumbles and goes over
+  the side as Rapier says; once it has lain on one of its faces, moving with the deck, for 0.3 s, it is held again,
+  square on that face. A **net** is a 5 kg mat on its cell; the two packages it holds are colliders on the raft's
+  body too, but they never break free. There is no joint, so nothing stretches or jitters, and they feel every jolt
+  the raft does: the jolt (a package's change of velocity in one step, less gravity's) is what breaks fragile goods.
+  When a cell breaks off, what was held on it is set loose where it was, moving as the raft was. Packages have their
+  own collision group (`GROUPS.cargo`, which meets everything), and the raft's damage ignores them.
+- **Everything afloat** (loose pieces and driftwood) uses the same buoyancy and drag, so it drifts the way the river
+  says. A package in the water is simpler: lift by the share of its height under the surface and drag toward the
+  water's motion, so it floats or sinks by its density and drifts with the current.
 - **The bear** is a kinematic capsule that rides whatever it stands on in that body's frame, and presses the deck
   with its weight ([BEAR §4](BEAR.md#4-the-controller)).
 

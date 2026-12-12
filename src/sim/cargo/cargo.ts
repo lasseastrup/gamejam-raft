@@ -1,0 +1,453 @@
+// Packages aboard and in the water (docs/GAME-DESIGN.md §6, docs/ARCHITECTURE.md §4; the numbers are in
+// rules/cargo.ts). A package resting on the deck is held there by its grip, and a package under a net by the net:
+// either way it is part of the raft's body (Raft.stow), so it moves exactly as the raft does. The engine's friction
+// lets resting boxes creep a little in every turn, and over a run they walked off the deck, so the rule is worked out
+// here instead: each step the sim takes what that point of the deck asks of the package (gravity less the deck's
+// acceleration there, plus the water's lift and pull on a deck awash) and, when the part along the deck is more than
+// the grip holds (a knock, a drop, a steep tilt, a wash), the package breaks free and slides as a body of its own, with
+// the motion it had. A loose body slides, tumbles and goes over the side as the engine says; one that comes to rest on
+// the deck is held again. Netted packages never break free, but they feel every jolt the raft does. In the water a
+// package floats or sinks by its density and drifts with the current. Water ruins letters after 2 s wet, and a jolt
+// over 4 m/s breaks fragile goods.
+import { cos, PI } from '../core/dmath.ts';
+import type { EventLog } from '../core/events.ts';
+import { quatOfYaw } from '../core/frames.ts';
+import type { Hasher } from '../core/hash.ts';
+import { DT, ticksFor } from '../core/time.ts';
+import type { CargoObservation } from '../observe.ts';
+import { type Collider, RAPIER, type RigidBody, type World } from '../physics/rapier.ts';
+import { matrix } from '../physics/water.ts';
+import type { Motion } from '../raft/damage.ts';
+import { cellAt } from '../raft/hull.ts';
+import { GROUPS, type Raft } from '../raft/raft.ts';
+import { CARGO, NET, PACKAGES, type PackageKind, type PackageSpec } from '../rules/cargo.ts';
+import { BODY, LOOSE } from '../rules/raft.ts';
+import { GRAVITY, WATER_DENSITY } from '../rules/world.ts';
+import { emptySample, type RiverField } from '../river/field.ts';
+
+/** Where a package is: on the raft, in the river beside it, or gone (sunk, or drifted out of reach). */
+export type CargoWhere = 'aboard' | 'overboard' | 'lost';
+
+/** What the renderer draws of a package. */
+export interface CargoSnapshot {
+  id: number;
+  kind: PackageKind;
+  p: [number, number, number];
+  q: [number, number, number, number];
+  size: [number, number, number];
+  netted: boolean;
+  condition: number;
+  wet: boolean;
+}
+
+/** A package a scenario loads: where it sits on the deck (raft frame), turned how, netted or loose, dropped from how high. */
+export interface Load {
+  kind: PackageKind;
+  x: number;
+  z: number;
+  yaw?: number;
+  netted?: boolean;
+  /** m above the deck it starts, to drop it. */
+  above?: number;
+}
+
+type Quat = { x: number; y: number; z: number; w: number };
+type Vec = { x: number; y: number; z: number };
+
+/** The friction between a package and the deck: Rapier averages the two. */
+const GRIP = (CARGO.friction + BODY.friction) / 2;
+const REST_TICKS = ticksFor(CARGO.restTime);
+/** A resting package lies on one of its faces: one of its axes within CARGO.restTilt degrees of the deck's up. */
+const REST_FLAT = cos((CARGO.restTilt * PI) / 180);
+
+export class Package {
+  readonly id: number;
+  readonly kind: PackageKind;
+  readonly spec: PackageSpec;
+  readonly half: Vec;
+  /** m³. */
+  readonly volume: number;
+  /** Its own body while it slides or floats; null while it is held on the deck, as a collider on the raft's body. */
+  body: RigidBody | null = null;
+  collider: Collider | null = null;
+  where: CargoWhere = 'aboard';
+  /** Where it is held on the deck and how it is turned (raft frame), and whether by a net or only by its grip; null while loose. */
+  held: { x: number; y: number; z: number; turn: Quat; net: boolean } | null = null;
+  /** s wet, all told. */
+  wet = 0;
+  /** 1 whole, 0 broken or ruined. */
+  condition = 1;
+  /** Its velocity before the step, for the jolt it took; ticks it has lain still on the deck; a river search hint. */
+  readonly before: Vec = { x: 0, y: 0, z: 0 };
+  still = 0;
+  /** m/s: while held by its grip, how fast it would be sliding by now from what friction could not hold. */
+  slip = 0;
+  segment = 0;
+
+  constructor(id: number, kind: PackageKind) {
+    this.id = id;
+    this.kind = kind;
+    this.spec = PACKAGES[kind];
+    this.half = { x: this.spec.size[0] / 2, y: this.spec.size[1] / 2, z: this.spec.size[2] / 2 };
+    this.volume = this.spec.size[0] * this.spec.size[1] * this.spec.size[2];
+  }
+
+  get netted(): boolean {
+    return this.held?.net === true;
+  }
+}
+
+const sample = emptySample();
+const force = { x: 0, y: 0, z: 0 };
+
+export class Cargo {
+  readonly packages: Package[] = [];
+  private readonly world: World;
+  private readonly raft: Raft;
+  private nextId = 0;
+
+  constructor(world: World, raft: Raft) {
+    this.world = world;
+    this.raft = raft;
+  }
+
+  /**
+   * Loads packages onto the raft, moving as it does (`motion`). A netted one goes under the net of the cell below it,
+   * if that has room; one set on the deck is held there by its grip; one set above it falls.
+   */
+  load(list: readonly Load[], motion: Motion): void {
+    for (const l of list) {
+      const p = new Package(this.nextId++, l.kind);
+      this.packages.push(p);
+      const slot = this.raft.slotAt(l.x, l.z);
+      const turn = quatOfYaw(l.yaw ?? 0);
+      const net = l.netted === true && slot >= 0 && this.raft.nets.includes(slot) && this.raft.nettedOn(slot).length < NET.holds;
+      const above = l.above ?? 0;
+      if (above > 0) this.loosen(p, l.x, p.half.y + above, l.z, turn, motion);
+      else this.hold(p, l.x, (net ? NET.thickness : 0) + p.half.y, l.z, turn, net);
+    }
+  }
+
+  /** The water's lift and drag on every loose package; call before the physics step. */
+  float(river: RiverField): void {
+    for (const p of this.packages) {
+      const b = p.body;
+      if (!b) continue;
+      const t = b.translation(), v = b.linvel();
+      p.before.x = v.x;
+      p.before.y = v.y;
+      p.before.z = v.z;
+      b.resetForces(false);
+      river.sample(t.x, t.z, sample, p.segment);
+      p.segment = sample.segment;
+      const reach = reachUp(p, b.rotation());
+      const depth = sample.surfaceY - (t.y - reach);
+      const share = depth <= 0 ? 0 : depth >= 2 * reach ? 1 : depth / (2 * reach);
+      b.setAngularDamping(CARGO.spinDamping + CARGO.spinDrag * share);
+      if (share === 0) continue;
+      const m = p.spec.mass, k = CARGO.drag * share;
+      force.x = m * k * (sample.flowX - v.x);
+      force.y = WATER_DENSITY * GRAVITY * p.volume * share - m * k * v.y;
+      force.z = m * k * (sample.flowZ - v.z);
+      b.addForce(force, true);
+    }
+  }
+
+  /**
+   * After the step: what holds and what breaks free, the jolt each package took, how wet it got, and what went over
+   * the side, sank or drifted off. `before` is the raft's motion before the step.
+   */
+  settle(river: RiverField, before: Motion, tick: number, events: EventLog): void {
+    const raft = this.raft.body;
+    const t = raft.translation(), v = raft.linvel(), w = raft.angvel(), com = raft.worldCom();
+    const r = matrix(raft.rotation()).slice();
+    // The deck's up, in the world.
+    const nx = r[1], ny = r[4], nz = r[7];
+    for (const p of this.packages) {
+      if (p.where === 'lost') continue;
+      const c = p.collider!;
+      const ct = c.translation();
+      const x = ct.x, y = ct.y, z = ct.z;
+      river.sample(x, z, sample, p.segment);
+      p.segment = sample.segment;
+      // How deep its bottom is under the surface, and the share of its height that is.
+      const reach = reachUp(p, c.rotation());
+      const depth = sample.surfaceY - (y - reach);
+      const share = depth <= 0 ? 0 : depth >= 2 * reach ? 1 : depth / (2 * reach);
+      let jx: number, jy: number, jz: number, freed = false;
+      if (p.held) {
+        // Held, it moved as that point of the raft did: its velocity before the step and after.
+        const ax = x - com.x, ay = y - com.y, az = z - com.z;
+        // The same point a step earlier, from the centre of mass then: turned back by the spin. (Measured from where the
+        // centre of mass was, the raft's whole drift times its spin would read as a shove no package feels.)
+        const bx = ax - (before.wy * az - before.wz * ay) * DT;
+        const by = ay - (before.wz * ax - before.wx * az) * DT;
+        const bz = az - (before.wx * ay - before.wy * ax) * DT;
+        const ux = before.vx + before.wy * bz - before.wz * by;
+        const uy = before.vy + before.wz * bx - before.wx * bz;
+        const uz = before.vz + before.wx * by - before.wy * bx;
+        const px = v.x + w.y * az - w.z * ay, py = v.y + w.z * ax - w.x * az, pz = v.z + w.x * ay - w.y * ax;
+        jx = px - ux;
+        jy = py - uy;
+        jz = pz - uz;
+        if (!p.held.net) {
+          // What the grip must hold, per kg: gravity less the deck's own acceleration there, the water's lift and the
+          // current's pull, split into the part pressing it onto the deck and the part along it.
+          const k = CARGO.drag * share;
+          const gx = -jx / DT + k * (sample.flowX - px);
+          const gy = -GRAVITY - jy / DT + (WATER_DENSITY * GRAVITY * p.volume * share) / p.spec.mass;
+          const gz = -jz / DT + k * (sample.flowZ - pz);
+          const press = -(gx * nx + gy * ny + gz * nz);
+          const sx = gx + press * nx, sy = gy + press * ny, sz = gz + press * nz;
+          const along = Math.sqrt(sx * sx + sy * sy + sz * sz);
+          // What friction cannot hold, per kg: the shove along the deck beyond the grip, and any lift off it. It
+          // adds up to a slide, which spare grip brakes again, so the solver's one-step shudders on a raft pinned on
+          // rock do not shake cargo loose: a knock, a drop, a tilt past the grip or a wash does.
+          const excess = press > 0 ? along - GRIP * press : along - press;
+          p.slip = Math.max(0, p.slip + excess * DT);
+          if (p.slip > CARGO.slipSpeed) {
+            // It breaks free, carrying on as it was moving: the jolt went into the slide, not into it.
+            const h = p.held;
+            this.raft.unstow(p.id);
+            p.held = null;
+            this.loosen(p, h.x, h.y, h.z, h.turn, null);
+            p.body!.setLinvel({ x: ux, y: uy, z: uz }, true);
+            p.body!.setAngvel({ x: before.wx, y: before.wy, z: before.wz }, true);
+            p.before.x = ux;
+            p.before.y = uy;
+            p.before.z = uz;
+            jx = jy = jz = 0;
+            freed = true;
+          }
+        }
+      } else {
+        const pv = p.body!.linvel();
+        jx = pv.x - p.before.x;
+        jy = pv.y - p.before.y;
+        jz = pv.z - p.before.z;
+        // Gravity alone takes g × DT off the fall each step: that is no jolt.
+        jy += GRAVITY * DT;
+      }
+      const jolt = Math.sqrt(jx * jx + jy * jy + jz * jz);
+      if (p.spec.breakSpeed !== undefined && jolt > p.spec.breakSpeed && p.condition > 0) {
+        p.condition = 0;
+        events.push({ tick, type: 'cargo', what: 'broken', id: p.id, kind: p.kind, jolt: Math.round(jolt * 10) / 10 });
+      }
+      if (depth > CARGO.wetDepth) {
+        p.wet += DT;
+        if (p.spec.wetLimit !== undefined && p.wet >= p.spec.wetLimit && p.condition > 0) {
+          p.condition = 0;
+          events.push({ tick, type: 'cargo', what: 'ruined', id: p.id, kind: p.kind });
+        }
+      }
+      if (!p.body || freed) continue;
+      if (p.where === 'aboard') {
+        // On the deck, in the raft's frame.
+        const dx = x - t.x, dy = y - t.y, dz = z - t.z;
+        const lx = r[0] * dx + r[3] * dy + r[6] * dz;
+        const ly = r[1] * dx + r[4] * dy + r[7] * dz;
+        const lz = r[2] * dx + r[5] * dy + r[8] * dz;
+        if (cellAt(this.raft.hull, lx, lz) < 0 || ly < p.half.y - CARGO.overboardDrop) {
+          p.where = 'overboard';
+          p.still = 0;
+          events.push({ tick, type: 'cargo', what: 'overboard', id: p.id, kind: p.kind });
+        } else {
+          this.rest(p, lx, ly, lz, x - com.x, y - com.y, z - com.z, v, w);
+        }
+      } else {
+        const far = (x - t.x) * (x - t.x) + (z - t.z) * (z - t.z);
+        const sank = y + p.half.y < sample.surfaceY - CARGO.sunkDepth;
+        if (sank || far > LOOSE.range * LOOSE.range) {
+          p.where = 'lost';
+          this.world.removeRigidBody(p.body);
+          p.body = p.collider = null;
+          events.push({ tick, type: 'cargo', what: 'lost', id: p.id, kind: p.kind, why: sank ? 'sank' : 'drifted' });
+        }
+      }
+    }
+  }
+
+  /** Sets loose the packages whose cell broke off: each where it was, moving as the raft was (`motion`). */
+  release(ids: readonly number[], motion: Motion): void {
+    for (const id of ids) {
+      const p = this.packages.find((q) => q.id === id);
+      if (!p || !p.held) continue;
+      const h = p.held;
+      p.held = null;
+      p.collider = null;
+      this.loosen(p, h.x, h.y, h.z, h.turn, motion);
+    }
+  }
+
+  /** How many packages are `where`. */
+  count(where: CargoWhere): number {
+    let n = 0;
+    for (const p of this.packages) if (p.where === where) n++;
+    return n;
+  }
+
+  hash(h: Hasher): void {
+    for (const p of this.packages) {
+      h.nums([p.id, p.where === 'aboard' ? 0 : p.where === 'overboard' ? 1 : 2, p.held ? (p.held.net ? 2 : 1) : 0]);
+      h.nums([p.wet, p.condition, p.still]);
+      if (p.held) h.nums([p.held.x, p.held.y, p.held.z, p.held.turn.x, p.held.turn.y, p.held.turn.z, p.held.turn.w, p.slip]);
+      if (p.body) {
+        const t = p.body.translation(), q = p.body.rotation(), v = p.body.linvel(), w = p.body.angvel();
+        h.nums([t.x, t.y, t.z, q.x, q.y, q.z, q.w, v.x, v.y, v.z, w.x, w.y, w.z]);
+      }
+    }
+  }
+
+  /** For the renderer: every package not lost, where it is in the world. */
+  draw(): CargoSnapshot[] {
+    const out: CargoSnapshot[] = [];
+    for (const p of this.packages) {
+      if (p.where === 'lost') continue;
+      const c = p.collider!;
+      const t = c.translation(), q = c.rotation();
+      out.push({
+        id: p.id,
+        kind: p.kind,
+        p: [t.x, t.y, t.z],
+        q: [q.x, q.y, q.z, q.w],
+        size: [p.spec.size[0], p.spec.size[1], p.spec.size[2]],
+        netted: p.netted,
+        condition: p.condition,
+        wet: p.wet > 0,
+      });
+    }
+    return out;
+  }
+
+  /** For bots and agents: every package, where it is and how it fares. */
+  observe(): CargoObservation[] {
+    const raft = this.raft.body;
+    const t = raft.translation();
+    const r = matrix(raft.rotation());
+    return this.packages.map((p) => {
+      let x = 0, z = 0, deck: { x: number; z: number } | null = null;
+      if (p.collider) {
+        const c = p.collider.translation();
+        x = c.x;
+        z = c.z;
+        if (p.where === 'aboard') {
+          const dx = c.x - t.x, dy = c.y - t.y, dz = c.z - t.z;
+          deck = { x: r[0] * dx + r[3] * dy + r[6] * dz, z: r[2] * dx + r[5] * dy + r[8] * dz };
+        }
+      }
+      return { id: p.id, kind: p.kind, where: p.where, netted: p.netted, x, z, deck, condition: p.condition, wet: p.wet };
+    });
+  }
+
+  /**
+   * A loose package aboard at (lx, ly, lz) on the deck, (rx, ry, rz) from the raft's centre of mass: once it has lain
+   * on one of its faces on the deck, moving with it, for CARGO.restTime, its grip holds it again, set square on that face.
+   */
+  private rest(p: Package, lx: number, ly: number, lz: number, rx: number, ry: number, rz: number, v: Vec, w: Vec): void {
+    const b = p.body!;
+    const pv = b.linvel(), pw = b.angvel();
+    const dvx = pv.x - (v.x + w.y * rz - w.z * ry);
+    const dvy = pv.y - (v.y + w.z * rx - w.x * rz);
+    const dvz = pv.z - (v.z + w.x * ry - w.y * rx);
+    const dwx = pw.x - w.x, dwy = pw.y - w.y, dwz = pw.z - w.z;
+    const q = relative(this.raft.body.rotation(), b.rotation());
+    // The deck's up in the package's own frame: the face it lies on, and how high that face holds its middle.
+    const ux = 2 * (q.x * q.y + q.w * q.z), uy = 1 - 2 * (q.x * q.x + q.z * q.z), uz = 2 * (q.y * q.z - q.w * q.x);
+    const flat = Math.max(Math.abs(ux), Math.abs(uy), Math.abs(uz)) > REST_FLAT;
+    const reach = Math.abs(ux) * p.half.x + Math.abs(uy) * p.half.y + Math.abs(uz) * p.half.z;
+    const onDeck = ly - reach < CARGO.restGap;
+    const slow = dvx * dvx + dvy * dvy + dvz * dvz < CARGO.restSpeed * CARGO.restSpeed &&
+      dwx * dwx + dwy * dwy + dwz * dwz < CARGO.restSpin * CARGO.restSpin;
+    p.still = flat && onDeck && slow ? p.still + 1 : 0;
+    if (p.still < REST_TICKS) return;
+    p.still = 0;
+    this.world.removeRigidBody(b);
+    p.body = null;
+    // Square on the face it lies on, its lowest point where it was (on the deck, or on a net's mat).
+    const ax = Math.abs(ux), ay = Math.abs(uy), az = Math.abs(uz);
+    const k = ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
+    const half = k === 0 ? p.half.x : k === 1 ? p.half.y : p.half.z;
+    const s = (k === 0 ? ux : k === 1 ? uy : uz) < 0 ? -1 : 1;
+    // That axis in the raft's frame, turned onto the deck's up by the shortest way.
+    const ex = k === 0 ? 1 : 0, ey = k === 1 ? 1 : 0, ez = k === 2 ? 1 : 0;
+    const a = turnVec(q, s * ex, s * ey, s * ez);
+    const fix = { x: -a.z, y: 0, z: a.x, w: 1 + a.y };
+    const n = Math.sqrt(fix.x * fix.x + fix.z * fix.z + fix.w * fix.w);
+    fix.x /= n;
+    fix.z /= n;
+    fix.w /= n;
+    // Only the bear puts a package under a net (M3b): one that comes to rest on a net's cell is held by its grip.
+    this.hold(p, lx, ly - reach + half, lz, mul(fix, q), false);
+  }
+
+  /** Holds `p` on the deck at (x, y, z) in the raft's frame, turned `turn`: by a net, or only by its grip. */
+  private hold(p: Package, x: number, y: number, z: number, turn: Quat, net: boolean): void {
+    p.held = { x, y, z, turn, net };
+    p.slip = 0;
+    p.collider = this.raft.stow(p.id, p.half, p.spec.mass, x, y, z, turn, net);
+  }
+
+  /**
+   * Makes `p` a body of its own at (x, y, z), turned `turn`, in the raft's frame, moving as that point of the raft was
+   * (`motion`; null leaves it to the caller).
+   */
+  private loosen(p: Package, x: number, y: number, z: number, turn: Quat, motion: Motion | null): void {
+    const raft = this.raft.body;
+    const t = raft.translation(), q = raft.rotation();
+    const r = matrix(q);
+    const wx = t.x + r[0] * x + r[1] * y + r[2] * z;
+    const wy = t.y + r[3] * x + r[4] * y + r[5] * z;
+    const wz = t.z + r[6] * x + r[7] * y + r[8] * z;
+    const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(wx, wy, wz)
+      .setRotation(mul(q, turn))
+      .setAngularDamping(CARGO.spinDamping)
+      .setCcdEnabled(true));
+    p.collider = this.world.createCollider(RAPIER.ColliderDesc.cuboid(p.half.x, p.half.y, p.half.z)
+      .setMass(p.spec.mass)
+      .setFriction(CARGO.friction)
+      .setRestitution(CARGO.restitution)
+      .setCollisionGroups(GROUPS.cargo), body);
+    p.body = body;
+    p.still = 0;
+    if (!motion) return;
+    const dx = wx - motion.cx, dy = wy - motion.cy, dz = wz - motion.cz;
+    p.before.x = motion.vx + motion.wy * dz - motion.wz * dy;
+    p.before.y = motion.vy + motion.wz * dx - motion.wx * dz;
+    p.before.z = motion.vz + motion.wx * dy - motion.wy * dx;
+    body.setLinvel(p.before, true);
+    body.setAngvel({ x: motion.wx, y: motion.wy, z: motion.wz }, true);
+  }
+}
+
+/** The rotation `b` then `a`. */
+function mul(a: Quat, b: Quat): Quat {
+  return {
+    x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+    y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+    z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+    w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+  };
+}
+
+/** How far package `p`, turned `q` in the world, reaches up and down from its middle: its half extents along the world's up. */
+function reachUp(p: Package, q: Quat): number {
+  const ux = 2 * (q.x * q.y + q.w * q.z), uy = 1 - 2 * (q.x * q.x + q.z * q.z), uz = 2 * (q.y * q.z - q.w * q.x);
+  return Math.abs(ux) * p.half.x + Math.abs(uy) * p.half.y + Math.abs(uz) * p.half.z;
+}
+
+/** The vector (x, y, z) turned by `q`. */
+function turnVec(q: Quat, x: number, y: number, z: number): Vec {
+  // v + 2w(u × v) + 2u × (u × v), with u the quaternion's vector part.
+  const cx = q.y * z - q.z * y, cy = q.z * x - q.x * z, cz = q.x * y - q.y * x;
+  return {
+    x: x + 2 * (q.w * cx + q.y * cz - q.z * cy),
+    y: y + 2 * (q.w * cy + q.z * cx - q.x * cz),
+    z: z + 2 * (q.w * cz + q.x * cy - q.y * cx),
+  };
+}
+
+/** `b` seen from `a`'s frame: a⁻¹ then b. */
+function relative(a: Quat, b: Quat): Quat {
+  return mul({ x: -a.x, y: -a.y, z: -a.z, w: a.w }, b);
+}

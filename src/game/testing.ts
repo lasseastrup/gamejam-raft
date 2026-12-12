@@ -5,7 +5,7 @@ import type { ViewMetrics } from '../render/view.ts';
 import { BOTS } from '../sim/bots/index.ts';
 import { ticksFor } from '../sim/core/time.ts';
 import type { InputFrame } from '../sim/input.ts';
-import type { RaftObservation, RiderObservation } from '../sim/observe.ts';
+import type { CargoObservation, RaftObservation, RiderObservation } from '../sim/observe.ts';
 import { type Replay, replayIn, SIM_VERSION } from '../sim/replay.ts';
 import { SCENARIOS } from '../sim/scenarios/index.ts';
 import { capturedErrors, capturedWarnings } from './errors.ts';
@@ -24,6 +24,7 @@ export interface GameState {
   speed: number;
   raft: RaftObservation;
   rider: RiderObservation;
+  cargo: CargoObservation[];
   viewYaw: number;
   riverLength: number;
   events: { tick: number; type: string; [key: string]: unknown }[];
@@ -97,6 +98,7 @@ export function installTestApi(game: Game, restartSeed: () => number, ready: Pro
       speed: game.loop.speed,
       raft: obs.raft,
       rider: obs.rider,
+      cargo: obs.cargo,
       viewYaw: obs.viewYaw,
       riverLength: s.river.length,
       events: s.events.all.slice(-20).map((e) => ({ ...e })),

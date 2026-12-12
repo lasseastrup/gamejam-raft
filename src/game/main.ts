@@ -13,13 +13,16 @@ import { TouchControls } from './touch.ts';
 
 captureErrors();
 
-/** How the raft sits in the water and how worn it is, for the debug panel. */
+/** How the raft sits in the water, how worn it is and how its cargo fares, for the debug panel. */
 function afloat(o: Observation): string {
   const r = o.raft;
+  const aboard = o.cargo.filter((c) => c.where === 'aboard').length;
+  const spoilt = o.cargo.filter((c) => c.condition === 0).length;
   return `heel ${r.heel.toFixed(1)}° · trim ${r.trim.toFixed(1)}° · freeboard ${(r.freeboard * 100).toFixed(0)} cm\n` +
     `${r.mass.toFixed(0)} kg aboard · floats ${(r.load * 100).toFixed(0)} % in · bear ${o.rider.x.toFixed(1)}, ${o.rider.z.toFixed(1)}` +
     (o.rider.steering ? ' at the helm' : '') +
-    `\n${r.cells} cells${r.cellsLost ? ` (${r.cellsLost} lost)` : ''} · weakest at ${(r.weakest * 100).toFixed(0)} % HP`;
+    `\n${r.cells} cells${r.cellsLost ? ` (${r.cellsLost} lost)` : ''} · weakest at ${(r.weakest * 100).toFixed(0)} % HP` +
+    (o.cargo.length ? `\n${aboard}/${o.cargo.length} packages aboard${spoilt ? ` · ${spoilt} broken or ruined` : ''}` : '');
 }
 
 async function boot(): Promise<void> {

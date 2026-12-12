@@ -71,6 +71,25 @@ export interface AfloatObservation {
   snagged: boolean;
 }
 
+/** A package (docs/GAME-DESIGN.md §6). */
+export interface CargoObservation {
+  id: number;
+  /** letters, parcel, fragile, heavy, perishable or live. */
+  kind: string;
+  /** On the raft, in the river beside it, or gone (sunk, or drifted out of reach). */
+  where: 'aboard' | 'overboard' | 'lost';
+  /** Held fast under a net. */
+  netted: boolean;
+  /** Where it is in the world (0, 0 once lost), and on the deck in the raft's frame while aboard. */
+  x: number;
+  z: number;
+  deck: { x: number; z: number } | null;
+  /** 1 whole, 0 broken (fragile, jolted over 4 m/s) or ruined (letters, 2 s wet). */
+  condition: number;
+  /** s it has been wet. */
+  wet: number;
+}
+
 /** The tiller: where its grip is (raft frame), and the water's push on its blade last tick (N, raft frame). */
 export interface TillerObservation {
   x: number;
@@ -88,6 +107,8 @@ export interface Observation {
   tiller: TillerObservation;
   /** Everything afloat the sim keeps besides the raft (within LOOSE.range of it), nearest first. */
   afloat: AfloatObservation[];
+  /** Every package the run started with. */
+  cargo: CargoObservation[];
   /** The view's yaw: the stick's "up" points this way. */
   viewYaw: number;
   /** The river, for looking ahead (read-only). */

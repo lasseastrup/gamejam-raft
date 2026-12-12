@@ -6,6 +6,7 @@
 import { quatOfYaw } from '../core/frames.ts';
 import { HullWater } from '../physics/water.ts';
 import { type Collider, RAPIER, type RigidBody, type World } from '../physics/rapier.ts';
+import { CARGO, NET } from '../rules/cargo.ts';
 import { type PieceName, pieceByLetter, PIECES } from '../rules/pieces.ts';
 import { BALLAST, BODY, CELL, DAMAGE, TILLER } from '../rules/raft.ts';
 import { breakUp } from './breakup.ts';
@@ -20,7 +21,7 @@ export interface RaftPose {
   yaw: number;
 }
 
-/** A dead weight fixed to the deck: stones, for now (M3 brings real cargo). */
+/** A dead weight fixed to the deck: stones. */
 export interface Ballast {
   /** Where it sits on the deck, in the raft's frame. */
   x: number;
@@ -37,6 +38,12 @@ export interface Fragment {
   hp: number[];
 }
 
+/** What breaking cells off a raft left: the pieces that float away, and the packages held on cells that went. */
+export interface Breakup {
+  fragments: Fragment[];
+  dropped: number[];
+}
+
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
 
 /**
@@ -45,13 +52,16 @@ const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
  * raft and the rock and hold the raft there for good. Once clear of the raft it meets it like anything else afloat
  * (`afloat`, as driftwood is from the start). Everything meets rock, the banks and everything else afloat.
  */
-const RAFT_GROUP = 0x0001;
-const LOOSE_GROUP = 0x0002;
-const AFLOAT_GROUP = 0x0004;
+export const RAFT_GROUP = 0x0001;
+export const LOOSE_GROUP = 0x0002;
+export const AFLOAT_GROUP = 0x0004;
+export const CARGO_GROUP = 0x0008;
 export const GROUPS = {
   raft: (RAFT_GROUP << 16) | (0xffff & ~LOOSE_GROUP),
   loose: (LOOSE_GROUP << 16) | (0xffff & ~RAFT_GROUP),
   afloat: (AFLOAT_GROUP << 16) | 0xffff,
+  /** Packages, aboard or in the water: they meet everything. */
+  cargo: (CARGO_GROUP << 16) | 0xffff,
 } as const;
 
 /** How a raft part, or a loose piece (`groups`), grips and bounces off rock. */
@@ -139,6 +149,11 @@ export class Raft {
   private readonly cellCollider: (Collider | null)[];
   private post: Collider;
   private crates: Collider[];
+  /** Slots with a cargo net, and each net's collider: a thin mat on the deck with the net's mass. */
+  nets: number[] = [];
+  private netMats: Collider[] = [];
+  /** Packages held on the deck, by id: each a collider on the raft's body with the package's mass, under a net or not. */
+  private stowed = new Map<number, { collider: Collider; kg: number; slot: number; net: boolean }>();
   /** kg standing on the deck, and where. */
   private carried = { kg: 0, x: 0, z: 0 };
 
@@ -190,6 +205,57 @@ export class Raft {
     return c < 0 ? -1 : this.slotOf(c);
   }
 
+  /** The middle of slot `s`'s cell on the deck, in the raft's frame (a slot keeps its place for the raft's life). */
+  cellCentre(s: number): { x: number; z: number } {
+    const i = s % this.cols, j = Math.floor(s / this.cols);
+    return { x: (i - (this.cols - 1) / 2) * CELL.size, z: (j - (this.rows - 1) / 2) * CELL.size };
+  }
+
+  /** Lays a cargo net on slot `s`'s cell. */
+  addNet(s: number): void {
+    const c = this.cellCentre(s);
+    const h = NET.thickness / 2, w = CELL.size * 0.45;
+    this.netMats.push(this.world.createCollider(solid(RAPIER.ColliderDesc.cuboid(w, h, w))
+      .setTranslation(c.x, h, c.z).setMass(NET.mass), this.body));
+    this.nets.push(s);
+    this.reweigh();
+  }
+
+  /** The packages held under slot `s`'s net. */
+  nettedOn(s: number): number[] {
+    const out: number[] = [];
+    for (const [id, p] of this.stowed) if (p.slot === s && p.net) out.push(id);
+    return out;
+  }
+
+  /**
+   * Holds package `id` on the deck, under a net (`net`) or by its grip alone: a box of half extents `half` and mass
+   * `kg` at (x, y, z) in the raft's frame, turned `turn`, that moves as the raft does (cargo/cargo.ts). Returns its
+   * collider.
+   */
+  stow(id: number, half: { x: number; y: number; z: number }, kg: number, x: number, y: number, z: number,
+    turn: { x: number; y: number; z: number; w: number }, net: boolean): Collider {
+    const collider = this.world.createCollider(RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z)
+      .setTranslation(x, y, z)
+      .setRotation(turn)
+      .setMass(kg)
+      .setFriction(CARGO.friction)
+      .setRestitution(CARGO.restitution)
+      .setCollisionGroups(GROUPS.cargo), this.body);
+    this.stowed.set(id, { collider, kg, slot: this.slotAt(x, z), net });
+    this.reweigh();
+    return collider;
+  }
+
+  /** Lets go of stowed package `id`: its collider goes, and the caller gives it a body of its own. */
+  unstow(id: number): void {
+    const p = this.stowed.get(id);
+    if (!p) return;
+    this.world.removeCollider(p.collider, false);
+    this.stowed.delete(id);
+    this.reweigh();
+  }
+
   /** The slots whose cells are at 0 HP. */
   broken(): number[] {
     const out: number[] = [];
@@ -201,10 +267,11 @@ export class Raft {
 
   /**
    * Breaks off the cells in `broken` (slots) and whatever no longer holds to the tiller's cell, and returns what
-   * floats away. The raft carries on with the rest: its colliders, water, mass and tiller follow, crates on a cell that
-   * left go overboard, and it keeps its pose and motion. Returns null, changing nothing, if no cell would be left.
+   * floats away. The raft carries on with the rest: its colliders, water, mass and tiller follow, crates and nets on a
+   * cell that left go with it (the packages held there are let go, `dropped`, for the caller to set loose), and
+   * it keeps its pose and motion. Returns null, changing nothing, if no cell would be left.
    */
-  breakOff(broken: readonly number[]): Fragment[] | null {
+  breakOff(broken: readonly number[]): Breakup | null {
     const anchor = this.slotAt(this.tiller.post.x, this.tiller.post.z - CELL.size / 2);
     const split = breakUp(this.cols, this.rows, this.pieces.map((p) => p !== null), broken, anchor);
     if (split.kept.length === 0) return null;
@@ -233,6 +300,20 @@ export class Raft {
     });
     this.crates = this.crates.filter((_, k) => kept[k]);
     this.ballast = this.ballast.filter((_, k) => kept[k]);
+    const stays = new Set(split.kept);
+    this.netMats = this.netMats.filter((mat, k) => {
+      if (stays.has(this.nets[k])) return true;
+      this.world.removeCollider(mat, false);
+      return false;
+    });
+    this.nets = this.nets.filter((s) => stays.has(s));
+    const dropped: number[] = [];
+    for (const [id, p] of this.stowed) {
+      if (stays.has(p.slot)) continue;
+      this.world.removeCollider(p.collider, false);
+      this.stowed.delete(id);
+      dropped.push(id);
+    }
     if (!split.kept.includes(anchor)) {
       // The bear sets the oar up again at the stern of what is left.
       this.tiller = new Tiller(this.hull);
@@ -246,7 +327,7 @@ export class Raft {
     const dx = c.x - com.x, dy = c.y - com.y, dz = c.z - com.z;
     this.body.setLinvel({ x: v.x + w.y * dz - w.z * dy, y: v.y + w.z * dx - w.x * dz, z: v.z + w.x * dy - w.y * dx }, true);
     this.listContacts();
-    return fragments;
+    return { fragments, dropped };
   }
 
   /**
@@ -278,7 +359,16 @@ export class Raft {
   }
 
   private weigh(): number {
-    return this.hull.mass + TILLER.mass + this.ballast.reduce((s, b) => s + b.kg, 0);
+    let kg = this.hull.mass + TILLER.mass + this.nets.length * NET.mass;
+    for (const b of this.ballast) kg += b.kg;
+    for (const p of this.stowed.values()) kg += p.kg;
+    return kg;
+  }
+
+  /** After a net or a package came or went. */
+  private reweigh(): void {
+    this.mass = this.weigh();
+    this.body.recomputeMassPropertiesFromColliders();
   }
 
   private listContacts(): void {
