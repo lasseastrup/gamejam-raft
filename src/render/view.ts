@@ -20,6 +20,9 @@ import { StandIn } from './standin.ts';
 import { TerrainView } from './terrain.ts';
 import { WaterTextures, WaterView } from './water/index.ts';
 import type { WaterDebug } from './water/material.ts';
+import { checkParity, type ParityResult } from './water/parity.ts';
+import { RippleSim } from './water/ripples.ts';
+import { Wakes } from './water/wakes.ts';
 
 export interface ViewMetrics {
   tier: string;
@@ -60,6 +63,10 @@ export class View {
   private readonly cargo = new CargoView();
   private readonly standIn = new StandIn();
   private readonly waterTextures: WaterTextures;
+  private readonly ripples: RippleSim | null;
+  private readonly wakes = new Wakes();
+  private readonly blade = new Vector3();
+  private lastTime = 0;
   private waterDebug: WaterDebug = 'off';
   private readonly frameTimes: number[] = [];
   private renderCpu = 0;
@@ -73,6 +80,11 @@ export class View {
   private readonly size = new Vector2();
   private readonly sample = emptySample();
   private readonly post: PostFrame;
+  /**
+   * Set by pages that move the camera themselves (the water lab's orbit controls, the shots): the view leaves the
+   * camera where it is, keeps its aspect current, and lights and shadows this point instead of the raft.
+   */
+  freeFocus: Vector3 | null = null;
 
   constructor(canvas: HTMLCanvasElement, quality: Quality, gpu: string) {
     this.quality = quality;
@@ -88,6 +100,7 @@ export class View {
     this.pipeline = new Pipeline(this.renderer, quality);
     this.sky = new SkyRig(this.renderer, this.scene, quality);
     this.waterTextures = new WaterTextures(quality);
+    this.ripples = quality.ripples > 0 ? new RippleSim(quality.ripples) : null;
     this.scene.add(this.raft.group, this.raft.loose, this.cargo.group, this.standIn.group);
     this.post = {
       exposure: 0.1, toneMap: 0, bloom: 0, bloomThreshold: 1, ao: 0, vignette: 0, fogColor: new Color(),
@@ -102,7 +115,7 @@ export class View {
     if (river === this.river) return;
     this.clearRiver();
     this.river = river;
-    this.water = new WaterView(river, this.sky.envCube.texture, this.waterTextures, this.quality);
+    this.water = new WaterView(river, this.sky.envCube.texture, this.waterTextures, this.quality, this.ripples);
     this.water.setDebug(this.waterDebug);
     this.terrain = new TerrainView(river, this.quality.terrainStep);
     this.props = new PropsView(river, this.terrain.ground, this.quality.trees, this.quality.rocks);
@@ -141,6 +154,12 @@ export class View {
   setWaterDebug(mode: WaterDebug): void {
     this.waterDebug = mode;
     this.water?.setDebug(mode);
+  }
+
+  /** The water parity check (src/render/water/parity.ts): the GPU's surface against the sim's, at 64 points. */
+  parity(): ParityResult | null {
+    if (!this.water || !this.river) return null;
+    return checkParity(this.renderer, this.river, this.water.chunks(), this.water.bake.texture);
   }
 
   /** GPU timing per pass, for ?debug=render and the perf runs. */
@@ -186,7 +205,23 @@ export class View {
     this.target.set(this.p.x, surface, this.p.z);
     const canvas = this.renderer.domElement;
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-    this.rig.update(this.target, yaw, dt, aspect);
+    if (this.freeFocus) {
+      const camera = this.rig.camera;
+      if (camera.aspect !== aspect) {
+        camera.aspect = aspect;
+        camera.updateProjectionMatrix();
+      }
+      this.rig.focus.copy(this.freeFocus);
+    } else {
+      this.rig.update(this.target, yaw, dt, aspect);
+    }
+    // The wakes step on game time, so a paused game holds them still and a sped-up one runs them faster.
+    const gameDt = MathUtils.clamp(time - this.lastTime, 0, 0.1);
+    this.lastTime = time;
+    if (this.water && this.river) {
+      const sources = this.wakes.collect(this.river, prev, next, a, this.p.x, this.p.z, this.raft.bladeWorld(this.blade), gameDt);
+      this.water.stepRipples(this.renderer, this.p.x, this.p.z, surface, gameDt, sources);
+    }
     this.draw(time, surface);
     this.renderCpu = performance.now() - started;
     if (dt > 0) {
@@ -268,6 +303,7 @@ export class View {
     this.standIn.dispose();
     this.sky.dispose();
     this.waterTextures.dispose();
+    this.ripples?.dispose();
     this.pipeline.dispose();
     this.renderer.dispose();
   }

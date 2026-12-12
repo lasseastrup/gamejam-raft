@@ -3,7 +3,7 @@
 // opaque scene, from a copy of which it reads what lies under and around it.
 import {
   type Color, type DataTexture, Group, Mesh, type PerspectiveCamera, type ShaderMaterial, type Texture,
-  type Vector2, type Vector3,
+  type Vector2, type Vector3, type Vector4, type WebGLRenderer,
 } from 'three';
 import type { RiverField } from '../../sim/river/field.ts';
 import { LAYER_WATER } from '../layers.ts';
@@ -13,6 +13,7 @@ import { bakeField, type FieldBake } from './field.ts';
 import { ribbonLayout } from './layout.ts';
 import { WATER_DEBUG, type WaterDebug, waterMaterial } from './material.ts';
 import { chunkGeometry } from './mesh.ts';
+import { RIPPLE_SIZE, type RippleSim, type RippleSource } from './ripples.ts';
 import { causticsTexture, foamTexture, waterNormalTexture } from './textures.ts';
 
 export { EXTEND_DOWN, EXTEND_UP, extendedCentre } from './layout.ts';
@@ -49,9 +50,11 @@ export class WaterView {
   private readonly meshes: Mesh[] = [];
   private debug: WaterDebug = 'off';
   private readonly quality: Quality;
+  private readonly ripples: RippleSim | null;
 
-  constructor(river: RiverField, envCube: Texture, textures: WaterTextures, quality: Quality) {
+  constructor(river: RiverField, envCube: Texture, textures: WaterTextures, quality: Quality, ripples: RippleSim | null) {
     this.quality = quality;
+    this.ripples = ripples;
     const layout = ribbonLayout(river);
     this.bake = bakeField(river, layout, { ds: quality.fieldStep, cols: quality.fieldCols });
     this.material = waterMaterial();
@@ -71,6 +74,21 @@ export class WaterView {
       this.meshes.push(mesh);
       this.group.add(mesh);
     }
+    ripples?.setRiver(this.meshes, this.bake.texture);
+  }
+
+  /** Steps the wakes around (x, z) by `dt` seconds, pushed by `sources`, and hands them to the material. */
+  stepRipples(renderer: WebGLRenderer, x: number, z: number, surfaceY: number, dt: number, sources: readonly RippleSource[]): void {
+    const sim = this.ripples;
+    const u = this.material.uniforms;
+    if (!sim) {
+      (u.uRippleRect.value as Vector4).w = 0;
+      return;
+    }
+    sim.update(renderer, x, z, surfaceY, dt, sources);
+    u.uRipples.value = sim.texture;
+    (u.uRippleRect.value as Vector4).set(sim.centre.x, sim.centre.y, RIPPLE_SIZE, 1);
+    (u.uRippleTexel.value as Vector2).set(1 / sim.texels, 1 / sim.texels);
   }
 
   /** The look numbers, the time and the light: once a frame. */
@@ -97,6 +115,7 @@ export class WaterView {
     u.uReflect.value = LOOK.reflect;
     u.uWake.value = LOOK.wake;
     u.uDebug.value = WATER_DEBUG.indexOf(this.debug);
+    u.uEnvLod.value = 1 + LOOK.roughness * 4;
   }
 
   /** What the water reads from the frame: the scene copy (colour, linear depth in alpha) and the camera. */
@@ -109,14 +128,6 @@ export class WaterView {
     (u.uProjScale.value as Vector2).set(1 / p[0], 1 / p[5]);
   }
 
-  /** The ripple simulation's state, where it lies and how fine it is (src/render/water/ripples.ts). */
-  setRipples(texture: Texture | null, x: number, z: number, size: number, texels: number): void {
-    const u = this.material.uniforms;
-    u.uRipples.value = texture;
-    (u.uRippleRect.value as { set(x: number, y: number, z: number, w: number): void }).set(x, z, size, texture ? 1 : 0);
-    (u.uRippleTexel.value as Vector2).set(1 / texels, 1 / texels);
-  }
-
   setDebug(mode: WaterDebug): void {
     this.debug = mode;
   }
@@ -127,6 +138,7 @@ export class WaterView {
   }
 
   dispose(): void {
+    this.ripples?.clearRiver();
     for (const m of this.meshes) m.geometry.dispose();
     this.material.dispose();
     this.bake.texture.dispose();

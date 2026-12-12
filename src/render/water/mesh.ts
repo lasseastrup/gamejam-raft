@@ -23,6 +23,7 @@ export function chunkGeometry(river: RiverField, bake: FieldBake, index: number,
   const pos = new Float32Array(n * 3);
   const field = new Float32Array(n * 3);
   const sd = new Float32Array(n * 2);
+  const depth = new Float32Array(n);
   let hint = -1;
   for (let r = 0; r <= rows; r++) {
     // The last row sits exactly on the next chunk's first, so the two meet without a crack.
@@ -47,6 +48,7 @@ export function chunkGeometry(river: RiverField, bake: FieldBake, index: number,
       field[v * 3 + 2] = index;
       sd[v * 2] = s;
       sd[v * 2 + 1] = d;
+      depth[v] = sample.inChannel ? sample.depth : 0;
     }
   }
   const index32 = new Uint32Array(rows * cols * 6);
@@ -64,6 +66,8 @@ export function chunkGeometry(river: RiverField, bake: FieldBake, index: number,
   g.setAttribute('position', new BufferAttribute(pos, 3));
   g.setAttribute('aField', new BufferAttribute(field, 3));
   g.setAttribute('aRiver', new BufferAttribute(sd, 2));
+  // The channel's depth, for passes that need to know where the water is without the scene (the wake simulation).
+  g.setAttribute('aDepth', new BufferAttribute(depth, 1));
   g.setIndex(new BufferAttribute(index32, 1));
   g.computeBoundingSphere();
   g.computeBoundingBox();
