@@ -35,6 +35,7 @@ the most important document after the architecture. Commands marked with a miles
 | `npm run perf` | The budgets: the game and the water lab on `high` at 1080p in a headed Chrome placed off-screen, three samples each, and the draw calls and triangles of `medium` and the emulated phone ([§4](#4-browser-playtests)) |
 | `npm run balance` | The bots on 1,000 generated rivers, spread over worker threads (about 8 minutes on 24 cores), and the river invariants on every one. It reports outcomes and where on the river failures happened, writes `tmp/balance/report.md`, and fails on a broken invariant or a missed done line. `--quick` (24 seeds, the helmsman twice for determinism, idle and chaos, invariants over 200 seeds, about 20 s) is what `npm run check` runs. `--seeds 1-200 --bots helmsman,chaos --scenario barrels` picks. |
 | `npm run art:bear` / `npm run verify:bear` | Build the bear (needs Blender 5.1 and the Featherless folder, `FEATHERLESS_DIR`), and check it: bones, clips, foot sliding at each gait's speed, soles, facing, and a contact sheet per clip in `tmp/bear/sheets/` ([BEAR §3](BEAR.md#3-the-retarget-pipeline)) |
+| `npm run camera -- --seeds 7,162 --label after [--phone] [--compare before]` | The river camera's gallery: the game's camera at the moments that test it (start, launch, the sharpest bend, a dock, the highest bank, fast water, a fall, the hardest knock) on any seeds, in `tmp/camera/<label>/` with a sheet and a side-by-side against another label ([§4](#4-browser-playtests)) |
 | `npm run filmstrip [-- --only jump,dive]` | The bear's filmstrips: every move and state in its playground, 8 frames 100 ms apart round each moment worth seeing, in `tmp/filmstrips/` ([§7](#7-dev-pages-and-scenarios)) |
 
 ## 3. Headless runs and bots
@@ -124,6 +125,11 @@ window placed off-screen (it keeps drawing at full rate though nobody sees it):
   the GPU clocks down when it has time to spare, so its frames stretch to fill the refresh. `--uncapped` lifts vsync;
   then the GPU runs flat out and its time per frame (the timer query) and the mean frame (1000 / fps) are the cost,
   but the main thread waits on a full GPU queue, so its time is not its own.
+
+**The camera** (M3b) is judged on `npm run camera`: a headless run of the seed finds its moments, then the page is
+stepped there on game time, two ticks a frame for the last 5 s so the camera's springs settle as they would on a
+screen, and shot. `--only bend,dock`, `--scenario slipway-build --bot idle --only start,launch` for the building
+view, `--phone` for a phone held upright, `--time 18` for an hour. Take a `--label before` first, then compare.
 
 Motion and animation are judged on the bear's filmstrips ([§7](#7-dev-pages-and-scenarios)), not on playtest
 shots 10 s apart.

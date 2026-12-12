@@ -199,7 +199,8 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
 - **Shadows:** three's `SunLight` on desktops instead of `CSM.js` (LOOK §7 asked for 3 cascades on high): two
   cascades fitted to the camera each frame and blended into each other, reaching 220 m (2048² each on high, 1024² on
   medium), with no material patching. Two hold the shadows sharp at the raft and still reach the far bank. Phones
-  keep one 1024² map 80 m across that follows the raft. The filter radius is 1.6 texels.
+  keep one 1024² map 80 m across that follows the raft, moving in whole texels so shadow edges do not crawl as it
+  drifts (M3b; the cascades snap the same way). The filter radius is 1.6 texels.
 - **Time of day.** The sun rises at 6:00, stands 57° high at 13:00 and sets at 20:00; the river's north-going
   stretches run into the light. The environment is re-baked when the hour or a sky number changes. M0's exposure
   curve holds.
@@ -264,7 +265,8 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
 
 - **Water effects.** Splashes sized by the impact, spray off rapids, drips from anything lifted out of the water,
   splinters on hits.
-- **Impact feedback.** A short hit-stop and camera shake on big hits.
+- **Impact feedback.** A short hit-stop and camera shake on big hits. The shake is built (M3b, a trauma model fed
+  by the sim's hits, [GAME-DESIGN §9](GAME-DESIGN.md#9-camera)); the hit-stop is not.
 - **Rewards.** A slow-motion beat on a basket throw, coins popping, a stamp thump on each delivery.
 - **Water sound** sells the water:
   - separate layers for calm water, a fast current, rapids and falls, crossfaded by distance and turbulence;
@@ -317,6 +319,26 @@ steps on high, 14 on medium) rather than a pass at half or quarter resolution.
   PLAYTESTING §4 says how frames are judged.
 - Not measured: `medium` on an integrated GPU, `phone` on a real phone (its 30 fps waits for the owner's phone and
   the Pages build), Safari and Firefox.
+
+**What M3b measured** (2026-12-12): the helmsman's whole runs on seeds 1–10, sampled every 5 s of game time, on the
+emulated phone (585×1266, `phone`) and on `high` at 1280×720, with the M3b camera and, back to back on the same
+machine, with main before it (6e8853c):
+
+| Where | Draw calls, mean per run | at most | Triangles, mean per run | at most |
+|---|---|---|---|---|
+| `phone`, M3b camera | 93–107 | 131 | 237–260 k | 309 k |
+| `phone`, before | 91–106 | 132 | 234–257 k | 286 k |
+| `high`, M3b camera | 177–204 | 268 | 832–879 k | 1.02 M |
+| `high`, before | 160–182 | 222 | 798–837 k | 870 k |
+
+- The camera sees further down the river at speed and near docks, which costs about 20 calls and 40 k triangles a
+  frame on `high` (46 and 150 k at most) and almost nothing on the phone, all well inside the budgets. Capping the
+  frame at 200 m of river ahead keeps fast water inside the phone's budget: without the cap a five-stretch river
+  drew 189 calls and 454 k triangles on a phone held upright.
+- Building the whole river at load, on `phone`: 0.6 s for the longest of 300 rivers (1.3 km; ground 0.34 s, water
+  0.2 s, props 0.05 s), 3.0 s with the CPU slowed 4×, 17–22 MB of geometry; a five-stretch river (1.8 km) 0.8 s and
+  4 s ([ARCHITECTURE §6](ARCHITECTURE.md#6-rendering-structure) says why nothing is streamed yet).
+- The camera rig costs about 10 µs of CPU a frame.
 
 ## 8. How we know it looks great
 

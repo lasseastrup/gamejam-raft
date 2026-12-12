@@ -1,10 +1,12 @@
 // The river camera on real runs: the raft stays where the framing promises, the camera's yaw is the sim's view yaw (so
-// the stick means up the screen), it keeps over the ground, and the same ticks give the same camera.
+// the stick means up the screen), it keeps over the ground and rises over a fall's lip, and the same ticks give the
+// same camera.
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createBot } from '../sim/bots/index.ts';
 import { EventLog } from '../sim/core/events.ts';
 import { emptySample } from '../sim/river/field.ts';
+import { generatedRiver } from '../sim/river/generate.ts';
 import { Sim, type Snapshot } from '../sim/sim.ts';
 import { CameraRig, RIVER_CAMERA } from './camera.ts';
 import { makeGround } from './terrain.ts';
@@ -94,6 +96,57 @@ describe('the river camera', () => {
     const c = await watch(6, LANDSCAPE, 1201, 4);
     const gap = Math.hypot(c.last[12] - a.last[12], c.last[13] - a.last[13], c.last[14] - a.last[14]);
     expect(gap).toBeLessThan(0.6);
+  });
+
+  it('rises over the lip of a fall so the raft stays in sight in the pool below', async () => {
+    // The first seed whose helmsman goes over a fall early enough to watch quickly. Two rigs watch the same run: one
+    // sees the ground and the water, the other does not and so never rises.
+    const seed = Array.from({ length: 30 }, (_, i) => i + 1).find((n) => (generatedRiver(n).river.falls[0]?.s ?? Infinity) < 700);
+    expect(seed).toBeDefined();
+    const sim = await Sim.create({ seed });
+    const ground = makeGround(sim.river);
+    const rigs = [new CameraRig(), new CameraRig()];
+    rigs[0].setWorld(sim.river, ground);
+    rigs[1].setWorld(sim.river, null);
+    for (const rig of rigs) rig.shakeScale = 0;
+    const bot = createBot('helmsman', seed as number);
+    const lip = sim.river.falls[0].s;
+    const sample = emptySample(), probe = emptySample();
+    const target = new Vector3();
+    // m: how far the lip, the water above it or the banks reach into the line from the raft's deck to each camera.
+    const worst = [-Infinity, -Infinity];
+    let prev = sim.snapshot(), frames = 0;
+    while (!sim.outcome && sim.tick < 50 * 900) {
+      sim.step(bot.next(sim.observe()));
+      const next = sim.snapshot();
+      const s = sim.observe().raft.s;
+      if (s > lip + 20) break;
+      if (s > lip - 60) {
+        const p = next.raft.p;
+        sim.river.sample(p[0], p[2], sample, sample.segment);
+        target.set(p[0], sample.surfaceY, p[2]);
+        // The deck, wherever the raft is: on the water, or still falling past the lip.
+        const deck = Math.max(p[1], target.y) + 0.3;
+        for (let r = 0; r < 2; r++) {
+          rigs[r].update(target, next.viewYaw, LANDSCAPE, prev, next, 1);
+          if (s < lip + 1) continue;
+          const c = rigs[r].camera.position;
+          for (let i = 1; i <= 20; i++) {
+            const f = i / 20;
+            const x = p[0] + (c.x - p[0]) * f, y = deck + (c.y - deck) * f, z = p[2] + (c.z - p[2]) * f;
+            const top = Math.max(ground.height(x, z), sim.river.sample(x, z, probe, probe.segment).surfaceY);
+            worst[r] = Math.max(worst[r], top - y);
+          }
+        }
+        if (s >= lip + 1) frames++;
+      }
+      prev = next;
+    }
+    sim.dispose();
+    expect(frames).toBeGreaterThan(100);
+    // Rising, the camera keeps the deck in sight with room to spare, and clearly more than it would without.
+    expect(worst[0]).toBeLessThan(-0.5);
+    expect(worst[1] - worst[0]).toBeGreaterThan(0.5);
   });
 
   it('shakes on a big knock and settles back exactly on the view yaw', async () => {
