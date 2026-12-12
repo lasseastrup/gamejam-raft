@@ -33,7 +33,11 @@ export interface PileItem {
 
 /** What the renderer draws of a slipway: the jetty and slip (they never change), the lever, and the pile. */
 export interface SlipwaySnapshot {
-  /** Unit vectors in the world: downstream along the slip, and out from the bank toward the channel. */
+  /**
+   * Where places on the slipway are measured from (the water's edge at the slip's head), and unit vectors in the world:
+   * downstream along the slip, and out from the bank toward the channel.
+   */
+  edge: { x: number; z: number };
   along: { x: number; z: number };
   out: { x: number; z: number };
   /** The jetty's deck: the middle of its top, its length along the river and its width across, and its thickness. */
@@ -95,6 +99,7 @@ export class Slipway {
     const mid = this.at((j.from + j.to) / 2, (j.reach - j.back) / 2);
     const head = this.at(0, j.reach + SLIPWAY.gap + CELL.size);
     this.look = {
+      edge: { x: this.ex, z: this.ez },
       along: { x: this.tx, z: this.tz },
       out: { x: this.ox, z: this.oz },
       jetty: { x: mid.x, y: this.surfaceY + j.deck, z: mid.z, length: j.to - j.from, width: j.reach + j.back, thickness: j.thickness },
@@ -247,24 +252,23 @@ export class Slipway {
 }
 
 /**
- * The box a piece takes up lying on the jetty: a float piece sits on its bottom, a fitting stands on its own, a tyre
- * lies flat.
+ * The box a piece takes up lying on the jetty: a float piece sits on its bottom, a fitting stands as it would on the
+ * raft, and a tyre lies flat.
  */
 export function footprint(piece: BuildPiece): { hx: number; hy: number; hz: number } {
   if (isFloatPiece(piece)) {
     const bottom = Math.min(...PIECES[piece].parts.map((p) => p.y - halfHeight(p.shape)));
     return { hx: CELL.size / 2, hy: -bottom / 2, hz: CELL.size / 2 };
   }
+  const flat = FITTINGS[piece].mount === 'edge';
   let hx = 0, hz = 0, top = -Infinity, bottom = Infinity;
   for (const p of FITTINGS[piece].parts) {
-    // Cylinders stand on end: a tyre lies flat.
     const s = half(p.shape);
-    const lying = p.shape.kind === 'cylinder';
-    const y = lying ? 0 : p.y;
+    const hy = flat ? s.hz : s.hy, y = flat ? 0 : p.y;
     hx = Math.max(hx, s.hx);
-    hz = Math.max(hz, s.hz);
-    top = Math.max(top, y + s.hy);
-    bottom = Math.min(bottom, y - s.hy);
+    hz = Math.max(hz, flat ? s.hy : s.hz);
+    top = Math.max(top, y + hy);
+    bottom = Math.min(bottom, y - hy);
   }
   return { hx, hy: (top - bottom) / 2, hz };
 }

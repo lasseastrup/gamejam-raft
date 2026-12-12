@@ -130,10 +130,10 @@ from a lift stat. The bear and the cargo weigh what they weigh, where they stand
 | Iron-banded log | float | Unlock (M3a) | | | | 150 | Heavy and tough. |
 | Tiller | top, stern edge | | 15 | | | 80 | The steering station. One per raft. |
 | Cargo net | top | | 5 | | | 30 | Holds up to 2 packages fast: they cannot slide or fall. |
-| Bumper (tyre) | edge | | 10 | | | 60 | Halves rock damage to its cell. |
+| Bumper (tyre) | edge | A car tyre lashed to the side at the waterline | 10 | | | 60 | Halves rock damage to its cell; the tyre takes the rest and is gone at 0 HP. |
 | Mast and sail | top | | 30 | | | 50 | Unlock. Speed with the wind behind you. Too tall for a low bridge. |
 | Anchor | top | | 25 | | | 60 | Unlock. Use to stop dead in up to 4 m/s of current. |
-| Lantern | top | | 5 | | | 20 | Lights 15 m of river at night. |
+| Lantern | top | A storm lantern on a 1.2 m pole | 5 | | | 20 | Lights 15 m of river at night (not yet: for now it only weighs). |
 
 What that means on the water, measured in the sim (`npm test`, `src/sim/physics/water.test.ts`; scenarios in
 `src/sim/scenarios`):
@@ -154,6 +154,18 @@ and enough waterline at the sides to stand on them.
 - **Placing.** A float piece snaps into any empty cell beside the raft (four neighbours). A top piece goes on a
   float cell, and a bumper on an outer edge. A ghost shows where it will snap, already turned the right way (the
   tiller to the stern, a bumper outward, a sail into the wind), so building never needs a rotate button.
+  Built so far (M3b, in the sim; the bear's hands come with the bear): float pieces in any empty neighbour cell up
+  to 6 × 8; a net or a lantern on a float cell, one top piece to a cell and none on the tiller's; one tiller, at a
+  stern edge; a bumper on an outer side. The ghost is the slot within 1.5 m in front of where the bear stands and
+  looks, nearest a point 0.8 m ahead, green if it may go there and red (with the reason) if not. Building a cell
+  astern of the tiller takes the oar back to the new stern, and one where a bumper hangs moves the bumper to the new
+  cell's side. A piece keeps the HP it comes with, so driftwood and worn pieces from the pile go in worn. Two cells
+  built on the right of a raft at rest:
+
+  | Raft | + two log bundles | + two barrels | + two plank decks |
+  |---|---|---|---|
+  | Starter logs (1,613 kg with the bear) | right edge 15.9 → 16.3 cm above the water, +246 kg | 24.2 cm, +86 kg, lists 2.6° away | 13.3 cm, +58 kg, lists 0.8° toward them |
+  | Planks only (481 kg) | 2.0 → 9.5 cm, +246 kg | 26.9 cm, lists 9.7° (the far side awash) | 2.5 cm: awash planks do lift |
 - **Lift and load.** The hull's displacement minus what is aboard sets how high the raft floats (the physics
   above). With little to spare the deck rides awash and waves wash over it and soak the cargo (M3a). With more aboard
   than everything could hold up fully under, the raft sinks.
@@ -217,8 +229,8 @@ packages that are not netted).
   barrels, each with 50–100 % of its HP. A piece waits where it lies, caught in the slack water, until the raft comes
   within 25 m; then it floats free. Carried by the same water from the start, it would keep ahead of the raft for
   good. Bumping into driftwood costs the raft nothing; pinned against a piece that is itself caught on rock, it
-  strains as it would on the rock. A lone barrel rolls onto its side: its deck frame is top-heavy. Fishing pieces
-  out and building them in comes with M3b.
+  strains as it would on the rock. A lone barrel rolls onto its side: its deck frame is top-heavy. A one-cell piece
+  taken out of the water (`Sim.takeAfloat`) builds in with the HP it has.
 - **Ferrying.** Measured on the starter raft in a 1.5 m/s glide, held 45° to the current: rowing ahead crosses at
   0.44 m/s, and back-rowing crosses at 0.53 m/s while drifting a quarter as far down the river. In fast water only
   back-ferrying works, as rafters know: where the river speeds up into rapids the raft lags the water, and rowing

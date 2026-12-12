@@ -12,6 +12,7 @@ import { NET } from '../sim/rules/cargo.ts';
 import { PIECES, type PieceName } from '../sim/rules/pieces.ts';
 import { BALLAST, CELL, TILLER } from '../sim/rules/raft.ts';
 import type { Snapshot } from '../sim/sim.ts';
+import { BuildView } from './build.ts';
 
 type RaftSnapshot = Snapshot['raft'];
 type TillerSnapshot = Snapshot['tiller'];
@@ -54,14 +55,15 @@ const NET_SPAN = 0.9;
 /** Where a barrel's three hoops sit along it, as a share of its half length. */
 const HOOPS = [-0.72, 0, 0.72];
 
-/** A barrel's outline: narrower at the heads than across its belly. */
+/** A barrel's outline: narrower at the heads than across its belly, and closed by them (they show on the jetty's pile). */
 function barrelGeometry(radius: number, halfLength: number): LatheGeometry {
-  const points: Vector2[] = [];
+  const points: Vector2[] = [new Vector2(0, -halfLength)];
   const steps = 10;
   for (let k = 0; k <= steps; k++) {
     const t = -1 + (2 * k) / steps;
     points.push(new Vector2(barrelRadius(radius, t), t * halfLength));
   }
+  points.push(new Vector2(0, halfLength));
   // Lathe turns about y; lay it along x.
   return new LatheGeometry(points, 18).rotateZ(-Math.PI / 2);
 }
@@ -123,6 +125,8 @@ export class RaftView {
   private readonly oar = new Group();
   private readonly oarLength: number;
   private readonly oarPitch: number;
+  /** The ghost of the piece the bear holds, the lanterns and bumpers, and the slipway (render/build.ts). */
+  private readonly extras = new BuildView((cells) => this.build(cells, []));
 
   constructor() {
     const drop = PIVOT_HEIGHT + TILLER.depth;
@@ -144,7 +148,8 @@ export class RaftView {
       m.castShadow = true;
       m.receiveShadow = true;
     }
-    this.group.add(this.tiller);
+    this.group.add(this.tiller, this.extras.onRaft);
+    this.loose.add(this.extras.world);
   }
 
   /** Places the tiller between two ticks: its post, the oar's swing, and a wag while the bear sculls. */
@@ -155,8 +160,12 @@ export class RaftView {
     this.oar.rotation.set(this.oarPitch, swing, 0);
   }
 
-  /** Rebuilds the meshes when the raft's pieces change, or a cell looks more battered. */
-  setRaft(raft: RaftSnapshot): void {
+  /**
+   * Rebuilds the meshes when the raft's pieces change, or a cell looks more battered; with the rest of the snapshot, it
+   * also draws what building shows (render/build.ts).
+   */
+  setRaft(raft: RaftSnapshot, world?: Pick<Snapshot, 'ghost' | 'slipway'>): void {
+    this.extras.set(raft.fittings, world?.ghost ?? null, world?.slipway ?? null);
     const key = raft.cells.map((c) => `${c.i},${c.j},${c.kind},${wornStage(c.hp)}`).join(';') + '|' +
       raft.ballast.map((b) => `${b.x},${b.z},${b.kg}`).join(';') + '|' + raft.nets.map((n) => `${n.x},${n.z}`).join(';');
     if (key === this.key) return;
@@ -297,6 +306,7 @@ export class RaftView {
   dispose(): void {
     this.clear();
     this.setLoose([], [], 0);
+    this.extras.dispose();
     for (const g of Object.values(this.geometries)) g.dispose();
     for (const m of Object.values(this.materials)) m.dispose();
   }

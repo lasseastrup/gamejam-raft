@@ -50,6 +50,7 @@ src/sim/                        pure TypeScript: no DOM, no three.js; runs in No
   raft/                         grid, pieces, lift and load, damage, connectivity, building
   bear/                         the controller and its moves (states/), swimming, stations, carrying, throwing
   cargo/                        packages, nets, conditions
+  structures/                   what stands by the river and the run uses: the post office's slipway
   run/                          run phases, contracts, docks, landings, economy, boons, events, meta
   rules/                        every gameplay number
   scenarios/                    named starting situations
@@ -108,10 +109,40 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   deck, so the bear walks smoothly over logs whose roundness is only drawn. Each collider carries exactly its
   pieces' mass, centre and inertia, worked out from their parts (`raft/hull.ts`, `cellMass`), not a density.
   The body's origin is the middle of the deck's top; the raft's frame has x to the right and z toward the stern.
-  The cells sit on a grid of slots fixed for the raft's life (`j * cols + i`, row 0 at the bow, `raft/raft.ts`),
-  so a cell keeps its place in that frame while others break off. Breaking a cell removes its collider, rebuilds
-  the hull and its water from the cells left, recomputes the mass (Rapier, from the colliders) and keeps the body's
-  motion; if the tiller's cell went, the tiller moves to the stern of what is left.
+  Each cell keeps lattice coordinates (i, j) for the raft's life (row 0 the starting bow row; a cell built beyond
+  it may be at -1), and so its place in that frame: x = (i − ci)·1 m about the starting layout's middle. The
+  per-cell arrays (pieces, HP, colliders, wear) are indexed by slot, `(j − j0)·cols + (i − i0)`, over the window the
+  cells span (`raft/raft.ts`); when building widens the window, every slot is remapped (`Placed.regrid`). Breaking a
+  cell removes its collider, rebuilds the hull and its water from the cells left, recomputes the mass (Rapier, from
+  the colliders) and keeps the body's motion; if the tiller's cell went, the tiller moves to the stern of what is
+  left.
+- **Building** ([GAME-DESIGN §4](GAME-DESIGN.md#4-the-raft-health-cargo-bay-and-speed-in-one-grid)). Where a piece
+  may go is pure rules on a `RaftPlan` (`raft/build.ts`): `check(plan, piece, {i, j, side})` says why not (occupied,
+  apart, too big for 6 × 8, no float, inner edge, taken, tiller, one tiller, bumper) and what has to move (the oar
+  back to a new stern row, a bumper out to a new cell's far side); `findSlot(plan, piece, at, facing)` picks the
+  slot for the bear at `at` (raft frame) looking `facing` (yaw in the raft frame): within 1.5 m, not behind it,
+  nearest a point 0.8 m ahead, valid before refused, turned the way it goes (a bumper out, the tiller astern), or
+  null. `Raft.place(piece, hp, slot)` builds it in: a float piece grows the grid, rebuilds the hull and water, adds
+  its collider, moves the oar or bumpers; a fitting adds its colliders (a net or a lantern on top of a float cell, a
+  bumper on an outer side; the tiller is the raft's own, so `place` never takes a second). Mass and inertia come from the colliders again, and the
+  body keeps its pose and the motion of every point (linear velocity at the old centre of mass carried to the new
+  one, angular velocity kept). A piece keeps the HP it comes with. Fittings weigh as dead weight; a lantern only
+  weighs for now. A **bumper** hangs a tyre collider on its side: a knock it takes costs its cell `DAMAGE.bumper`
+  (half) of the HP and wears the tyre by the rest; the tyre goes at 0 HP (strain is not softened).
+- **The slipway** (`structures/slipway.ts`, numbers in `SLIPWAY` in `rules/build.ts`): a run that starts at the post
+  office has one on a bank of the head pool (`Scenario.slipway`: s along the river and the bank). The jetty is a
+  static block to walk on; the pile is a list of pieces with HP (data, each also a fixed body where it lies on the
+  jetty); the slip holds the raft as a kinematic body, level at its rest draft, its stern on the slip's head and its
+  side 15 cm off the jetty, and eases it there again when it grows or gets heavier. `launch()` makes it dynamic,
+  gives it a shove out of the slip, and the current takes it. A scenario's `script` places pile pieces and pulls
+  the lever at fixed ticks (`slipway-build`), so building has a deterministic path without the bear.
+- **The build API** on `Sim`, for the bear to call when it can: `findSlot(piece, at, facing)`,
+  `place(piece, hp, slot)` (a `Slot` or just `{i, j, side}`; null if refused), `launch()`, `lever()` (the handle's
+  world point; pull it within `SLIPWAY.lever.reach`), `pile()`, `takeFromPile(index)` and `putOnPile(piece, hp)`
+  (what the bear carries is `{piece, hp}`), and `takeAfloat(id)` (a one-cell loose piece out of the water, worn as
+  it is). The snapshot carries `raft.fittings` (lanterns and bumpers, posed in the raft's frame), `ghost` (the slot
+  the held piece would take; `?ghost=log` shows one from a fixed spot on the deck) and `slipway` (jetty, slip head,
+  lever, pile).
 - **Buoyancy is physical** (the owner's decision, [DECISIONS](DECISIONS.md)). `buildHull` turns the layout into the
   pieces' parts (`rules/pieces.ts`: logs, sealed barrels, plank boards, each a box or a lying cylinder of real size
   and mass) and cuts every part into upright **columns** about 0.5 m apart, four across a cylinder, each as tall as
@@ -281,6 +312,9 @@ What M0 settled ([LOOK.md](LOOK.md) has the reasons):
 - **Quality tiers** (`render/quality.ts`): phone, medium and high, from the GPU's name and the user agent, or
   `?quality=`. They set pixel ratio, antialiasing, shadow size, tree and rock counts, terrain step and the
   normal-map size.
+- **Building** (`render/build.ts`, hosted by the raft's view): the ghost of the held piece (green where it may go,
+  red where not, float pieces from the raft's own builder so a ghost looks as the piece will), lanterns and bumpers,
+  and the slipway: the jetty on piles, the slip's head, the lever and the pile, drawn where the snapshot puts them.
 
 ## 7. Save data, UI and audio
 
