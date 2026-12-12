@@ -1,7 +1,7 @@
-# Every push and pull request runs `npm run check` (typecheck, the repository's rules, tests, a headless batch, the
+# Every push and pull request runs `npm run check` (typecheck, the repository's rules, tests, a quick balance run, the
 # build, and the smoke test in headless Chrome with SwiftShader, as there is no GPU). On main, the build that passed
 # is then published on GitHub Pages. The repository's Pages source must be "GitHub Actions" (Settings > Pages).
-# The smoke screenshots and the batch results are kept for a week as the run's "check-output" artifact.
+# The smoke screenshots and the balance report are kept for a week as the run's "check-output" artifact.
 name: CI
 
 on:
@@ -35,7 +35,7 @@ jobs:
           name: check-output
           path: |
             tmp/smoke
-            tmp/runs
+            tmp/balance
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-pages-artifact@v5

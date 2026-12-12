@@ -32,7 +32,7 @@ the most important document after the architecture. Commands marked with a miles
 | `npm run replay -- <run.json>` | Plays a recorded run (a replay, a `tmp/runs` file or a playtest's `replay.json`) in Node and says where it diverges from its recorded hashes. `--browser`: Chrome must agree. `--headed`: watch it. |
 | `npm run check` | What every agent runs before calling work done: typecheck, checks, tests, `npm run balance -- --quick`, build, smoke on the build. About 50 s. `--software` for SwiftShader, `--no-smoke` without a browser (say so). |
 | `npm run shots [-- --compare]` | From M1: the look gallery, and before/after diffs against the approved shots |
-| `npm run balance` | The bots on 1,000 generated rivers, spread over worker threads (about 4 minutes on 24 cores), and the river invariants on every one. It reports outcomes and where on the river failures happened, writes `tmp/balance/report.md`, and fails on a broken invariant or a missed done line. `--quick` (24 seeds, the helmsman twice for determinism, idle and chaos, invariants over 200 seeds, about 20 s) is what `npm run check` runs. `--seeds 1-200 --bots helmsman,chaos --scenario barrels` picks. |
+| `npm run balance` | The bots on 1,000 generated rivers, spread over worker threads (about 6 minutes on 24 cores), and the river invariants on every one. It reports outcomes and where on the river failures happened, writes `tmp/balance/report.md`, and fails on a broken invariant or a missed done line. `--quick` (24 seeds, the helmsman twice for determinism, idle and chaos, invariants over 200 seeds, about 20 s) is what `npm run check` runs. `--seeds 1-200 --bots helmsman,chaos --scenario barrels` picks. |
 | `npm run art:bear` / `npm run verify:bear` | From M2: build and check the bear (needs Blender 5.1 and the Featherless folder) |
 
 ## 3. Headless runs and bots
@@ -57,7 +57,7 @@ the most important document after the architecture. Commands marked with a miles
 
   | Bot | What it does |
   |---|---|
-  | idle | Does nothing: the baseline, which proves the hazards bite. On generated rivers it drifts into rock gardens and rapids and is pinned between boulders on about 60 % of seeds. |
+  | idle | Does nothing: the baseline, which proves the hazards bite. On generated rivers it drifts into rock gardens and rapids and is pinned between boulders on about 59 % of seeds. |
   | helmsman | Walks to the tiller and takes it (Use), then works the oar as a player would. It plans a line 50 m ahead through the boulders, wide enough for its raft (`river/lines.ts`), and steers for where that line will be a few seconds on. Among rocks it back-ferries, the stern angled toward the line and the oar pulling back, which crosses fastest and slows the raft. In open water it rows ahead. Pinned on a rock, it back-rows and swings the stern toward the middle of the river. Everything goes through the oar's blade. |
   | courier | From M3a. The helmsman, plus it leaves the tiller in safe moments to throw at docks, net cargo, catch driftwood and patch holes. It builds from a template at landings. |
   | chaos | Random inputs from its own seeded stream, to find crashes and stuck states. |

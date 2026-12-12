@@ -8,7 +8,7 @@ milestone starts or ends.
 | M0 | Foundation and harness | done 2026-12-12; CI passes on GitHub, and the Pages deploy waits for Pages to be switched on |
 | M1 | The water lab | not started |
 | M2 | The bear | not started |
-| M3a | River and raft sim | started 2026-12-12: physical buoyancy, the bear's weight and push, the tiller (see below) |
+| M3a | River and raft sim | started 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance` (see below) |
 | M3b | The raft on the river | not started |
 | M4 | The first playable loop | not started |
 | M5 | Roguelike variety | not started |
@@ -134,7 +134,31 @@ replaces the placeholder that pushed the raft directly. Drawn: the post and the 
 helmsman now walks to the tiller and works it. It finishes the sample river in 169.6 s with 0 hits, as do the
 `bend`, `narrows`, `barrels`, `lopsided` and `planks` scenarios. The new `big` raft (5 × 6) finishes too, with
 10 bumps in the narrows. The bear's strength is tuned for play: the starter raft turns 54° in 2 s, the big one 24°.
-Still to do in M3a: the generator, damage and breaking, cargo, driftwood, `npm run balance`.
+**Progress (2026-12-12): the river generator.** Every run now plays the river its seed generates
+(`src/sim/river/generate.ts`, [GAME-DESIGN §5](GAME-DESIGN.md#5-the-river)):
+- about 1 km of glides, bends, rock gardens, rapids and narrows, chained by rules, ending in a landing;
+- one discharge for the river, so each segment's depth follows from its width and speed;
+- boulders in rock gardens and rapids. The water parts round them, they stop the raft, and they are drawn where
+  they stand;
+- through every boulder field, a clear line a starter raft can follow by ferrying.
+
+`river/lines.ts` finds such lines. `river/invariants.ts` lists the rules every river keeps: the unit tests check
+them over 100 seeds and `npm run balance` over 1,000, and all hold. `dev/river.html` draws any seed's river as a map.
+
+The helmsman plans a line through the boulders and back-ferries among them, as rafters do; it frees itself when
+pinned. `npm run balance` runs the bots over 1,000 seeds on worker threads. On 1,000 seeds:
+- the helmsman gets through on 97 % (mean 407 s, 2.7 hits);
+- the idle bot gets through on 41 %. It is pinned between boulders on the rest.
+
+So two of the M3a done lines hold, and determinism holds (the quick run in `npm run check` plays the helmsman
+twice). `npm run check` now runs `balance --quick` in place of its two headless batches. The `bend` and
+`narrows` scenarios stay on the hand-made sample river. Until damage exists, a pinned raft ends the run as `stuck`.
+
+Still to do in M3a:
+- waterfalls and forks, the last segment types of §5;
+- damage and breaking, so hits count and a pinned raft can break up;
+- cargo with nets;
+- driftwood.
 
 ### M3b: The raft on the river
 
