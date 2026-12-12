@@ -28,6 +28,8 @@ export class Hud {
   private readonly debugPanel: HTMLPreElement | null;
   private shownOutcome: Outcome | null = null;
   private replayLink: string | null = null;
+  /** The run's rules were changed with the debug menu: the end card says so. */
+  private tuned = false;
 
   constructor(parent: HTMLElement, debug: boolean) {
     this.root = document.createElement('div');
@@ -66,19 +68,31 @@ export class Hud {
     // Say what the controls do now.
     const key = (k: string) => `<span class="key"> (${k})</span>`;
     const bear = obs.bear;
+    const piece = bear.carrying !== null && bear.carrying.kind !== 'package';
+    const lever = bear.nearUsable === 'lever';
+    const pile = bear.grabbables.some((g) => g.kind === 'pile' && g.inReach);
     const hint = bear.steering
       ? `At the tiller: left and right turn, up rows, down back-rows · Use${key('Q')} lets go`
       : bear.canClimb
         ? `Jump${key('Space')} climbs out`
         : bear.swimming
           ? 'Swim back to the raft and jump by its edge'
-          : bear.carry === 'heavy'
-            ? `Grab${key('E')} puts it down · too heavy to throw`
-            : bear.carrying
-              ? `Grab${key('E')} puts it down · hold Throw${key('F')} to aim, let go to throw`
-              : bear.nearTiller
-                ? `Use${key('Q')} takes the tiller`
-                : 'The stick runs · Jump, Grab and Throw · the tiller is at the stern';
+          : piece
+            ? obs.build.ghost?.valid
+              ? `Grab${key('E')} builds it in where the ghost shows`
+              : `Face the raft till the ghost shows green · Grab${key('E')} puts it down`
+            : bear.carry === 'heavy'
+              ? `Grab${key('E')} puts it down · too heavy to throw`
+              : bear.carrying
+                ? `Grab${key('E')} puts it down · hold Throw${key('F')} to aim, let go to throw`
+                : lever || pile
+                  ? [pile ? `Grab${key('E')} takes a piece off the pile` : '', lever ? `Use${key('Q')} pulls the lever: the raft goes` : '']
+                    .filter((s) => s).join(' · ')
+                  : bear.nearTiller
+                    ? `Use${key('Q')} takes the tiller`
+                    : obs.build.held
+                      ? 'Build the pile into the raft, then pull the lever by the slip'
+                      : 'The stick runs · Jump, Grab and Throw · the tiller is at the stern';
     if (hint !== this.hintText) this.hint.innerHTML = this.hintText = hint;
     const outcome = obs.outcome as Outcome | null;
     if (outcome !== this.shownOutcome) {
@@ -91,7 +105,8 @@ export class Hud {
     this.card.hidden = outcome === null;
     if (!outcome) return;
     const e = ENDINGS[outcome];
-    this.card.innerHTML = `<h1>${e.title}</h1><p>${e.line}</p><p class="stats">${Math.round(obs.raft.s)} m in ${formatTime(obs.time)} · seed ${obs.seed}</p>`;
+    this.card.innerHTML = `<h1>${e.title}</h1><p>${e.line}</p><p class="stats">${Math.round(obs.raft.s)} m in ${formatTime(obs.time)} · seed ${obs.seed}` +
+      `${this.tuned ? ' · <span class="tuned" title="Rules changed with the debug menu">tuned</span>' : ''}</p>`;
     const again = document.createElement('button');
     again.textContent = 'Go again (R)';
     again.addEventListener('click', () => this.onRestart());
@@ -104,6 +119,11 @@ export class Hud {
       a.className = 'replay-link';
       this.card.appendChild(a);
     }
+  }
+
+  /** A tuned run (rules changed with the debug menu): marked on the end card. */
+  setTuned(tuned: boolean): void {
+    this.tuned = tuned;
   }
 
   /** With ?record, the end card offers the run's replay as a file. */

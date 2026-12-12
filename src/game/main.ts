@@ -4,6 +4,9 @@ import { detectTier, gpuName, quality } from '../render/quality.ts';
 import { View } from '../render/view.ts';
 import type { Observation } from '../sim/observe.ts';
 import { type Replay, replayIn } from '../sim/replay.ts';
+import { BEAR_LOOK } from '../render/bear/tuning.ts';
+import { LOOK } from '../render/look.ts';
+import { DebugMenu, rulesGroups, simChanges } from '../ui/debugMenu.ts';
 import { Hud } from '../ui/hud.ts';
 import { Game } from './game.ts';
 import { Input } from './input.ts';
@@ -63,6 +66,27 @@ async function boot(): Promise<void> {
     if (game.sim?.outcome) restart();
   };
   hud.onRestart = restart;
+
+  // The debug menu (docs/PLAYTESTING.md §8) on the backquote key, built the first time it opens. Changing a rule of the
+  // sim marks the run tuned, on its end card and in its replay.
+  let menu: DebugMenu | null = null;
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'Backquote' || e.repeat) return;
+    if (!menu) {
+      const root = document.createElement('div');
+      document.body.appendChild(root);
+      const m = new DebugMenu(root, [
+        ...rulesGroups(),
+        { file: 'src/render/look.ts', name: 'LOOK', target: LOOK },
+        { file: 'src/render/bear/tuning.ts', name: 'BEAR_LOOK', target: BEAR_LOOK },
+      ]);
+      const note = () => game.noteTuning(simChanges(m.changes()));
+      m.onChange = note;
+      m.onReset = note;
+      menu = m;
+    }
+    menu.toggle();
+  });
 
   let resolveReady!: () => void;
   const ready = new Promise<void>((r) => (resolveReady = r));
