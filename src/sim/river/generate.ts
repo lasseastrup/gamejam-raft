@@ -1,5 +1,5 @@
 // The river generator: a run's river from its seed (docs/GAME-DESIGN.md §5). It chains segments (a glide to start,
-// then bends, rock gardens, rapids, narrows and glides as FOLLOWS allows, and a landing to end) and turns the
+// then bends, rock gardens, rapids, narrows, waterfalls and glides as FOLLOWS allows, and a landing to end) and turns the
 // centreline through them without ever heading back upstream. It picks one discharge for the whole river, so each
 // segment's depth follows from its width and speed, and scatters boulders through rock gardens and rapids, always
 // leaving a line through them, and driftwood through the calm water. The result is a RiverSpec like the hand-made
@@ -9,7 +9,7 @@ import { cos, PI, sin } from '../core/dmath.ts';
 import { Rng } from '../core/rng.ts';
 import type { PieceName } from '../rules/pieces.ts';
 import { CELL } from '../rules/raft.ts';
-import { BOULDERS, DRIFTWOOD, FOLLOWS, RIVER, SEGMENTS, type SegmentKind } from '../rules/river.ts';
+import { BOULDERS, DRIFTWOOD, FALLS, FOLLOWS, RIVER, SEGMENTS, type SegmentKind } from '../rules/river.ts';
 import type { Boulder } from './field.ts';
 import { PolylineRiver, type Profile, type RiverSpec } from './polyline.ts';
 
@@ -25,6 +25,8 @@ export interface Segment {
   speed: number;
   /** rad it turns over its length (positive turns left, as yaw does). */
   turn: number;
+  /** A waterfall's: where its lip is (a share of the segment's length), how far it drops (m), and its pool. */
+  fall?: { lip: number; drop: number; poolWidth: number; poolDepth: number };
 }
 
 /** A piece adrift where the river is calm, set afloat as the raft draws near (rules/river.ts, DRIFTWOOD). */
@@ -56,7 +58,9 @@ const START: readonly [number, number] = [0, 20];
 export function generateRiver(seed: number): GeneratedRiver {
   const rng = new Rng(seed, 'river');
   const discharge = rng.range(RIVER.discharge[0], RIVER.discharge[1]);
-  const segments = chain(rng, discharge);
+  // The chain's own stream decides the segments; what a segment holds besides (a waterfall's drop) has its own, so
+  // adding to one kind never reshuffles the rest of the river.
+  const segments = chain(rng, new Rng(seed, 'river:detail'), discharge);
   const points = centreline(segments);
   // The spline through the points is a little shorter than the arcs it follows: scale the segments to fit it.
   const planned = segments.reduce((sum, seg) => sum + seg.length, 0);
@@ -113,7 +117,7 @@ function near(s0: number, d0: number, s1: number, d1: number, gap: number): bool
 }
 
 /** The run's segments, in order, each with its width, speed, depth and turn. */
-function chain(rng: Rng, discharge: number): Segment[] {
+function chain(rng: Rng, detail: Rng, discharge: number): Segment[] {
   const segments: Segment[] = [];
   let kind: SegmentKind = 'glide';
   let s = 0;
@@ -137,7 +141,16 @@ function chain(rng: Rng, discharge: number): Segment[] {
     if (Math.abs(heading + turn) > RIVER.maxHeading) turn = Math.sign(turn) * (RIVER.maxHeading - Math.abs(heading));
     const radius = Math.max(RIVER.minRadius, RIVER.minRadiusWidths * width);
     if (Math.abs(turn) * radius > length) turn = (Math.sign(turn) * length) / radius;
-    segments.push({ kind, s, length, width, depth, speed, turn });
+    const seg: Segment = { kind, s, length, width, depth, speed, turn };
+    if (kind === 'falls') {
+      seg.fall = {
+        lip: detail.range(FALLS.lip[0], FALLS.lip[1]),
+        drop: detail.range(FALLS.drop[0], FALLS.drop[1]),
+        poolWidth: width * detail.range(FALLS.poolWidth[0], FALLS.poolWidth[1]),
+        poolDepth: detail.range(FALLS.poolDepth[0], FALLS.poolDepth[1]),
+      };
+    }
+    segments.push(seg);
     s += length;
     heading += turn;
     if (kind === 'landing') return segments;
@@ -178,11 +191,22 @@ function centreline(segments: readonly Segment[]): [number, number][] {
 function spec(seed: number, points: [number, number][], segments: readonly Segment[], discharge: number, boulders: Boulder[]): RiverSpec {
   const width: [number, number][] = [];
   const depth: [number, number][] = [];
+  const falls: { s: number; drop: number }[] = [];
   for (const seg of segments) {
     // Hold each segment's section through its middle and blend into the next across the join.
     const blend = Math.min(RIVER.blend, seg.length / 4);
-    width.push([seg.s + blend, seg.width], [seg.s + seg.length - blend, seg.width]);
-    depth.push([seg.s + blend, seg.depth], [seg.s + seg.length - blend, seg.depth]);
+    const end = seg.s + seg.length;
+    if (seg.fall) {
+      // The approach, shallowing over the lip, then the pool: wider and deep, below the drop.
+      const lip = seg.s + seg.fall.lip * seg.length;
+      width.push([seg.s + blend, seg.width], [lip, seg.width], [lip + FALLS.poolWiden, seg.fall.poolWidth], [end - blend, seg.fall.poolWidth]);
+      depth.push([seg.s + blend, seg.depth], [lip - FALLS.brink, seg.depth], [lip, seg.depth * FALLS.lipDepth]);
+      depth.push([lip + FALLS.poolDeepen, seg.fall.poolDepth], [end - blend, seg.fall.poolDepth]);
+      falls.push({ s: lip, drop: seg.fall.drop });
+      continue;
+    }
+    width.push([seg.s + blend, seg.width], [end - blend, seg.width]);
+    depth.push([seg.s + blend, seg.depth], [end - blend, seg.depth]);
   }
   return {
     name: `river ${seed}`,
@@ -193,6 +217,7 @@ function spec(seed: number, points: [number, number][], segments: readonly Segme
     slope: RIVER.slope,
     surfaceY: 0,
     boulders,
+    falls,
   };
 }
 

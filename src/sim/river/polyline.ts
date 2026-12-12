@@ -3,10 +3,14 @@
 //
 // The flow follows from conservation of discharge: the same water passes every cross-section, so where the river is
 // narrow or shallow it runs fast, and where it is wide and deep it runs slow, without a speed set per stretch. Around
-// a boulder the water parts as potential flow round a cylinder, and idles in a wake behind it.
+// a boulder the water parts as potential flow round a cylinder, and idles in a wake behind it. At a waterfall the
+// surface draws down into the lip and drops to the plunge pool, which boils white and slack below it. Where it runs
+// fast it stands in waves (waves.ts).
 import { atan2, exp, PI } from '../core/dmath.ts';
-import { BOULDERS } from '../rules/river.ts';
-import type { Boulder, CentrePoint, RiverField, RiverSample } from './field.ts';
+import { GRAVITY } from '../rules/world.ts';
+import { BOULDERS, FALLS, WAVES } from '../rules/river.ts';
+import type { Boulder, CentrePoint, Fall, RiverField, RiverSample } from './field.ts';
+import { standingWaveSlope } from './waves.ts';
 
 /** A value along the river: piecewise linear between keys at s (m), eased with smoothstep. */
 export type Profile = readonly (readonly [number, number])[];
@@ -27,7 +31,12 @@ export interface RiverSpec {
   surfaceY: number;
   /** In the channel, in order along the river. */
   boulders?: readonly Boulder[];
+  /** Waterfalls: where each lip is (m along the river) and how far the river drops there (m), in order. */
+  falls?: readonly { s: number; drop: number }[];
 }
+
+/** Scratch for a standing wave's rise and slopes. */
+const wave = { rise: 0, along: 0, across: 0 };
 
 /** Spacing (m) of the dense centreline. */
 const STEP = 1;
@@ -92,7 +101,9 @@ export class PolylineRiver implements RiverField {
   readonly name: string;
   readonly length: number;
   readonly boulders: readonly Boulder[];
+  readonly falls: readonly Fall[];
   private readonly spec: RiverSpec;
+  private readonly drops: readonly { s: number; drop: number }[];
   /** The dense centreline: point i is at s = i * STEP. */
   private readonly px: Float64Array;
   private readonly pz: Float64Array;
@@ -101,11 +112,16 @@ export class PolylineRiver implements RiverField {
   private readonly halfW: Float64Array;
   private readonly maxDepth: Float64Array;
   private readonly meanSpeed: Float64Array;
+  /** Per point: the standing waves' height (m), phase (rad) and the phase's rate (rad/m). */
+  private readonly waveAmp: Float64Array;
+  private readonly wavePhase: Float64Array;
+  private readonly waveRate: Float64Array;
 
   constructor(spec: RiverSpec) {
     this.spec = spec;
     this.name = spec.name;
     this.boulders = spec.boulders ?? [];
+    this.drops = spec.falls ?? [];
     const { x, z } = buildCentreline(spec.points);
     const n = x.length;
     this.px = Float64Array.from(x);
@@ -130,6 +146,51 @@ export class PolylineRiver implements RiverField {
       this.meanSpeed[i] = spec.discharge / ((2 / 3) * w * d);
     }
     this.length = (n - 1) * STEP;
+    this.waveAmp = new Float64Array(n);
+    this.wavePhase = new Float64Array(n);
+    this.waveRate = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const v = this.meanSpeed[i];
+      const t = Math.max(0, Math.min(1, (v - WAVES.from) / (WAVES.full - WAVES.from)));
+      const s = i * STEP;
+      const calm = this.drops.some((f) => s > f.s - FALLS.brink - 4 && s < f.s + FALLS.boil);
+      this.waveAmp[i] = calm ? 0 : WAVES.height * t * t * (3 - 2 * t);
+      const slow = Math.max(v, WAVES.slowest);
+      this.waveRate[i] = GRAVITY / (slow * slow);
+      if (i > 0) this.wavePhase[i] = this.wavePhase[i - 1] + (STEP * (this.waveRate[i - 1] + this.waveRate[i])) / 2;
+    }
+    this.falls = this.drops.map((f) => {
+      const c = this.centre(f.s);
+      const i = this.index(f.s);
+      // Just above the lip, drawn down, and the pool below it.
+      const top = this.surfaceAt(f.s - 1e-9), bottom = this.surfaceAt(f.s);
+      return { s: f.s, x: c.x, z: c.z, tx: c.tx, tz: c.tz, halfWidth: this.halfW[i], top, bottom, drop: top - bottom, speed: this.meanSpeed[i] };
+    });
+  }
+
+  /**
+   * The surface's height at s: falling at the profile's slope, drawing down over the brink above each lip, and the
+   * whole drop lower below it.
+   */
+  private surfaceAt(s: number): number {
+    let y = this.spec.surfaceY - this.spec.slope * s;
+    for (const f of this.drops) {
+      if (s >= f.s) y -= f.drop;
+      else if (s > f.s - FALLS.brink) {
+        const t = (s - (f.s - FALLS.brink)) / FALLS.brink;
+        y -= FALLS.drawdown * t * t;
+      }
+    }
+    return y;
+  }
+
+  /** How much more the surface falls per metre at s than the profile's slope: only over a brink. */
+  private brinkSlope(s: number): number {
+    let k = 0;
+    for (const f of this.drops) {
+      if (s < f.s && s > f.s - FALLS.brink) k -= (2 * FALLS.drawdown * (s - (f.s - FALLS.brink))) / (FALLS.brink * FALLS.brink);
+    }
+    return k;
   }
 
   private index(s: number): number {
@@ -146,7 +207,7 @@ export class PolylineRiver implements RiverField {
     const t = (sc - i * STEP) / STEP;
     out.x = this.px[i] + (this.px[i + 1] - this.px[i]) * t;
     out.z = this.pz[i] + (this.pz[i + 1] - this.pz[i]) * t;
-    out.y = this.spec.surfaceY - this.spec.slope * sc;
+    out.y = this.surfaceAt(sc);
     out.tx = this.tx[i] + (this.tx[i + 1] - this.tx[i]) * t;
     out.tz = this.tz[i] + (this.tz[i + 1] - this.tz[i]) * t;
     const len = Math.sqrt(out.tx * out.tx + out.tz * out.tz) || 1;
@@ -201,16 +262,20 @@ export class PolylineRiver implements RiverField {
     const s = Math.max(0, Math.min(this.length, (i + bestT) * STEP));
     const hw = this.halfW[i] + (this.halfW[i + 1] - this.halfW[i]) * bestT;
     const depthMax = this.maxDepth[i] + (this.maxDepth[i + 1] - this.maxDepth[i]) * bestT;
-    const surfaceY = this.spec.surfaceY - this.spec.slope * s;
+    const surfaceY = this.drops.length > 0 ? this.surfaceAt(s) : this.spec.surfaceY - this.spec.slope * s;
     const u = d / hw;
     out.s = s;
     out.d = d;
     out.halfWidth = hw;
     out.surfaceY = surfaceY;
-    // The surface falls along the river at the profile's slope.
-    out.slopeX = -this.spec.slope * ux;
-    out.slopeZ = -this.spec.slope * uz;
+    // The surface falls along the river at the profile's slope, and faster over a brink.
+    const fall = this.drops.length > 0 ? this.spec.slope - this.brinkSlope(s) : this.spec.slope;
+    out.slopeX = -fall * ux;
+    out.slopeZ = -fall * uz;
     out.segment = i;
+    const amp = this.waveAmp[i] + (this.waveAmp[i + 1] - this.waveAmp[i]) * bestT;
+    out.waveAmp = amp;
+    out.wavePhase = this.wavePhase[i] + (this.wavePhase[i + 1] - this.wavePhase[i]) * bestT;
     if (u > -1 && u < 1) {
       const u2 = u * u;
       const vMean = this.meanSpeed[i] + (this.meanSpeed[i + 1] - this.meanSpeed[i]) * bestT;
@@ -221,10 +286,33 @@ export class PolylineRiver implements RiverField {
       out.inChannel = true;
       out.depth = depthMax * (1 - u2);
       out.groundY = surfaceY - out.depth;
+      if (amp > 0) {
+        // The waves stand on the mean surface: the bed stays where it is, and their faces tilt the surface.
+        standingWaveSlope(amp, out.wavePhase, u, wave);
+        const rate = this.waveRate[i] + (this.waveRate[i + 1] - this.waveRate[i]) * bestT;
+        const along = wave.along * rate, across = wave.across / hw;
+        out.surfaceY += wave.rise;
+        out.slopeX += along * ux - across * uz;
+        out.slopeZ += along * uz + across * ux;
+      }
       out.flowX = ux * v;
       out.flowZ = uz * v;
       let turb = (v - 2.6) / 2.4;
       if (this.boulders.length > 0) turb = Math.max(turb, this.partAroundBoulders(x, z, s, ux, uz, v, out));
+      for (const f of this.drops) {
+        const below = s - f.s;
+        if (below >= 0 && below < FALLS.boil) {
+          // The fall's water plunges deep, so at its foot the surface churns white and barely moves on.
+          const t = below / FALLS.boil;
+          const k = FALLS.slack + (1 - FALLS.slack) * t;
+          out.flowX *= k;
+          out.flowZ *= k;
+          turb = Math.max(turb, 1 - t);
+        } else if (below < 0 && below > -FALLS.brink) {
+          // The tongue sliding over the lip runs fast but glassy.
+          turb = Math.min(turb, 0.15);
+        }
+      }
       out.turbulence = turb < 0 ? 0 : turb > 1 ? 1 : turb;
     } else {
       out.inChannel = false;

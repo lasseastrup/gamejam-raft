@@ -2,7 +2,7 @@
 // `npm run balance` over a thousand (the M3a done line). Each check returns what is wrong, so a report can say which
 // seed broke which rule.
 import { hypot } from '../core/dmath.ts';
-import { BOULDERS, DRIFTWOOD, FOLLOWS, RIVER, SEGMENTS } from '../rules/river.ts';
+import { BOULDERS, DRIFTWOOD, FALLS, FOLLOWS, RIVER, SEGMENTS } from '../rules/river.ts';
 import { emptySample } from './field.ts';
 import { type GeneratedRiver, PIECE_REACH } from './generate.ts';
 import { findLine } from './lines.ts';
@@ -33,7 +33,8 @@ export function riverProblems(g: GeneratedRiver): string[] {
     const q = (2 / 3) * seg.width * seg.depth * seg.speed;
     if (Math.abs(q / g.discharge - 1) > 1e-6) say(`${seg.kind} carries ${q.toFixed(1)} of ${g.discharge.toFixed(1)} m³/s`);
     if (seg.length < 2 * RIVER.blend + 10) continue;
-    const mid = seg.s + seg.length / 2;
+    // A waterfall's speed is its approach's, above the brink; the lip and the pool run as their sections say.
+    const mid = seg.fall ? seg.s + RIVER.blend + 2 : seg.s + seg.length / 2;
     const c = river.centre(mid);
     // Mid-channel the water runs 35/32 of the section's mean speed (the profile in polyline.ts), unless a boulder is near.
     river.sample(c.x, c.z, probe);
@@ -42,6 +43,18 @@ export function riverProblems(g: GeneratedRiver): string[] {
     if (!nearRock && Math.abs(speed / seg.speed - 1) > 0.12) say(`${seg.kind} at ${Math.round(mid)} m runs ${speed.toFixed(2)} m/s, not ${seg.speed.toFixed(2)}`);
   }
 
+  // Waterfalls: one in each falls segment, dropping as far as the rules allow, into a pool deep enough to land in.
+  for (const seg of segments) {
+    const inside = river.falls.filter((f) => f.s >= seg.s && f.s < seg.s + seg.length);
+    if (inside.length !== (seg.kind === 'falls' ? 1 : 0)) say(`${inside.length} waterfalls in the ${seg.kind} at ${Math.round(seg.s)} m`);
+    for (const f of inside) {
+      const drop = f.drop + FALLS.drawdown;
+      if (drop < FALLS.drop[0] - 1e-6 || drop > FALLS.drop[1] + 1e-6) say(`a ${drop.toFixed(2)} m waterfall at ${Math.round(f.s)} m`);
+      const c = river.centre(f.s + FALLS.poolDeepen + 1);
+      river.sample(c.x, c.z, probe);
+      if (probe.depth < FALLS.poolDepth[0] - 0.05) say(`the pool below the waterfall at ${Math.round(f.s)} m is ${probe.depth.toFixed(1)} m deep`);
+    }
+  }
   // The centreline: evenly spaced, never heading back upstream, and never so close to itself that banks overlap.
   const { x, z, step } = river.points();
   for (let i = 1; i < x.length; i++) {

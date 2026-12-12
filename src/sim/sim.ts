@@ -27,7 +27,7 @@ import { VIEW } from './rules/view.ts';
 import { GRAVITY, WATER_DENSITY } from './rules/world.ts';
 import { emptySample, type RiverField } from './river/field.ts';
 import { type Driftwood, generatedRiver } from './river/generate.ts';
-import { rockRiver, sampleRiver } from './river/sample.ts';
+import { HAND_MADE } from './river/sample.ts';
 import { DEFAULT_SCENARIO, scenario as findScenario, type ScenarioDriftwood } from './scenarios/index.ts';
 
 export type Outcome = 'finished' | 'timeout' | 'stuck' | 'sunk' | 'capsized' | 'wrecked' | 'outside' | 'broken';
@@ -109,6 +109,7 @@ export class Sim {
   private buttons = 0;
   private slowTicks = 0;
   private tippedTicks = 0;
+  private sunkTicks = 0;
   private disposed = false;
 
   /** Starts Rapier if it has not started, then builds the run. */
@@ -124,7 +125,7 @@ export class Sim {
     const start = def.start;
     this.rng = new Rng(this.seed, 'sim');
     const generated = def.river ? null : generatedRiver(this.seed);
-    this.river = def.river === 'sample' ? sampleRiver() : def.river === 'rock' ? rockRiver() : generated!.river;
+    this.river = def.river ? HAND_MADE[def.river]() : generated!.river;
     this.driftwood = def.driftwood ? placeDriftwood(this.river, def.driftwood) : generated?.driftwood ?? [];
     this.world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
     this.world.timestep = DT;
@@ -331,8 +332,9 @@ export class Sim {
     this.raftS = sample.s;
     if (Math.abs(sample.d) > sample.halfWidth + RUN.outsideMargin) return this.end('outside');
     if (this.wrecked || this.raft.hull.cells.length < DAMAGE.minCells) return this.end('wrecked');
-    // The deck's middle well under the surface: the hull cannot hold up what is aboard.
-    if (middle.y < sample.surfaceY - RUN.sinkDepth) return this.end('sunk');
+    // The deck's middle staying well under the surface: the hull cannot hold up what is aboard.
+    this.sunkTicks = middle.y < sample.surfaceY - RUN.sinkDepth ? this.sunkTicks + 1 : 0;
+    if (this.sunkTicks >= ticksFor(RUN.sinkSeconds)) return this.end('sunk');
     const q = this.raft.body.rotation();
     const up = 1 - 2 * (q.x * q.x + q.z * q.z);
     this.tippedTicks = up < CAPSIZE_UP ? this.tippedTicks + 1 : 0;
@@ -475,7 +477,7 @@ export class Sim {
       h.nums([t.x, t.y, t.z, q.x, q.y, q.z, q.w, v.x, v.y, v.z, w.x, w.y, w.z]);
     };
     body(this.raft.body);
-    h.nums([this.viewYaw, this.viewYawVel, this.slowTicks, this.tippedTicks, this.buttons])
+    h.nums([this.viewYaw, this.viewYawVel, this.slowTicks, this.tippedTicks, this.sunkTicks, this.buttons])
       .nums([this.rider.x, this.rider.z, this.rider.vx, this.rider.vz, this.rider.yaw, this.rider.steering ? 1 : 0])
       .nums(this.raft.hp)
       .nums(this.wear.charged)

@@ -1,6 +1,9 @@
 // Hand-made rivers. The sample river: about 480 m with a glide, a bend, a wide pool, narrows that run fast, and a calm
-// end; M1's water lab is built on it, and the bend and narrows scenarios start on it. The rock river: a straight chute
-// with one big boulder in it, for watching (and testing) what rock does to a raft.
+// end; the bend and narrows scenarios start on it. The rock river: a straight chute with one big boulder in it, for
+// watching (and testing) what rock does to a raft. The falls river: a straight run over one 3 m waterfall. The lab
+// river: every kind of water on one short river, for M1's water lab.
+import { cos, sin } from '../core/dmath.ts';
+import type { Boulder } from './field.ts';
 import { PolylineRiver, type RiverSpec } from './polyline.ts';
 
 export const SAMPLE_RIVER: RiverSpec = {
@@ -31,6 +34,87 @@ export const ROCK_RIVER: RiverSpec = {
   boulders: [{ x: 0, z: -60, r: 1.5, s: 80, d: 0 }],
 };
 
+/** 300 m straight: an 18 m approach running 2.4 m/s, a 3 m waterfall at 100 m, and a wide, slow plunge pool below. */
+export const FALLS_RIVER: RiverSpec = {
+  name: 'falls',
+  points: [[0, 20], [0, -280]],
+  width: [[0, 18], [100, 18], [112, 26]],
+  depth: [[0, 2.4], [92, 2.4], [100, 1.32], [101, 4]],
+  discharge: 70,
+  slope: 0.004,
+  surfaceY: 0,
+  falls: [{ s: 100, drop: 3 }],
+};
+
+/**
+ * Control points every 10 m along legs of [length (m), turn (rad, positive to the left, as yaw turns)], from (0, 20)
+ * heading down -z, as the generator lays out its arcs.
+ */
+function path(legs: readonly (readonly [number, number])[]): [number, number][] {
+  let x = 0, z = 20, heading = 0;
+  const points: [number, number][] = [[x, z]];
+  for (const [length, turn] of legs) {
+    const n = Math.max(1, Math.round(length / 10));
+    for (let k = 0; k < n; k++) {
+      const h = heading + (turn * (k + 0.5)) / n;
+      x -= sin(h) * (length / n);
+      z -= cos(h) * (length / n);
+      points.push([x, z]);
+    }
+    heading += turn;
+  }
+  return points;
+}
+
+/**
+ * The water lab's river (M1), about 530 m: a glide (2.1 m/s), a bend to the right (2.4 m/s), a rock garden (2.7 m/s),
+ * rapids (4.7 m/s), a slow glide, the approach to a 3 m waterfall at 400 m, and a wide, deep pool below it (0.9 m/s).
+ */
+export const LAB_RIVER: RiverSpec = {
+  name: 'lab',
+  points: path([[70, 0], [90, -1], [70, 0.15], [70, 0.1], [60, 0.3], [40, 0], [130, 0.1]]),
+  width: [[60, 24], [80, 20], [150, 20], [170, 22], [220, 22], [240, 15], [290, 15], [310, 26], [350, 26], [365, 18], [400, 18], [412, 32], [530, 34]],
+  depth: [[60, 2.4], [80, 2.5], [150, 2.5], [170, 2], [220, 2], [240, 1.7], [290, 1.7], [310, 2.6], [350, 2.6], [365, 2.7], [392, 2.7], [400, 1.45], [401, 4]],
+  discharge: 80,
+  slope: 0.004,
+  surfaceY: 0,
+  falls: [{ s: 400, drop: 3 }],
+};
+
+/**
+ * The lab river's boulders: [s, d, r] through the rock garden and the rapids, each at least 3.5 m clear of a line a
+ * starter raft can steer: weaving gently through the rock garden (1.2 sin(2π (s - 160) / 80)), straight down the
+ * rapids, where a raft barely crosses the current.
+ */
+const LAB_ROCKS: readonly (readonly [number, number, number])[] = [
+  [166, -4.66, 1.1], [173, 6.02, 0.9], [177, -8.5, 0.7], [180, -4.2, 1.3], [187, 6.12, 1], [194, -4.76, 1.2], [197, 9, 0.7],
+  [201, 5.41, 1.4], [208, -5.81, 1], [211, 8.6, 0.8], [215, 4.09, 1.1],
+  [245, 5.1, 1], [258, -5.2, 1.1], [272, 5, 0.9],
+];
+
+/** Boulders at (s, d, r) on a river's centreline, placed in the world as the generator places its own. */
+function placed(spec: RiverSpec, rocks: readonly (readonly [number, number, number])[]): Boulder[] {
+  const bare = new PolylineRiver(spec);
+  return rocks.map(([s, d, r]) => {
+    const c = bare.centre(s);
+    return { x: c.x - c.tz * d, z: c.z + c.tx * d, r, s, d };
+  });
+}
+
+let falls: PolylineRiver | null = null;
+
+export function fallsRiver(): PolylineRiver {
+  falls ??= new PolylineRiver(FALLS_RIVER);
+  return falls;
+}
+
+let lab: PolylineRiver | null = null;
+
+export function labRiver(): PolylineRiver {
+  lab ??= new PolylineRiver({ ...LAB_RIVER, boulders: placed(LAB_RIVER, LAB_ROCKS) });
+  return lab;
+}
+
 let rock: PolylineRiver | null = null;
 
 export function rockRiver(): PolylineRiver {
@@ -45,3 +129,8 @@ export function sampleRiver(): PolylineRiver {
   shared ??= new PolylineRiver(SAMPLE_RIVER);
   return shared;
 }
+
+/** The hand-made rivers a scenario can run on, by name. */
+export const HAND_MADE = { sample: sampleRiver, rock: rockRiver, falls: fallsRiver, lab: labRiver } as const;
+
+export type HandMadeRiver = keyof typeof HAND_MADE;

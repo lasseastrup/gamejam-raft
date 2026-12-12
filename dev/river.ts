@@ -6,7 +6,7 @@ import { generatedRiver, type GeneratedRiver } from '../src/sim/river/generate.t
 import { findLine } from '../src/sim/river/lines.ts';
 
 const COLOURS: Record<SegmentKind, string> = {
-  glide: '#5aa9c9', bend: '#7fc4a0', rocks: '#e0a458', rapids: '#e2655a', narrows: '#b07cd8', landing: '#f2d16b',
+  glide: '#5aa9c9', bend: '#7fc4a0', rocks: '#e0a458', rapids: '#e2655a', narrows: '#b07cd8', falls: '#bff3ff', landing: '#f2d16b',
 };
 /** px kept right of the river for the segments' names. */
 const LABEL_ROOM = 64;
@@ -99,6 +99,18 @@ function draw(g: GeneratedRiver): void {
   }
   ctx.setLineDash([]);
 
+  // Waterfalls: the lip as a white bar across the channel, with the curtain's height.
+  for (const f of river.falls) {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(px(f.x + f.tz * f.halfWidth), py(f.z - f.tx * f.halfWidth));
+    ctx.lineTo(px(f.x - f.tz * f.halfWidth), py(f.z + f.tx * f.halfWidth));
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(`${f.drop.toFixed(1)} m`, px(f.x - f.tz * (f.halfWidth + 2)) + 2, py(f.z + f.tx * (f.halfWidth + 2)));
+  }
+
   // Boulders.
   for (const b of river.boulders) {
     ctx.fillStyle = '#4a4540';
@@ -132,7 +144,7 @@ function describe(g: GeneratedRiver): void {
     `${g.river.boulders.length} boulders, ${g.driftwood.length} pieces of driftwood, fastest ${fastest.toFixed(1)} m/s`;
   document.getElementById('legend')!.innerHTML = (Object.keys(COLOURS) as SegmentKind[])
     .map((kind) => `<span><span class="swatch" style="background:${COLOURS[kind]}"></span>${kind}</span>`).join('');
-  const rows = g.segments.map((s) => `<tr><td><span class="swatch" style="background:${COLOURS[s.kind]}"></span>${s.kind}</td>` +
+  const rows = g.segments.map((s) => `<tr><td><span class="swatch" style="background:${COLOURS[s.kind]}"></span>${s.kind}${s.fall ? ` (${s.fall.drop.toFixed(1)} m drop)` : ''}</td>` +
     `<td>${Math.round(s.s)}</td><td>${Math.round(s.length)}</td><td>${s.width.toFixed(1)}</td><td>${s.depth.toFixed(1)}</td>` +
     `<td>${s.speed.toFixed(1)}</td><td>${(s.turn * 180 / Math.PI).toFixed(0)}°</td></tr>`).join('');
   document.getElementById('segments')!.innerHTML =

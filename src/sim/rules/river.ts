@@ -4,7 +4,7 @@
 // narrows run fast because they are narrow, and the same water idles across a wide landing.
 import type { PieceName } from './pieces.ts';
 
-export type SegmentKind = 'glide' | 'bend' | 'rocks' | 'rapids' | 'narrows' | 'landing';
+export type SegmentKind = 'glide' | 'bend' | 'rocks' | 'rapids' | 'narrows' | 'falls' | 'landing';
 
 export interface SegmentRule {
   /** m along the river. */
@@ -25,18 +25,45 @@ export const SEGMENTS: Record<SegmentKind, SegmentRule> = {
   rocks: { length: [40, 80], width: [18, 30], speed: [2.5, 3.5], turn: [0, 0.35], boulders: 13 },
   rapids: { length: [40, 90], width: [12, 18], speed: [4, 5.5], turn: [0, 0.25], boulders: 5 },
   narrows: { length: [30, 60], width: [9, 12], speed: [4, 5], turn: [0, 0.2], boulders: 0 },
+  // Width and speed are the approach's; the lip and the plunge pool below it follow FALLS.
+  falls: { length: [60, 85], width: [14, 22], speed: [2, 3], turn: [0, 0.08], boulders: 0 },
   landing: { length: [50, 70], width: [40, 60], speed: [0.5, 1], turn: [0, 0.15], boulders: 0 },
 };
 
 /** What may follow each segment, and how likely: fast water always gives way to calmer water. */
 export const FOLLOWS: Record<SegmentKind, readonly (readonly [SegmentKind, number])[]> = {
-  glide: [['bend', 0.3], ['rocks', 0.25], ['rapids', 0.15], ['narrows', 0.15], ['glide', 0.15]],
-  bend: [['glide', 0.3], ['rocks', 0.25], ['rapids', 0.15], ['narrows', 0.15], ['bend', 0.15]],
+  glide: [['bend', 0.28], ['rocks', 0.23], ['rapids', 0.14], ['narrows', 0.14], ['glide', 0.13], ['falls', 0.08]],
+  bend: [['glide', 0.28], ['rocks', 0.23], ['rapids', 0.14], ['narrows', 0.14], ['bend', 0.13], ['falls', 0.08]],
   rocks: [['glide', 0.4], ['bend', 0.4], ['narrows', 0.2]],
   rapids: [['glide', 0.5], ['bend', 0.5]],
   narrows: [['glide', 0.4], ['bend', 0.4], ['rocks', 0.2]],
+  falls: [['glide', 0.6], ['bend', 0.4]],
   landing: [['glide', 1]],
 };
+
+/**
+ * Waterfalls. A falls segment is an approach, a lip `lip` of the way along it where the river drops `drop` m over a
+ * ledge, and the plunge pool below. Over the last `brink` m above the lip the surface draws down by `drawdown` m
+ * as the water speeds up into the fall, and over the lip it runs `lipDepth` as deep as in the approach (critical
+ * flow over a ledge), fast and glassy. The pool is `poolWidth` times the approach's width and `poolDepth` m deep,
+ * so it runs slow; for `boil` m below the lip its water churns white and runs slack, down to `slack` of its
+ * speed at the foot of the fall. A raft goes over by itself: past the lip the water under its cells is metres down,
+ * so they stop floating, it tips and falls, and lands in the pool.
+ */
+export const FALLS = {
+  drop: [2, 5],
+  lip: [0.4, 0.5],
+  brink: 8,
+  drawdown: 0.3,
+  lipDepth: 0.55,
+  poolWidth: [1.3, 1.6],
+  poolDepth: [3.5, 4.5],
+  boil: 14,
+  slack: 0.35,
+  /** m: the pool widens and deepens over these lengths below the lip. */
+  poolWiden: 12,
+  poolDeepen: 1,
+} as const;
 
 export const RIVER = {
   /** m: a run's river, from the first glide to the landing at its end. */
@@ -56,6 +83,23 @@ export const RIVER = {
   pointSpacing: 10,
   /** m: widths and depths blend from one segment into the next over twice this. */
   blend: 12,
+} as const;
+
+/**
+ * Standing waves (docs/LOOK.md §2): where the river runs fast it piles up into waves that stand still in the current,
+ * as a wave travelling upstream at the water's own speed does. Their crests lie across the channel, a wavelength of
+ * 2π v² / g apart for water running v m/s (13 m at 4.5 m/s), `height` m from the mean surface to a crest at most,
+ * reached at `full` m/s, with none below `from` m/s. They flatten toward the banks and bow there by `bow` rad of
+ * phase. Over a waterfall's tongue and in its boil the water runs too disturbed for them. They stand still, so the
+ * raft rides the same waves the renderer draws.
+ */
+export const WAVES = {
+  height: 0.45,
+  from: 3.6,
+  full: 5.2,
+  bow: 1.2,
+  /** m/s: slower water spaces its (flat) phase as this would, so the phase stays small enough for a GPU's floats. */
+  slowest: 3,
 } as const;
 
 export const BOULDERS = {
@@ -89,7 +133,7 @@ export const BOULDERS = {
  * `release` m: drifting from the start it would keep ahead of a raft carried by the same water.
  */
 export const DRIFTWOOD = {
-  most: { glide: 2, bend: 1, rocks: 0, rapids: 0, narrows: 0, landing: 2 } as Readonly<Record<SegmentKind, number>>,
+  most: { glide: 2, bend: 1, rocks: 0, rapids: 0, narrows: 0, falls: 0, landing: 2 } as Readonly<Record<SegmentKind, number>>,
   pieces: [['log', 0.7], ['deck', 0.2], ['barrel', 0.1]] as readonly (readonly [PieceName, number])[],
   hp: [0.5, 1],
   startClear: 40,

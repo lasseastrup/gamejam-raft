@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { emptySample } from './field.ts';
 import { PolylineRiver, type RiverSpec } from './polyline.ts';
+import { WAVES } from '../rules/river.ts';
 import { SAMPLE_RIVER, sampleRiver } from './sample.ts';
+import { standingWave } from './waves.ts';
 
 const river = sampleRiver();
 const s = emptySample();
@@ -123,5 +125,61 @@ describe('a boulder in the river', () => {
     const beside = s.turbulence;
     open.sample(r * 1.2, -100, s);
     expect(beside).toBeGreaterThan(s.turbulence + 0.2);
+  });
+});
+
+describe('standing waves', () => {
+  // A straight 14 m chute running about 5 m/s on average, and the same river wide and slow.
+  const chute = new PolylineRiver({
+    name: 'chute', points: [[0, 0], [0, -200]], width: [[0, 14]], depth: [[0, 1.6]], discharge: 75, slope: 0.004, surfaceY: 0,
+  });
+  const slow = new PolylineRiver({
+    name: 'slow', points: [[0, 0], [0, -200]], width: [[0, 30]], depth: [[0, 2.5]], discharge: 75, slope: 0.004, surfaceY: 0,
+  });
+  const s = emptySample();
+  const mean = (river: PolylineRiver, at: number) => river.centre(at).y;
+
+  it('stand in fast water, a wavelength of 2πv²/g apart, and not in slow water', () => {
+    const v = 75 / ((2 / 3) * 14 * 1.6);
+    let crossings = 0, highest = 0, last = 0;
+    const first: number[] = [];
+    for (let at = 50; at <= 150; at += 0.1) {
+      chute.sample(0, -at, s);
+      const rise = s.surfaceY - mean(chute, at);
+      highest = Math.max(highest, Math.abs(rise));
+      if (at > 50 && Math.sign(rise) !== Math.sign(last)) {
+        crossings++;
+        first.push(at);
+      }
+      last = rise;
+    }
+    expect(highest).toBeGreaterThan(0.3);
+    expect(highest).toBeLessThanOrEqual(WAVES.height + 1e-9);
+    // Two zero crossings a wavelength.
+    const wavelength = (2 * (first[first.length - 1] - first[0])) / (first.length - 1);
+    expect(wavelength).toBeCloseTo((2 * Math.PI * v * v) / 9.81, 0);
+    expect(crossings).toBeGreaterThan(6);
+    slow.sample(0, -100, s);
+    expect(s.surfaceY).toBeCloseTo(mean(slow, 100), 9);
+    expect(s.waveAmp).toBe(0);
+  });
+
+  it('report the slope they have, along and across, and flatten toward the banks', () => {
+    const h = (x: number, z: number) => chute.sample(x, z, s).surfaceY;
+    for (const [x, z] of [[0, -80], [3, -91.3], [-4.5, -104.7], [5.5, -120.2]]) {
+      chute.sample(x, z, s);
+      const sx = s.slopeX, sz = s.slopeZ;
+      expect((h(x + 0.01, z) - h(x - 0.01, z)) / 0.02).toBeCloseTo(sx, 3);
+      expect((h(x, z + 0.01) - h(x, z - 0.01)) / 0.02).toBeCloseTo(sz, 3);
+    }
+    chute.sample(6.9, -100, s);
+    expect(Math.abs(s.surfaceY - mean(chute, 100))).toBeLessThan(0.01);
+  });
+
+  it('are one formula of amplitude, phase and place across: the one the renderer draws', () => {
+    for (const [x, z] of [[0, -80], [3, -91.3], [-4.5, -104.7]]) {
+      chute.sample(x, z, s);
+      expect(s.surfaceY - mean(chute, s.s)).toBeCloseTo(standingWave(s.waveAmp, s.wavePhase, s.d / s.halfWidth), 9);
+    }
   });
 });

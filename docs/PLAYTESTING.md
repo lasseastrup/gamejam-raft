@@ -178,6 +178,9 @@ yet built.
   | `knock` | The laden raft moving with 3.5 m/s water at the rock river's boulder: the netted jam jars take the jolt (4.6 m/s) and break, the loose cargo slides toward the bow and the chickens go over it; as the pin wears the cells away, the netted packages go with their cell |
   | `soaked` | Letters beside the bear at a plank raft's stern corner: the corner goes 10 cm under, and the letters float off and are ruined after 2 s wet |
   | `drop` | Jam jars dropped on the deck from 1.5 m break (a 6 m/s jolt); jam jars from 0.4 m and a parcel from 1.5 m land whole |
+  | `falls` | The starter raft moving with the water toward the falls river's 3 m waterfall: it tips over the lip nose first (about 50°), falls at up to 4.8 m/s, lands in the pool and floats on, whole |
+  | `plunge` | The laden raft over the same waterfall: the chickens and the fish go overboard, the letters and the stove slide toward the bow, and the netted packages hold and get wet |
+  | `lab` | The top of the lab river, M1's water lab: a glide, a bend, a rock garden, rapids with standing waves, a 3 m waterfall and a wide pool in 530 m. The helmsman gets through without a hit; the idle bot gets stuck in the rock garden |
   | `sinking` | The barrel raft with 1.3 t of ballast: sinks within two seconds (outcome `sunk`) |
 
   To come with their features: `dock-throw`, `rapids-entry`, `waterfall`, `build-at-landing`,
