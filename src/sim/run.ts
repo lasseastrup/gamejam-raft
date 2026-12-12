@@ -16,7 +16,9 @@ export interface RunResult {
   /** How far down the river the raft got (m), and the river's length. */
   distance: number;
   riverLength: number;
+  /** Knocks that cost the raft HP, and the cells it lost. */
   hits: number;
+  cellsLost: number;
   hash: string;
   /** The hash every 50 ticks. */
   hashes: string[];
@@ -60,6 +62,7 @@ export async function runHeadless(options: RunOptions, now: () => number = () =>
       distance: obs.raft.s,
       riverLength: sim.river.length,
       hits: sim.events.all.filter((e) => e.type === 'hit').length,
+      cellsLost: obs.raft.cellsLost,
       hash: sim.hash(),
       hashes,
       events: sim.events.all.slice(),

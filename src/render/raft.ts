@@ -1,6 +1,7 @@
 // The raft drawn from the same parts the sim floats (src/sim/rules/pieces.ts), so what holds it up is what you see:
 // lashed logs, plank decks on light frames, sealed barrels under the planks, ballast crates on top, and the tiller:
-// a post on the stern edge with the sweep oar pivoting on it, its blade in the water where the sim pushes it.
+// a post on the stern edge with the sweep oar pivoting on it, its blade in the water where the sim pushes it. Worn
+// cells look battered, and the pieces that break off float away as they looked on the raft.
 import {
   BoxGeometry, type BufferGeometry, Color, CylinderGeometry, Group, InstancedMesh, LatheGeometry, type Material,
   Matrix4, Mesh, MeshStandardMaterial, Quaternion, TorusGeometry, Vector2, Vector3,
@@ -12,6 +13,28 @@ import type { Snapshot } from '../sim/sim.ts';
 
 type RaftSnapshot = Snapshot['raft'];
 type TillerSnapshot = Snapshot['tiller'];
+type LooseSnapshot = Snapshot['loose'];
+
+/** A cell to draw: where it sits in its body's frame, its piece, and its HP as a share of the piece's. */
+interface CellLook {
+  i: number;
+  j: number;
+  x: number;
+  z: number;
+  kind: string;
+  hp: number;
+}
+
+/** How battered a cell looks, from 0 (unhurt) to WORN_STAGES (about to give way), by its share of HP left. */
+const WORN_STAGES = 3;
+function wornStage(hp: number): number {
+  return hp > 0.9 ? 0 : hp > 0.6 ? 1 : hp > 0.3 ? 2 : 3;
+}
+/** How much paler the most battered wood shows. */
+const WORN_PALE = 0.3;
+const X_AXIS = new Vector3(1, 0, 0);
+const Y_AXIS = new Vector3(0, 1, 0);
+const Z_AXIS = new Vector3(0, 0, 1);
 
 /** m: the tiller's post, the oar's pivot on it, the shaft inboard of the pivot, and the blade's length. */
 const POST_HEIGHT = 0.78;
@@ -60,8 +83,12 @@ const BARREL = cylinderOf('barrel', 1);
 
 export class RaftView {
   readonly group = new Group();
+  /** The loose pieces, each placed in the world: add this to the scene beside `group`. */
+  readonly loose = new Group();
   private key = '';
   private meshes: InstancedMesh[] = [];
+  private readonly drifting = new Map<number, { group: Group; meshes: InstancedMesh[] }>();
+  private readonly spin = new Quaternion();
   private readonly geometries = {
     log: new CylinderGeometry(LOG.radius, LOG.radius * 0.94, 2 * LOG.halfLength + 0.04, 12).rotateX(Math.PI / 2),
     beam: new BoxGeometry(1.02, 0.07, 0.13),
@@ -121,35 +148,91 @@ export class RaftView {
     this.oar.rotation.set(this.oarPitch, swing, 0);
   }
 
-  /** Rebuilds the meshes when the raft's pieces change. */
+  /** Rebuilds the meshes when the raft's pieces change, or a cell looks more battered. */
   setRaft(raft: RaftSnapshot): void {
-    const key = raft.cells.map((c) => `${c.i},${c.j},${c.kind}`).join(';') + '|' +
+    const key = raft.cells.map((c) => `${c.i},${c.j},${c.kind},${wornStage(c.hp)}`).join(';') + '|' +
       raft.ballast.map((b) => `${b.x},${b.z},${b.kg}`).join(';');
     if (key === this.key) return;
     this.key = key;
     this.clear();
-    const rng = new Rng(raft.cells.length, 'render:raft');
+    this.meshes = this.build(raft.cells, raft.ballast);
+    for (const mesh of this.meshes) this.group.add(mesh);
+  }
+
+  /** Places the loose pieces between two ticks: each is built the first time it shows, and let go once it is gone. */
+  setLoose(prev: LooseSnapshot, next: LooseSnapshot, alpha: number): void {
+    const seen = new Set<number>();
+    for (const b of next) {
+      seen.add(b.id);
+      let piece = this.drifting.get(b.id);
+      if (!piece) {
+        const group = new Group();
+        const meshes = this.build(b.cells, []);
+        for (const mesh of meshes) group.add(mesh);
+        this.loose.add(group);
+        this.drifting.set(b.id, (piece = { group, meshes }));
+      }
+      const a = prev.find((p) => p.id === b.id) ?? b;
+      piece.group.position.set(a.p[0] + (b.p[0] - a.p[0]) * alpha, a.p[1] + (b.p[1] - a.p[1]) * alpha, a.p[2] + (b.p[2] - a.p[2]) * alpha);
+      piece.group.quaternion.fromArray(a.q).slerp(this.spin.fromArray(b.q), alpha);
+    }
+    for (const [id, piece] of this.drifting) {
+      if (seen.has(id)) continue;
+      this.loose.remove(piece.group);
+      for (const mesh of piece.meshes) mesh.dispose();
+      this.drifting.delete(id);
+    }
+  }
+
+  /**
+   * The instanced meshes for these cells and crates: every part of every piece, one mesh per kind of part. Each cell
+   * draws from its own random numbers, so it looks the same whatever else is on the raft and once it floats off;
+   * the wear draws from others, so an unhurt cell looks as it always did. A worn cell's lashings work loose: its logs
+   * spread, slew and dip, its planks lift and skew, a battered one loses a plank or a beam, and the splintered wood
+   * shows paler.
+   */
+  private build(cells: readonly CellLook[], ballast: readonly { x: number; z: number; kg: number }[]): InstancedMesh[] {
     const batches = new Map<string, Batch>();
     type Name = 'log' | 'beam' | 'plank' | 'joist' | 'barrel' | 'hoop' | 'crate';
-    const add = (name: Name, at: Vector3, q: Quaternion, scale: Vector3, shade: number) => {
-      let b = batches.get(name);
-      if (!b) batches.set(name, (b = { geometry: this.geometries[name], material: this.materials[name], matrices: [], tints: [] }));
-      b.matrices.push(new Matrix4().compose(at, q, scale));
-      b.tints.push(new Color().setRGB(shade, shade * rng.range(0.96, 1.03), shade * rng.range(0.92, 1.02)));
+    let rng = new Rng(1, 'render:raft');
+    const add = (name: Name, at: Vector3, q: Quaternion, scale: Vector3, shade: number, pale = 0, skip = false) => {
+      const g = rng.range(0.96, 1.03), b = rng.range(0.92, 1.02);
+      if (skip) return;
+      let batch = batches.get(name);
+      if (!batch) batches.set(name, (batch = { geometry: this.geometries[name], material: this.materials[name], matrices: [], tints: [] }));
+      batch.matrices.push(new Matrix4().compose(at, q, scale));
+      // Fresh splinters are pale and yellow.
+      batch.tints.push(new Color().setRGB(shade * (1 + pale), shade * g * (1 + pale), shade * b * (1 + 0.4 * pale)));
     };
     const one = new Vector3(1, 1, 1);
     const level = new Quaternion();
-    const zAxis = new Vector3(0, 0, 1);
-    for (const c of raft.cells) {
+    const turn = (axis: Vector3, angle: number) => new Quaternion().setFromAxisAngle(axis, angle);
+    for (const c of cells) {
+      const seed = c.i * 97 + c.j * 13 + 1;
+      rng = new Rng(seed, 'render:raft');
+      const wear = new Rng(seed, 'render:wear');
+      const stage = wornStage(c.hp);
+      const w = stage / WORN_STAGES;
+      const pale = WORN_PALE * w;
       for (const part of PIECES[c.kind as PieceName].parts) {
         const x = c.x + part.x, y = part.y, z = c.z + part.z;
         if (part.name === 'log') {
-          const roll = new Quaternion().setFromAxisAngle(zAxis, rng.range(0, Math.PI * 2));
-          add('log', new Vector3(x, y + rng.range(-0.012, 0.012), z + rng.range(-0.03, 0.03)), roll, one, rng.range(0.85, 1.12));
+          const roll = turn(Z_AXIS, rng.range(0, Math.PI * 2));
+          const at = new Vector3(x, y + rng.range(-0.012, 0.012), z + rng.range(-0.03, 0.03));
+          const shade = rng.range(0.85, 1.12);
+          at.x += Math.sign(part.x) * 0.05 * w;
+          at.z += wear.range(-0.1, 0.1) * w;
+          const q = turn(Y_AXIS, wear.range(-0.09, 0.09) * w).multiply(turn(X_AXIS, wear.range(-0.08, 0.08) * w)).multiply(roll);
+          add('log', at, q, one, shade, pale);
         } else if (part.name === 'boards') {
+          const missing = stage === WORN_STAGES ? wear.int(0, PLANKS) : -1;
           for (let k = 0; k < PLANKS; k++) {
             const px = x - 0.5 + (k + 0.5) / PLANKS;
-            add('plank', new Vector3(px, -0.02 + rng.range(-0.004, 0.004), z + rng.range(-0.015, 0.015)), level, one, rng.range(0.82, 1.15));
+            const at = new Vector3(px, -0.02 + rng.range(-0.004, 0.004), z + rng.range(-0.015, 0.015));
+            const shade = rng.range(0.82, 1.15);
+            at.y += wear.range(0, 0.03) * w;
+            at.z += wear.range(-0.06, 0.06) * w;
+            add('plank', at, turn(Z_AXIS, wear.range(-0.1, 0.1) * w), one, shade, pale, k === missing);
           }
           for (const dz of [-0.36, 0.36]) add('joist', new Vector3(x, -0.049, z + dz), level, one, rng.range(0.9, 1.1));
         } else if (part.name === 'barrel' && part.shape.kind === 'cylinder') {
@@ -161,10 +244,17 @@ export class RaftView {
         }
       }
       if (c.kind === 'log') {
-        for (const dz of [-0.3, 0.3]) add('beam', new Vector3(c.x, 0.035, c.z + dz), level, one, rng.range(0.9, 1.1));
+        const missing = stage === WORN_STAGES ? wear.int(0, 2) : -1;
+        [-0.3, 0.3].forEach((dz, k) => {
+          const shade = rng.range(0.9, 1.1);
+          const at = new Vector3(c.x, 0.035, c.z + dz + wear.range(-0.1, 0.1) * w);
+          add('beam', at, turn(Y_AXIS, wear.range(-0.2, 0.2) * w), one, shade, pale, k === missing);
+        });
       }
     }
-    for (const b of raft.ballast) add('crate', new Vector3(b.x, BALLAST.size / 2, b.z), level, one, rng.range(0.9, 1.1));
+    rng = new Rng(1, 'render:crates');
+    for (const b of ballast) add('crate', new Vector3(b.x, BALLAST.size / 2, b.z), level, one, rng.range(0.9, 1.1));
+    const meshes: InstancedMesh[] = [];
     for (const b of batches.values()) {
       const mesh = new InstancedMesh(b.geometry, b.material, b.matrices.length);
       b.matrices.forEach((m, k) => mesh.setMatrixAt(k, m));
@@ -172,9 +262,9 @@ export class RaftView {
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.computeBoundingSphere();
-      this.group.add(mesh);
-      this.meshes.push(mesh);
+      meshes.push(mesh);
     }
+    return meshes;
   }
 
   private clear(): void {
@@ -187,6 +277,7 @@ export class RaftView {
 
   dispose(): void {
     this.clear();
+    this.setLoose([], [], 0);
     for (const g of Object.values(this.geometries)) g.dispose();
     for (const m of Object.values(this.materials)) m.dispose();
   }

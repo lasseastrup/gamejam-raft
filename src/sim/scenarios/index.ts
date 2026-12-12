@@ -1,8 +1,8 @@
 // Named starting situations. Tests, bots, playtests, `rp reset --scenario`, `?scenario=` and the dev pages all start
 // from these, so "the raft just before the narrows" means the same thing everywhere. The layouts show what the
 // pieces do on the water: logs float low and steady, barrels lift a light raft high, and a plank deck only weighs.
-// Most start at the top of the run's own river, generated from its seed; the few set at a place of the hand-made
-// sample river (its first bend, its narrows) run on that river whatever the seed.
+// Most start at the top of the run's own river, generated from its seed; the few set at a place of a hand-made river
+// (the sample river's first bend and narrows, the rock river's boulder) run on that river whatever the seed.
 import type { Ballast } from '../raft/raft.ts';
 import { STARTER } from '../rules/raft.ts';
 
@@ -22,8 +22,8 @@ export interface ScenarioStart {
 export interface Scenario {
   name: string;
   description: string;
-  /** 'sample' runs on the hand-made sample river; by default the run's river is generated from its seed. */
-  river?: 'sample';
+  /** A hand-made river (river/sample.ts) to run on; by default the run's river is generated from its seed. */
+  river?: 'sample' | 'rock';
   start: ScenarioStart;
 }
 
@@ -66,6 +66,12 @@ export const SCENARIOS: Record<string, Scenario> = {
     name: 'big',
     description: 'A 5 × 6 log raft, 30 cells and nearly four tonnes: the same oar turns it far more slowly.',
     start: { raft: at(14), layout: ['LLLLL', 'LLLLL', 'LLLLL', 'LLLLL', 'LLLLL', 'LLLLL'], carried: 0 },
+  },
+  ram: {
+    name: 'ram',
+    description: 'Moving with 3.5 m/s water straight at a big boulder: it hits square on, and the current pins it there.',
+    river: 'rock',
+    start: { raft: at(40), layout: STARTER, carried: 1 },
   },
   sinking: {
     name: 'sinking',

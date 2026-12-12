@@ -6,7 +6,7 @@
 //                                         idle and chaos, and river invariants over 200 seeds
 //   npm run balance -- --seeds 1-200 --bots helmsman,chaos --scenario barrels
 //
-// Writes tmp/balance/report.json and report.md: each bot's outcomes, times and hits, and where on the river its
+// Writes tmp/balance/report.json and report.md: each bot's outcomes, times, hits and cells lost, and where on the river its
 // failures happened (which segment kind), which says what to tune. Fails (exit 1) on a broken river invariant, a NaN,
 // a raft outside the river, a run that is not deterministic, or the M3a done line missed: the helmsman must get
 // through on at least 80 % of seeds and the idle bot must not (75 % for the helmsman on a quick run's few seeds).
@@ -31,6 +31,7 @@ interface RunSummary {
   distance: number;
   riverLength: number;
   hits: number;
+  cellsLost: number;
   hash: string;
   deterministic: boolean;
 }
@@ -53,7 +54,7 @@ if (!isMainThread) {
     }
     const summary: RunSummary = {
       seed: r.seed, bot: r.bot, outcome: r.outcome ?? 'unfinished', seconds: r.seconds, distance: r.distance,
-      riverLength: r.riverLength, hits: r.hits, hash: r.hash, deterministic,
+      riverLength: r.riverLength, hits: r.hits, cellsLost: r.cellsLost, hash: r.hash, deterministic,
     };
     parentPort!.postMessage({ kind: 'run', summary } satisfies Answer);
   });
@@ -110,8 +111,11 @@ async function main(): Promise<void> {
     say('');
     say(`## ${bot}`);
     say(`- ${runs.length} runs: ${[...by.entries()].sort().map(([k, n]) => `${k} ${n} (${pct(n / runs.length)})`).join(', ')}`);
-    say(`- finished runs: mean ${mean(finished, (r) => r.seconds).toFixed(1)} s, ${mean(finished, (r) => r.hits).toFixed(1)} hits`);
-    say(`- every run: mean ${Math.round(mean(runs, (r) => r.distance))} m, ${mean(runs, (r) => r.hits).toFixed(1)} hits`);
+    const damaged = finished.filter((r) => r.cellsLost > 0).length;
+    say(`- finished runs: mean ${mean(finished, (r) => r.seconds).toFixed(1)} s, ${mean(finished, (r) => r.hits).toFixed(1)} hits, ` +
+      `${mean(finished, (r) => r.cellsLost).toFixed(1)} cells lost (${damaged} of them lost any)`);
+    say(`- every run: mean ${Math.round(mean(runs, (r) => r.distance))} m, ${mean(runs, (r) => r.hits).toFixed(1)} hits, ` +
+      `${mean(runs, (r) => r.cellsLost).toFixed(1)} cells lost`);
     if (where.size) say(`- failures ended in: ${[...where.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ')}`);
     const failed = runs.filter((r) => r.outcome !== 'finished').slice(0, 12);
     if (failed.length) say(`- first failures: ${failed.map((r) => `seed ${r.seed} ${r.outcome} at ${Math.round(r.distance)} m`).join('; ')}`);

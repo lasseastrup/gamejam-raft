@@ -9,6 +9,7 @@ const ENDINGS: Record<Outcome, { title: string; line: string }> = {
   stuck: { title: 'Stuck', line: 'The raft ran aground and stayed there.' },
   sunk: { title: 'Sunk', line: 'More aboard than the floats could hold: the raft went under.' },
   capsized: { title: 'Capsized', line: 'The raft tipped over.' },
+  wrecked: { title: 'Wrecked', line: 'The rocks broke the raft apart.' },
   outside: { title: 'Lost the river', line: 'The raft left the water. That should not happen: please send the replay.' },
   broken: { title: 'Something broke', line: 'The simulation hit an impossible state. Please send the replay.' },
 };

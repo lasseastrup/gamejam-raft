@@ -13,3 +13,4 @@ export { RAPIER };
 export type World = InstanceType<typeof RAPIER.World>;
 export type RigidBody = InstanceType<typeof RAPIER.RigidBody>;
 export type Collider = InstanceType<typeof RAPIER.Collider>;
+export type ContactManifold = InstanceType<typeof RAPIER.TempContactManifold>;

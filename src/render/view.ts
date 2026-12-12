@@ -74,7 +74,7 @@ export class View {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.sky = new SkyRig(this.renderer, this.scene, quality.shadowMapSize);
     this.ripples = waterNormalTexture(quality.waterNormalSize);
-    this.scene.add(this.raft.group, this.standIn.group);
+    this.scene.add(this.raft.group, this.raft.loose, this.standIn.group);
     this.resize();
   }
 
@@ -125,6 +125,7 @@ export class View {
     this.p.set(pa[0] + (pb[0] - pa[0]) * a, pa[1] + (pb[1] - pa[1]) * a, pa[2] + (pb[2] - pa[2]) * a);
     this.q.fromArray(prev.raft.q).slerp(this.q2.fromArray(next.raft.q), a);
     this.raft.setRaft(next.raft);
+    this.raft.setLoose(prev.loose, next.loose, a);
     this.raft.setTiller(prev.tiller, next.tiller, a, time);
     this.raft.group.position.copy(this.p);
     this.raft.group.quaternion.copy(this.q);

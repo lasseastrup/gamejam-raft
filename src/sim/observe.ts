@@ -3,6 +3,7 @@
 import type { RiverField } from './river/field.ts';
 
 export interface RaftObservation {
+  /** The middle of its deck (of the cells it still has), in the world. */
   x: number;
   y: number;
   z: number;
@@ -19,7 +20,11 @@ export interface RaftObservation {
   /** The water's speed at the raft. */
   flowSpeed: number;
   cells: number;
-  /** m: the hull's width and length. */
+  /** Cells broken off or carried off with them so far this run. */
+  cellsLost: number;
+  /** 0 to 1: the most worn cell's HP as a share of its piece's. */
+  weakest: number;
+  /** m: the hull's width and length, across the cells it still has. */
   beam: number;
   length: number;
   /** Degrees: the right side down (+) or up (-), and the bow down (+) or up (-). */

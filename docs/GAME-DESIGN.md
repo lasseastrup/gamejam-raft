@@ -153,11 +153,16 @@ and enough waterline at the sides to stand on them.
   than everything could hold up fully under, the raft sinks.
 - **Weight.** The bear (120 kg) and the cargo tilt the raft toward wherever they stand, and loose cargo slides
   downhill. The bear setting off or stopping shoves the raft the other way, by its share of the weight.
-- **Damage.** A cell at 0 HP breaks free as a **loose piece** (with 60 % of its HP) that floats beside the raft.
-  Anything no longer connected to the tiller's cell breaks free with it. Loose pieces and driftwood can be grabbed
-  from the edge (1.5 m reach) or after jumping in, then placed again.
+- **Damage.** A knock against rock or a bank costs the cell that took it HP by how fast it hit (§10). A raft pinned
+  on rock by the current wears down for as long as it stays there: its lashings work loose, and the cells pressed
+  share the wear. A cell at 0 HP breaks free as a **loose piece** (with 60 % of its HP) that floats off with the
+  current. Anything no longer connected to the tiller's cell breaks free with it, as one chunk. If the tiller's own
+  cell breaks, the raft keeps its biggest part and the bear sets the oar up again at its stern. Loose pieces drift
+  through the raft rather than jam against it. Loose pieces and driftwood can be grabbed from the edge (1.5 m reach)
+  or after jumping in, then placed again (M3b). A worn cell shows it: its logs spread and skew, its planks lift, and
+  a battered one loses a plank or a beam.
 - **The run ends** when the raft sinks (its deck's middle 40 cm under), capsizes (past 70° for a second), or has
-  fewer than 4 cells left.
+  fewer than 4 cells left (`wrecked`).
 
 ## 5. The river
 
@@ -197,8 +202,8 @@ packages that are not netted).
   them, idles in their wake and churns white beside them, and the raft hits them.
 - **A line through every boulder field.** A 7 m way between boulders, enough for the 3 m starter raft, weaves across
   the channel. It crosses no faster than a raft ferrying at 0.3 m/s can follow while the water carries it, so in
-  rapids it weaves gently. Off the line a raft can be pinned between two boulders, and the run is over (`stuck`)
-  until damage and breaking arrive.
+  rapids it weaves gently. Off the line a raft can be pinned between two boulders, and the current then wears it
+  down until it breaks free or is wrecked.
 - **Ferrying.** Measured on the starter raft in a 1.5 m/s glide, held 45° to the current: rowing ahead crosses at
   0.44 m/s, and back-rowing crosses at 0.53 m/s while drifting a quarter as far down the river. In fast water only
   back-ferrying works, as rafters know: where the river speeds up into rapids the raft lags the water, and rowing
@@ -323,6 +328,7 @@ All of these live in `src/sim/rules/` and are tuned with bots and the owner. The
 | The bear's weight on the deck | 120 kg |
 | Reach / throw range | 1.5 m / 9 m. A full charge takes 0.5 s; aim snaps within 20°. |
 | Rock damage to a cell | 4 × max(0, v − 1)² with v the impact speed in m/s: a 3 m/s knock does 16, a 5 m/s hit 64 |
+| Strain on a pinned raft | 5 HP a second for every kN the rocks hold it back with beyond 1.5 kN, shared by the cells pressed. Pinned square on a boulder in 3.5 m/s water, the starter raft loses its knocked bow cell about 2 s later, and the cells beside it about 6 s after that. |
 | Starting coins | 20 |
 | Shop prices | log 8, barrel 12, plank 6, net 10, bumper 10, lantern 8, anchor 20, sail 25 |
 | Floating crate | 5–15 coins |

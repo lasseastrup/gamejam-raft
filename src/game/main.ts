@@ -13,12 +13,13 @@ import { TouchControls } from './touch.ts';
 
 captureErrors();
 
-/** How the raft sits in the water, for the debug panel. */
+/** How the raft sits in the water and how worn it is, for the debug panel. */
 function afloat(o: Observation): string {
   const r = o.raft;
   return `heel ${r.heel.toFixed(1)}° · trim ${r.trim.toFixed(1)}° · freeboard ${(r.freeboard * 100).toFixed(0)} cm\n` +
     `${r.mass.toFixed(0)} kg aboard · floats ${(r.load * 100).toFixed(0)} % in · bear ${o.rider.x.toFixed(1)}, ${o.rider.z.toFixed(1)}` +
-    (o.rider.steering ? ' at the helm' : '');
+    (o.rider.steering ? ' at the helm' : '') +
+    `\n${r.cells} cells${r.cellsLost ? ` (${r.cellsLost} lost)` : ''} · weakest at ${(r.weakest * 100).toFixed(0)} % HP`;
 }
 
 async function boot(): Promise<void> {

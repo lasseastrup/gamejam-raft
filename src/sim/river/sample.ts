@@ -1,5 +1,6 @@
-// The hand-made sample river: about 480 m with a glide, a bend, a wide pool, narrows that run fast, and a calm end.
-// M0's raft drifts down it, M1's water lab is built on it, and tests use it until the generator (M3a) exists.
+// Hand-made rivers. The sample river: about 480 m with a glide, a bend, a wide pool, narrows that run fast, and a calm
+// end; M1's water lab is built on it, and the bend and narrows scenarios start on it. The rock river: a straight chute
+// with one big boulder in it, for watching (and testing) what rock does to a raft.
 import { PolylineRiver, type RiverSpec } from './polyline.ts';
 
 export const SAMPLE_RIVER: RiverSpec = {
@@ -17,6 +18,25 @@ export const SAMPLE_RIVER: RiverSpec = {
   surfaceY: 0,
   boulders: [],
 };
+
+/** 300 m straight and 20 m wide, running about 3.5 m/s down the middle, with a 1.5 m boulder in the middle at 80 m. */
+export const ROCK_RIVER: RiverSpec = {
+  name: 'rock',
+  points: [[0, 20], [0, -280]],
+  width: [[0, 20]],
+  depth: [[0, 2]],
+  discharge: 93,
+  slope: 0.004,
+  surfaceY: 0,
+  boulders: [{ x: 0, z: -60, r: 1.5, s: 80, d: 0 }],
+};
+
+let rock: PolylineRiver | null = null;
+
+export function rockRiver(): PolylineRiver {
+  rock ??= new PolylineRiver(ROCK_RIVER);
+  return rock;
+}
 
 let shared: PolylineRiver | null = null;
 

@@ -1,11 +1,16 @@
 // The raft as one rigid body: a collider per cell, each carrying exactly its pieces' mass and inertia (raft/hull.ts),
-// the tiller's post on the stern edge, any ballast lashed to the deck, and whoever stands on it. Building and breaking
-// arrive in M3a (docs/GAME-DESIGN.md §4).
+// the tiller's post on the stern edge, any ballast lashed to the deck, and whoever stands on it. Its cells sit on a
+// fixed grid of slots (j * cols + i, row 0 at the bow), so a cell keeps its place in the raft's frame while others
+// break off: rock wears cells down (raft/damage.ts), a cell at 0 HP breaks free with whatever no longer holds to the
+// tiller (raft/breakup.ts), and the raft carries on with the rest (docs/GAME-DESIGN.md §4).
 import { quatOfYaw } from '../core/frames.ts';
 import { HullWater } from '../physics/water.ts';
 import { type Collider, RAPIER, type RigidBody, type World } from '../physics/rapier.ts';
-import { BALLAST, BODY, TILLER } from '../rules/raft.ts';
-import { cellBox, cellMass, buildHull, type Hull } from './hull.ts';
+import { type PieceName, pieceByLetter, PIECES } from '../rules/pieces.ts';
+import { BALLAST, BODY, CELL, DAMAGE, TILLER } from '../rules/raft.ts';
+import { breakUp } from './breakup.ts';
+import type { SlotCollider } from './damage.ts';
+import { buildHull, cellAt, cellBox, cellMass, type Hull } from './hull.ts';
 import { Tiller } from './tiller.ts';
 
 export interface RaftPose {
@@ -23,25 +28,126 @@ export interface Ballast {
   kg: number;
 }
 
+/**
+ * Cells that float off together: their layout on the raft's whole grid, so that their frame is the raft's, and each
+ * cell's HP in slot order (the order its hull lists its cells).
+ */
+export interface Fragment {
+  layout: string[];
+  hp: number[];
+}
+
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
+
+/**
+ * Collision groups (Rapier: what a collider is in the high 16 bits, what it meets in the low 16). Loose pieces pass
+ * through the raft: a cell knocked loose against a rock would otherwise stay wedged between the raft and the rock and
+ * hold the raft there for good, and the bear can reach for pieces from the edge (M3b). They still meet rock, the
+ * banks and each other.
+ */
+const RAFT_GROUP = 0x0001;
+const LOOSE_GROUP = 0x0002;
+export const GROUPS = {
+  raft: (RAFT_GROUP << 16) | (0xffff & ~LOOSE_GROUP),
+  loose: (LOOSE_GROUP << 16) | (0xffff & ~RAFT_GROUP),
+} as const;
+
+/** How a raft part, or a loose piece (`groups`), grips and bounces off rock. */
+function solid(desc: InstanceType<typeof RAPIER.ColliderDesc>, groups: number = GROUPS.raft): InstanceType<typeof RAPIER.ColliderDesc> {
+  return desc.setFriction(BODY.friction).setRestitution(BODY.restitution).setCollisionGroups(groups);
+}
+
+/** A collider per cell on `body`, each carrying exactly its pieces' mass and inertia, in the hull's cell order. */
+export function addCellColliders(world: World, body: RigidBody, hull: Hull, groups: number = GROUPS.raft): Collider[] {
+  return hull.cells.map((_, c) => {
+    const box = cellBox(hull, c);
+    const mass = cellMass(hull, c);
+    const com = { x: mass.com.x - box.x, y: mass.com.y - box.y, z: mass.com.z - box.z };
+    return world.createCollider(solid(RAPIER.ColliderDesc.cuboid(box.hx, box.hy, box.hz), groups)
+      .setTranslation(box.x, box.y, box.z)
+      .setMassProperties(mass.mass, com, mass.inertia, IDENTITY), body);
+  });
+}
+
+/** A layout's slots: its rows padded to one width, each slot holding its piece or null. */
+export function gridOf(layout: readonly string[]): { cols: number; rows: number; pieces: (PieceName | null)[] } {
+  const rows = layout.length;
+  const cols = Math.max(0, ...layout.map((r) => r.length));
+  const pieces: (PieceName | null)[] = [];
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      const letter = layout[j][i] ?? '.';
+      pieces.push(letter === '.' || letter === ' ' ? null : (pieceByLetter(letter)?.name ?? null));
+    }
+  }
+  return { cols, rows, pieces };
+}
+
+/** The layout of a grid's slots: its pieces' letters, `.` for none, every row the grid's full width. */
+export function layoutOf(cols: number, rows: number, pieces: readonly (PieceName | null)[]): string[] {
+  const out: string[] = [];
+  for (let j = 0; j < rows; j++) {
+    let row = '';
+    for (let i = 0; i < cols; i++) {
+      const p = pieces[j * cols + i];
+      row += p ? PIECES[p].letter : '.';
+    }
+    out.push(row);
+  }
+  return out;
+}
+
+/** The middle of a hull's cells. */
+function middleOf(hull: Hull): { x: number; z: number } {
+  let x = 0, z = 0;
+  for (const c of hull.cells) {
+    x += c.x;
+    z += c.z;
+  }
+  return { x: x / hull.cells.length, z: z / hull.cells.length };
+}
 
 export class Raft {
   readonly body: RigidBody;
-  readonly hull: Hull;
-  readonly water: HullWater;
-  readonly tiller: Tiller;
-  readonly colliders: readonly Collider[];
-  readonly ballast: readonly Ballast[];
+  /** The grid the raft was built on. */
+  readonly cols: number;
+  readonly rows: number;
+  /** Per slot: the piece there, or null where there was none or it broke off. */
+  readonly pieces: (PieceName | null)[];
+  /** Per slot: HP left. */
+  readonly hp: Float64Array;
+  hull: Hull;
+  /** The middle of the cells it has, on the deck, in its frame: where it is, as far as the river and the run go. */
+  centre = { x: 0, z: 0 };
+  water: HullWater;
+  tiller: Tiller;
+  ballast: Ballast[];
   /** kg: pieces, the tiller and ballast, without riders. */
-  readonly mass: number;
+  mass: number;
+  /** Every collider and the slot whose cell takes its knocks: cells, the post (its cell) and crates (the cell under). */
+  contacts: SlotCollider[] = [];
+  private readonly world: World;
+  private readonly cellCollider: (Collider | null)[];
+  private post: Collider;
+  private crates: Collider[];
   /** kg standing on the deck, and where. */
   private carried = { kg: 0, x: 0, z: 0 };
 
   constructor(world: World, layout: readonly string[], pose: RaftPose, ballast: readonly Ballast[] = []) {
+    this.world = world;
+    const grid = gridOf(layout);
+    this.cols = grid.cols;
+    this.rows = grid.rows;
+    this.pieces = grid.pieces;
     this.hull = buildHull(layout);
+    this.centre = middleOf(this.hull);
+    this.hp = new Float64Array(this.pieces.length);
+    this.pieces.forEach((p, s) => {
+      if (p) this.hp[s] = PIECES[p].hp;
+    });
     this.water = new HullWater(this.hull);
     this.tiller = new Tiller(this.hull);
-    this.ballast = ballast;
+    this.ballast = [...ballast];
     const desc = RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(pose.x, pose.y, pose.z)
       .setRotation(quatOfYaw(pose.yaw))
@@ -49,37 +155,89 @@ export class Raft {
       .setAngularDamping(BODY.angularDamping)
       .setCcdEnabled(true);
     this.body = world.createRigidBody(desc);
-    const colliders: Collider[] = [];
-    this.hull.cells.forEach((_, c) => {
-      const box = cellBox(this.hull, c);
-      const mass = cellMass(this.hull, c);
-      const com = { x: mass.com.x - box.x, y: mass.com.y - box.y, z: mass.com.z - box.z };
-      colliders.push(world.createCollider(this.solid(RAPIER.ColliderDesc.cuboid(box.hx, box.hy, box.hz))
-        .setTranslation(box.x, box.y, box.z)
-        .setMassProperties(mass.mass, com, mass.inertia, IDENTITY), this.body));
+    this.cellCollider = this.pieces.map(() => null);
+    addCellColliders(world, this.body, this.hull).forEach((collider, c) => {
+      this.cellCollider[this.slotOf(c)] = collider;
     });
-    // The tiller's post and oar weigh on the stern edge; the post is the part that can knock into things.
-    const post = this.tiller.post;
-    colliders.push(world.createCollider(this.solid(RAPIER.ColliderDesc.cuboid(0.06, 0.35, 0.06))
-      .setTranslation(post.x, 0.35, post.z - 0.06)
-      .setMass(TILLER.mass), this.body));
-    for (const b of ballast) {
+    this.post = this.addPost();
+    this.crates = this.ballast.map((b) => {
       const h = BALLAST.size / 2;
-      colliders.push(world.createCollider(this.solid(RAPIER.ColliderDesc.cuboid(h, h, h))
-        .setTranslation(b.x, h, b.z)
-        .setMass(b.kg), this.body));
-    }
-    this.colliders = colliders;
-    this.mass = this.hull.mass + TILLER.mass + ballast.reduce((s, b) => s + b.kg, 0);
+      return world.createCollider(solid(RAPIER.ColliderDesc.cuboid(h, h, h)).setTranslation(b.x, h, b.z).setMass(b.kg), this.body);
+    });
+    this.mass = this.weigh();
     this.body.recomputeMassPropertiesFromColliders();
+    this.listContacts();
   }
 
-  private solid(desc: InstanceType<typeof RAPIER.ColliderDesc>): InstanceType<typeof RAPIER.ColliderDesc> {
-    return desc
-      .setFriction(BODY.friction)
-      .setRestitution(BODY.restitution)
-      .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
-      .setContactForceEventThreshold(BODY.hitForce);
+  /** The slot of the hull's cell `c`. */
+  slotOf(c: number): number {
+    const cell = this.hull.cells[c];
+    return cell.j * this.cols + cell.i;
+  }
+
+  /** The slot under the point (x, z) on the deck, or -1. */
+  slotAt(x: number, z: number): number {
+    const c = cellAt(this.hull, x, z);
+    return c < 0 ? -1 : this.slotOf(c);
+  }
+
+  /** The slots whose cells are at 0 HP. */
+  broken(): number[] {
+    const out: number[] = [];
+    this.pieces.forEach((p, s) => {
+      if (p && this.hp[s] <= 0) out.push(s);
+    });
+    return out;
+  }
+
+  /**
+   * Breaks off the cells in `broken` (slots) and whatever no longer holds to the tiller's cell, and returns what
+   * floats away. The raft carries on with the rest: its colliders, water, mass and tiller follow, crates on a cell that
+   * left go overboard, and it keeps its pose and motion. Returns null, changing nothing, if no cell would be left.
+   */
+  breakOff(broken: readonly number[]): Fragment[] | null {
+    const anchor = this.slotAt(this.tiller.post.x, this.tiller.post.z - CELL.size / 2);
+    const split = breakUp(this.cols, this.rows, this.pieces.map((p) => p !== null), broken, anchor);
+    if (split.kept.length === 0) return null;
+    const fragments = split.loose.map((slots) => ({
+      layout: layoutOf(this.cols, this.rows, this.pieces.map((p, s) => (slots.includes(s) ? p : null))),
+      hp: slots.map((s) => (broken.includes(s) ? DAMAGE.looseHp * PIECES[this.pieces[s]!].hp : this.hp[s])),
+    }));
+    const v = this.body.linvel(), w = this.body.angvel(), com = this.body.worldCom();
+    for (const slots of split.loose) {
+      for (const s of slots) {
+        this.world.removeCollider(this.cellCollider[s]!, false);
+        this.cellCollider[s] = null;
+        this.pieces[s] = null;
+        this.hp[s] = 0;
+      }
+    }
+    this.hull = buildHull(layoutOf(this.cols, this.rows, this.pieces));
+    this.centre = middleOf(this.hull);
+    const segment = this.water.segment;
+    this.water = new HullWater(this.hull);
+    this.water.segment = segment;
+    // Crates on a cell that broke off go over the side.
+    const kept = this.ballast.map((b) => this.slotAt(b.x, b.z) >= 0);
+    this.crates.forEach((c, k) => {
+      if (!kept[k]) this.world.removeCollider(c, false);
+    });
+    this.crates = this.crates.filter((_, k) => kept[k]);
+    this.ballast = this.ballast.filter((_, k) => kept[k]);
+    if (!split.kept.includes(anchor)) {
+      // The bear sets the oar up again at the stern of what is left.
+      this.tiller = new Tiller(this.hull);
+      this.world.removeCollider(this.post, false);
+      this.post = this.addPost();
+    }
+    this.mass = this.weigh();
+    this.body.recomputeMassPropertiesFromColliders();
+    // The new centre of mass moves on as that point of the body was moving.
+    const c = this.body.worldCom();
+    const dx = c.x - com.x, dy = c.y - com.y, dz = c.z - com.z;
+    this.body.setLinvel({ x: v.x + w.y * dz - w.z * dy, y: v.y + w.z * dx - w.x * dz, z: v.z + w.x * dy - w.y * dx }, true);
+    this.listContacts();
+    return fragments;
   }
 
   /**
@@ -100,5 +258,28 @@ export class Raft {
   /** kg: the raft and everything on it. */
   get totalMass(): number {
     return this.mass + this.carried.kg;
+  }
+
+  /** The tiller's post and oar, which weigh on the stern edge; the post is the part that can knock into things. */
+  private addPost(): Collider {
+    const post = this.tiller.post;
+    return this.world.createCollider(solid(RAPIER.ColliderDesc.cuboid(0.06, 0.35, 0.06))
+      .setTranslation(post.x, 0.35, post.z - 0.06)
+      .setMass(TILLER.mass), this.body);
+  }
+
+  private weigh(): number {
+    return this.hull.mass + TILLER.mass + this.ballast.reduce((s, b) => s + b.kg, 0);
+  }
+
+  private listContacts(): void {
+    const list: SlotCollider[] = [];
+    this.cellCollider.forEach((collider, slot) => {
+      if (collider) list.push({ collider, slot });
+    });
+    const others = [{ collider: this.post, slot: this.slotAt(this.tiller.post.x, this.tiller.post.z - CELL.size / 2) }];
+    this.crates.forEach((collider, k) => others.push({ collider, slot: this.slotAt(this.ballast[k].x, this.ballast[k].z) }));
+    for (const o of others) if (o.slot >= 0) list.push(o);
+    this.contacts = list;
   }
 }

@@ -38,8 +38,10 @@ the most important document after the architecture. Commands marked with a miles
 ## 3. Headless runs and bots
 
 - **`npm run sim`** prints a line such as
-  `seed 1 helmsman drift: finished at 458.0 s, 1038/1053 m, 3 hits, hash f255a3ae24455a3e (1500 ms)` and writes the
-  run, with its events, its hashes every 50 ticks and its replay, as JSON. From M3a the line grows the run's story:
+  `seed 1 helmsman drift: finished at 468.1 s, 1038/1053 m, 0 hits, 0 cells lost, hash 392d713884c31b88 (1500 ms)`
+  and writes the run, with its events, its hashes every 50 ticks and its replay, as JSON. A hit is a knock against
+  rock that cost the raft HP (`hit` events give the closing speed, the HP lost and how many cells took it); a
+  `break` event names the cells that broke and how many cells left with them. From M3a the line grows the run's story:
   `seed 7 courier: harbour 19:12, 9/11 delivered, 3 pieces lost, 412 coins, hash 9f3c…`.
 - **A run is about 0.07 ms per tick in Node**, so a whole run down a 1 km river takes about 1.5 s, and
   `npm run balance` spreads batches over worker threads. The physical hull (about 300 buoyancy columns on the starter raft) costs little of that.
@@ -48,7 +50,8 @@ the most important document after the architecture. Commands marked with a miles
   packages, docks, clock and events. Today `raft` also says how it floats: `heel` and `trim` (degrees, right side
   and bow down positive), `freeboard` (m, the lowest deck above the water; below zero it is awash), `mass`,
   `displacement` and `load` (kg aboard, kg the hull could hold up fully under, and the share in use),
-  `yawRate` (rad/s, positive turning left, as yaw does), and `beam` and `length` (m, the hull's size). The river
+  `yawRate` (rad/s, positive turning left, as yaw does), `beam` and `length` (m, across the cells it still has),
+  `cells`, `cellsLost` and `weakest` (the most worn cell's HP as a share of its piece's). The river
   itself is in the observation: its `boulders`, and `sample`, `centre` and `heading` anywhere, as a player sees the
   water ahead. `rider` says where the bear's stand-in stands on the deck,
   whether it is `steering` (at the tiller or stepping to it), `atTiller` (holding the oar) and `nearTiller` (Use
@@ -57,13 +60,13 @@ the most important document after the architecture. Commands marked with a miles
 
   | Bot | What it does |
   |---|---|
-  | idle | Does nothing: the baseline, which proves the hazards bite. On generated rivers it drifts into rock gardens and rapids and is pinned between boulders on about 59 % of seeds. |
+  | idle | Does nothing: the baseline, which proves the hazards bite. On generated rivers it drifts into rock gardens and rapids, where pins wear it down: on 1,000 seeds it gets through on 61 %, is wrecked on 13 % and ends stuck in slow water on 26 %. |
   | helmsman | Walks to the tiller and takes it (Use), then works the oar as a player would. It plans a line 50 m ahead through the boulders, wide enough for its raft (`river/lines.ts`), and steers for where that line will be a few seconds on. Among rocks it back-ferries, the stern angled toward the line and the oar pulling back, which crosses fastest and slows the raft. In open water it rows ahead. Pinned on a rock, it back-rows and swings the stern toward the middle of the river. Everything goes through the oar's blade. |
   | courier | From M3a. The helmsman, plus it leaves the tiller in safe moments to throw at docks, net cargo, catch driftwood and patch holes. It builds from a template at landings. |
   | chaos | Random inputs from its own seeded stream, to find crashes and stuck states. |
 
 - **`npm run balance`** checks the M3a done line today: the helmsman gets through on at least 80 % of seeds and
-  the idle bot does not. With stretches, damage and deliveries (M4) it takes on the targets in
+  the idle bot does not. It reports hits and cells lost too. With stretches and deliveries (M4) it takes on the targets in
   [GAME-DESIGN §10](GAME-DESIGN.md#10-first-version-numbers). It fails if a rules change moves the outcomes out of
   range. Its report says which segment kinds the failures ended in, which is where to tune.
 
@@ -150,7 +153,8 @@ yet built.
 - **Scenarios** (`src/sim/scenarios/index.ts`) are named, hand-made starting situations: a place on the river, a
   raft layout (rows of piece letters, bow first: `L` log, `B` barrel, `D` plank deck, `.` none), optional ballast and
   where the bear stands. Most start at the top of the seed's generated river; `bend` and `narrows` are places on
-  the hand-made sample river and run there whatever the seed. Today:
+  the hand-made sample river, and `ram` on the rock river (a straight chute with one boulder), and they run there
+  whatever the seed. Today:
 
   | Scenario | What it shows |
   |---|---|
@@ -160,9 +164,10 @@ yet built.
   | `lopsided` | Logs left, planks right: lists toward the planks on its own |
   | `planks` | Planks and no floats: the deck rides 2 cm up and goes awash where the bear stands |
   | `big` | A 5 × 6 log raft, 3.8 t: the same oar turns it less than half as fast, and it bumps through the narrows |
+  | `ram` | The starter raft moving with 3.5 m/s water straight at a 1.5 m boulder: it hits at about 4 m/s (36 HP off the bow cell), the current pins it and wears cells off one by one as loose pieces, and what is left washes free (idle: 4 cells lost; the helmsman steers round it) |
   | `sinking` | The barrel raft with 1.3 t of ballast: sinks within two seconds (outcome `sunk`) |
 
-  To come with their features: `dock-throw`, `rapids-entry`, `waterfall`, `rock-hit`, `build-at-landing`,
+  To come with their features: `dock-throw`, `rapids-entry`, `waterfall`, `build-at-landing`,
   `fall-in-swim-back`, `long-jump-to-dock`. Tests, playtests, sessions and dev pages all share them
   (`?scenario=narrows`).
 - **Looking at how a raft floats:** `rp reset --scenario barrels`, `rp step 200`, `rp shot --camera deck` (low and
@@ -207,7 +212,7 @@ yet built.
 
 | Kind | What it checks |
 |---|---|
-| Unit (Node) | Today: the deterministic maths against `Math` (within 2 ulps), the RNG, input quantising and replays, the river field (spacing, flow along the channel, constant discharge, fast narrows), the river generator (`river/generate.test.ts`: every invariant of `river/invariants.ts` over 100 seeds, the same river from the same seed, every segment kind showing up, fast narrows and slow glides, a line steering round a boulder within its slope, and a boulder in a straight test channel parting the flow, idling it in its wake and churning it white), the sim (floating, drifting, the tiller: turning each way, a big raft turning slower, rowing and back-rowing, the held oar damping a spin, Use only within reach; walking, sinking, scenarios, restarts, the helmsman finishing), the hull and the water (`physics/water.test.ts`: masses and volumes, the textbook draft, lift equal to weight, barrels above logs above planks, listing toward planks, the bear's list and its push keeping the shared centre of mass). To come: docks reachable, forks and waterfalls in the generator; raft load, connectivity and breaking; cargo; economy; boons |
+| Unit (Node) | Today: the deterministic maths against `Math` (within 2 ulps), the RNG, input quantising and replays, the river field (spacing, flow along the channel, constant discharge, fast narrows), the river generator (`river/generate.test.ts`: every invariant of `river/invariants.ts` over 100 seeds, the same river from the same seed, every segment kind showing up, fast narrows and slow glides, a line steering round a boulder within its slope, and a boulder in a straight test channel parting the flow, idling it in its wake and churning it white), damage (`raft/damage.test.ts`: the knock's HP by speed; breaking up: a lone broken cell, a chunk cut off from the tiller, the biggest part kept when the tiller's own cell breaks; the `ram` scenario: the knock by its closing speed, the pin wearing cells off as loose pieces, the same breakup every time), the sim (floating, drifting, the tiller: turning each way, a big raft turning slower, rowing and back-rowing, the held oar damping a spin, Use only within reach; walking, sinking, scenarios, restarts, the helmsman finishing), the hull and the water (`physics/water.test.ts`: masses and volumes, the textbook draft, lift equal to weight, barrels above logs above planks, listing toward planks, the bear's list and its push keeping the shared centre of mass). To come: docks reachable, forks and waterfalls in the generator; cargo; economy; boons |
 | Determinism | The same seed and inputs give the same hashes twice in Node (`npm test`, `npm run sim -- --twice`), and the same in Node as in Chrome (smoke, playtest, `npm run replay -- --browser`) |
 | Controller | The numbers in [BEAR §4](BEAR.md#4-the-controller), within tolerance: reaching run speed, stopping, turning, jump heights and airtimes, the long jump's distance, the coyote and buffer windows. A bear standing on a drifting, turning, rocking raft moves less than 1 cm across it in 10 s. A bear jumping straight up from a raft in a steady current lands within 0.1 m of where it took off. Scripted inputs make the long jump from raft to dock and the dive catch. |
 | Animation | The `bear.glb` contract, foot sliding per locomotion clip at its speed, soles on the ground at rest |

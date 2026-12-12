@@ -1,7 +1,7 @@
 // The simulation: everything that decides what happens, stepped at 50 Hz from InputFrames. The page, the renderer,
 // the bots and the tools only read it (snapshot, observe, events) and feed it input.
 import { asin, cos, PI, wrapAngle } from './core/dmath.ts';
-import { EventLog } from './core/events.ts';
+import { EventLog, type SimEvent } from './core/events.ts';
 import { forwardOf, rotate, yawOfQuat } from './core/frames.ts';
 import { Hasher } from './core/hash.ts';
 import { Rng } from './core/rng.ts';
@@ -11,19 +11,23 @@ import type { Observation } from './observe.ts';
 import { buildBanks, buildBoulders } from './physics/banks.ts';
 import { initPhysics, RAPIER, type World } from './physics/rapier.ts';
 import { matrix, restDeckY } from './physics/water.ts';
+import { emptyMotion, type Knock, motionOf, Wear } from './raft/damage.ts';
+import { canStand } from './raft/hull.ts';
+import { Loose } from './raft/loose.ts';
 import { Raft } from './raft/raft.ts';
 import { Rider, riderStart } from './rider.ts';
 import { BEAR } from './rules/bear.ts';
-import { BODY, CELL, TILLER } from './rules/raft.ts';
+import { PIECES } from './rules/pieces.ts';
+import { CELL, DAMAGE, LOOSE, TILLER } from './rules/raft.ts';
 import { RUN } from './rules/run.ts';
 import { VIEW } from './rules/view.ts';
 import { GRAVITY, WATER_DENSITY } from './rules/world.ts';
 import { emptySample, type RiverField } from './river/field.ts';
 import { generatedRiver } from './river/generate.ts';
-import { sampleRiver } from './river/sample.ts';
+import { rockRiver, sampleRiver } from './river/sample.ts';
 import { DEFAULT_SCENARIO, scenario as findScenario } from './scenarios/index.ts';
 
-export type Outcome = 'finished' | 'timeout' | 'stuck' | 'sunk' | 'capsized' | 'outside' | 'broken';
+export type Outcome = 'finished' | 'timeout' | 'stuck' | 'sunk' | 'capsized' | 'wrecked' | 'outside' | 'broken';
 
 export interface SimOptions {
   seed: number;
@@ -36,9 +40,17 @@ export interface Snapshot {
   raft: {
     p: [number, number, number];
     q: [number, number, number, number];
-    cells: { i: number; j: number; x: number; z: number; kind: string }[];
+    /** Every cell on the raft, with its HP as a share of its piece's (1 is unhurt). */
+    cells: { i: number; j: number; x: number; z: number; kind: string; hp: number }[];
     ballast: { x: number; z: number; kg: number }[];
   };
+  /** Loose pieces adrift: each its own body, its cells placed in its own frame (the raft's when it broke off). */
+  loose: {
+    id: number;
+    p: [number, number, number];
+    q: [number, number, number, number];
+    cells: { i: number; j: number; x: number; z: number; kind: string; hp: number }[];
+  }[];
   /** The bear's stand-in, in the raft's frame. */
   rider: { x: number; z: number; yaw: number; speed: number; steering: boolean };
   /** The tiller's post (raft frame), the blade's swing to the right (rad), how hard it sculls aft, and if it is held. */
@@ -49,6 +61,7 @@ export interface Snapshot {
 
 const sample = emptySample();
 const under = emptySample();
+const at = { x: 0, y: 0, z: 0 };
 const tmp = { x: 0, y: 0, z: 0 };
 /** The deck's up axis tipped past the capsize limit has a smaller upward part than this. */
 const CAPSIZE_UP = cos((RUN.capsizeDegrees * PI) / 180);
@@ -62,8 +75,18 @@ export class Sim {
   tick = 0;
   outcome: Outcome | null = null;
   private readonly world: World;
-  private readonly queue: InstanceType<typeof RAPIER.EventQueue>;
   private readonly raft: Raft;
+  private readonly wear: Wear;
+  /** The raft's motion before this tick's step, for what its knocks closed at. */
+  private readonly before = emptyMotion();
+  private readonly knocks: Knock[] = [];
+  private readonly loose: Loose[] = [];
+  private looseIds = 0;
+  private cellsLost = 0;
+  /** The last hit, which knocks within DAMAGE.hitMerge of it join. */
+  private hitEvent: SimEvent | null = null;
+  /** Set when every cell left broke at once, which leaves nothing to carry on with. */
+  private wrecked = false;
   private readonly rider: Rider;
   private readonly rng: Rng;
   private viewYaw: number;
@@ -72,7 +95,6 @@ export class Sim {
   private buttons = 0;
   private slowTicks = 0;
   private tippedTicks = 0;
-  private lastHitTick = -1000;
   private disposed = false;
 
   /** Starts Rapier if it has not started, then builds the run. */
@@ -87,10 +109,9 @@ export class Sim {
     const def = findScenario(this.scenario);
     const start = def.start;
     this.rng = new Rng(this.seed, 'sim');
-    this.river = def.river === 'sample' ? sampleRiver() : generatedRiver(this.seed).river;
+    this.river = def.river === 'sample' ? sampleRiver() : def.river === 'rock' ? rockRiver() : generatedRiver(this.seed).river;
     this.world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
     this.world.timestep = DT;
-    this.queue = new RAPIER.EventQueue(true);
     buildBanks(this.world, this.river);
     buildBoulders(this.world, this.river);
     const c = this.river.centre(start.raft.s);
@@ -99,6 +120,7 @@ export class Sim {
     const x = c.x - c.tz * start.raft.d;
     const z = c.z + c.tx * start.raft.d;
     this.raft = new Raft(this.world, start.layout, { x, y: c.y, z, yaw }, start.ballast);
+    this.wear = new Wear(this.raft.pieces.length);
     const spot = start.rider ?? riderStart(this.raft);
     this.rider = new Rider(spot.x, spot.z);
     this.raft.carry(BEAR.mass, spot.x, spot.z, BEAR.inertiaAlong);
@@ -127,29 +149,111 @@ export class Sim {
     const body = this.raft.body;
     this.rider.step(input, pressed, this.viewYaw, this.raft);
     this.raft.water.apply(body, this.river);
+    for (const l of this.loose) l.water.apply(l.body, this.river);
     // At the oar the stick works it in the raft's own frame: right turns the raft right (the stern pushed left), up
     // rows ahead, down back-rows.
     this.raft.tiller.work(body, this.river, this.rider.atTiller(this.raft), -input.mx, -input.my);
-    this.world.step(this.queue);
+    motionOf(body, this.before);
+    this.world.step();
     this.tick++;
-    this.readHits();
+    this.takeDamage();
+    this.cullLoose();
     this.turnView();
     this.checkOutcome();
   }
 
-  private readHits(): void {
-    let strongest = 0;
-    this.queue.drainContactForceEvents((e) => {
-      strongest = Math.max(strongest, e.totalForceMagnitude());
-    });
-    if (strongest > 0 && this.tick - this.lastHitTick >= ticksFor(BODY.hitCooldown)) {
-      this.lastHitTick = this.tick;
-      this.events.push({ tick: this.tick, type: 'hit', force: Math.round(strongest) });
+  /** What rock did to the raft in the step just taken (raft/damage.ts), and the cells it broke. */
+  private takeDamage(): void {
+    this.knocks.length = 0;
+    this.wear.read(this.world, this.raft.contacts, this.before, this.raft.hp, this.knocks);
+    let damage = 0, speed = 0;
+    for (const k of this.knocks) {
+      damage += k.damage;
+      if (k.speed > speed) speed = k.speed;
     }
+    if (damage >= DAMAGE.hitDamage) {
+      const last = this.hitEvent;
+      if (last && this.tick - last.tick <= ticksFor(DAMAGE.hitMerge)) {
+        last.damage = round1((last.damage as number) + damage);
+        last.speed = round1(Math.max(last.speed as number, speed));
+        last.cells = (last.cells as number) + this.knocks.length;
+      } else {
+        this.hitEvent = { tick: this.tick, type: 'hit', speed: round1(speed), damage: round1(damage), cells: this.knocks.length };
+        this.events.push(this.hitEvent);
+      }
+    }
+    const broken = this.raft.broken();
+    if (broken.length) this.breakOff(broken);
+  }
+
+  /**
+   * Breaks the cells at 0 HP off the raft, with whatever no longer holds to its tiller, and floats them off as loose
+   * pieces. A bear left standing on nothing hops to the nearest cell (falling in comes with M3b).
+   */
+  private breakOff(broken: number[]): void {
+    const raft = this.raft;
+    const cells = broken.map((s) => ({ i: s % raft.cols, j: Math.floor(s / raft.cols), kind: raft.pieces[s] }));
+    const motion = motionOf(raft.body, emptyMotion());
+    const fragments = raft.breakOff(broken);
+    if (!fragments) {
+      this.wrecked = true;
+      return;
+    }
+    let lost = 0;
+    for (const f of fragments) {
+      this.loose.push(new Loose(this.world, this.looseIds++, f, raft.body, motion, raft.water.segment));
+      lost += f.hp.length;
+    }
+    this.cellsLost += lost;
+    const rider = this.rider;
+    if (!canStand(raft.hull, rider.x, rider.z, BEAR.edgeMargin)) {
+      let best = raft.hull.cells[0], bestD = Infinity;
+      for (const c of raft.hull.cells) {
+        const d = (c.x - rider.x) * (c.x - rider.x) + (c.z - rider.z) * (c.z - rider.z);
+        if (d < bestD) {
+          bestD = d;
+          best = c;
+        }
+      }
+      rider.x = best.x;
+      rider.z = best.z;
+      rider.vx = rider.vz = 0;
+      raft.carry(BEAR.mass, rider.x, rider.z, BEAR.inertiaAlong);
+    }
+    this.events.push({ tick: this.tick, type: 'break', cells, lost, left: raft.hull.cells.length });
+  }
+
+  /** Lets go of loose pieces that drifted out of range, and the oldest beyond the most kept. */
+  private cullLoose(): void {
+    if (this.loose.length === 0) return;
+    const t = this.raft.body.translation();
+    const range = LOOSE.range * LOOSE.range;
+    for (let k = this.loose.length - 1; k >= 0; k--) {
+      const p = this.loose[k].body.translation();
+      const dx = p.x - t.x, dz = p.z - t.z;
+      if (!(dx * dx + dz * dz <= range)) this.dropLoose(k);
+    }
+    while (this.loose.length > LOOSE.most) this.dropLoose(0);
+  }
+
+  private dropLoose(k: number): void {
+    this.world.removeRigidBody(this.loose[k].body);
+    this.loose.splice(k, 1);
+  }
+
+  /** Where the middle of the raft's deck is, in the world: the body's origin stays where the whole grid's was. */
+  private deck(): { x: number; y: number; z: number } {
+    const b = this.raft.body, c = this.raft.centre;
+    const t = b.translation();
+    const r = matrix(b.rotation());
+    at.x = t.x + r[0] * c.x + r[2] * c.z;
+    at.y = t.y + r[3] * c.x + r[5] * c.z;
+    at.z = t.z + r[6] * c.x + r[8] * c.z;
+    return at;
   }
 
   private turnView(): void {
-    const t = this.raft.body.translation();
+    const t = this.deck();
     this.river.sample(t.x, t.z, sample, this.raft.water.segment);
     const target = this.river.heading(sample.s + VIEW.lookAhead);
     const err = wrapAngle(target - this.viewYaw);
@@ -164,10 +268,12 @@ export class Sim {
     if (!(Number.isFinite(t.x) && Number.isFinite(t.y) && Number.isFinite(t.z) && Number.isFinite(v.x))) {
       return this.end('broken');
     }
-    this.river.sample(t.x, t.z, sample, this.raft.water.segment);
+    const middle = this.deck();
+    this.river.sample(middle.x, middle.z, sample, this.raft.water.segment);
     if (Math.abs(sample.d) > sample.halfWidth + RUN.outsideMargin) return this.end('outside');
+    if (this.wrecked || this.raft.hull.cells.length < DAMAGE.minCells) return this.end('wrecked');
     // The deck's middle well under the surface: the hull cannot hold up what is aboard.
-    if (t.y < sample.surfaceY - RUN.sinkDepth) return this.end('sunk');
+    if (middle.y < sample.surfaceY - RUN.sinkDepth) return this.end('sunk');
     const q = this.raft.body.rotation();
     const up = 1 - 2 * (q.x * q.x + q.z * q.z);
     this.tippedTicks = up < CAPSIZE_UP ? this.tippedTicks + 1 : 0;
@@ -192,9 +298,20 @@ export class Sim {
       raft: {
         p: [t.x, t.y, t.z],
         q: [q.x, q.y, q.z, q.w],
-        cells: this.raft.hull.cells.map((c) => ({ i: c.i, j: c.j, x: c.x, z: c.z, kind: c.kind })),
+        cells: this.raft.hull.cells.map((c) => ({
+          i: c.i, j: c.j, x: c.x, z: c.z, kind: c.kind, hp: share(this.raft.hp[c.j * this.raft.cols + c.i], c.kind),
+        })),
         ballast: this.raft.ballast.map((b) => ({ x: b.x, z: b.z, kg: b.kg })),
       },
+      loose: this.loose.map((l) => {
+        const lt = l.body.translation(), lq = l.body.rotation();
+        return {
+          id: l.id,
+          p: [lt.x, lt.y, lt.z],
+          q: [lq.x, lq.y, lq.z, lq.w],
+          cells: l.hull.cells.map((c, k) => ({ i: c.i, j: c.j, x: c.x, z: c.z, kind: c.kind, hp: share(l.hp[k], c.kind) })),
+        };
+      }),
       rider: { x: this.rider.x, z: this.rider.z, yaw: this.rider.yaw, speed: this.rider.speed, steering: this.rider.steering },
       tiller: {
         x: this.raft.tiller.post.x,
@@ -213,7 +330,9 @@ export class Sim {
     const t = body.translation();
     const v = body.linvel();
     const raft = this.raft;
-    this.river.sample(t.x, t.z, sample, raft.water.segment);
+    const middle = this.deck();
+    const mx = middle.x, my = middle.y, mz = middle.z;
+    this.river.sample(mx, mz, sample, raft.water.segment);
     const r = matrix(body.rotation());
     // The lowest deck above the water, cell by cell. Observing never moves the sim's search hints.
     let freeboard = Infinity;
@@ -226,9 +345,9 @@ export class Sim {
       time: this.time,
       seed: this.seed,
       raft: {
-        x: t.x,
-        y: t.y,
-        z: t.z,
+        x: mx,
+        y: my,
+        z: mz,
         yaw: yawOfQuat(body.rotation()),
         yawRate: body.angvel().y,
         vx: v.x,
@@ -239,8 +358,10 @@ export class Sim {
         halfWidth: sample.halfWidth,
         flowSpeed: Math.sqrt(sample.flowX * sample.flowX + sample.flowZ * sample.flowZ),
         cells: raft.hull.cells.length,
-        beam: raft.hull.cols * CELL.size,
-        length: raft.hull.rows * CELL.size,
+        cellsLost: this.cellsLost,
+        weakest: Math.min(...raft.hull.cells.map((c) => share(raft.hp[c.j * raft.cols + c.i], c.kind))),
+        beam: (Math.max(...raft.hull.cells.map((c) => c.i)) - Math.min(...raft.hull.cells.map((c) => c.i)) + 1) * CELL.size,
+        length: (Math.max(...raft.hull.cells.map((c) => c.j)) - Math.min(...raft.hull.cells.map((c) => c.j)) + 1) * CELL.size,
         heel: asin(Math.max(-1, Math.min(1, -r[3]))) * DEGREES,
         trim: asin(Math.max(-1, Math.min(1, r[5]))) * DEGREES,
         freeboard,
@@ -265,16 +386,20 @@ export class Sim {
 
   /** Every number the future depends on, hashed. */
   hash(): string {
-    const b = this.raft.body;
-    const t = b.translation(), q = b.rotation(), v = b.linvel(), w = b.angvel();
-    return new Hasher()
-      .num(this.tick)
-      .nums([t.x, t.y, t.z, q.x, q.y, q.z, q.w, v.x, v.y, v.z, w.x, w.y, w.z])
-      .nums([this.viewYaw, this.viewYawVel, this.slowTicks, this.tippedTicks, this.lastHitTick, this.buttons])
+    const h = new Hasher().num(this.tick);
+    const body = (b: Raft['body']) => {
+      const t = b.translation(), q = b.rotation(), v = b.linvel(), w = b.angvel();
+      h.nums([t.x, t.y, t.z, q.x, q.y, q.z, q.w, v.x, v.y, v.z, w.x, w.y, w.z]);
+    };
+    body(this.raft.body);
+    h.nums([this.viewYaw, this.viewYawVel, this.slowTicks, this.tippedTicks, this.buttons])
       .nums([this.rider.x, this.rider.z, this.rider.vx, this.rider.vz, this.rider.yaw, this.rider.steering ? 1 : 0])
-      .nums(this.rng.state())
-      .str(this.outcome ?? '')
-      .digest();
+      .nums(this.raft.hp)
+      .nums(this.wear.charged)
+      .nums(this.wear.apart)
+      .nums([this.cellsLost, this.looseIds, this.loose.length]);
+    for (const l of this.loose) body(l.body);
+    return h.nums(this.rng.state()).str(this.outcome ?? '').digest();
   }
 
   /** The raft's forward direction, for bots and the camera. */
@@ -288,9 +413,17 @@ export class Sim {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.queue.free();
     this.world.free();
   }
+}
+
+/** HP as a share of its piece's, from 0 (broken) to 1 (unhurt). */
+function share(hp: number, kind: string): number {
+  return Math.max(0, Math.min(1, hp / PIECES[kind as keyof typeof PIECES].hp));
+}
+
+function round1(x: number): number {
+  return Math.round(x * 10) / 10;
 }
 
 /** The view's forward, for code that wants "up the screen" as a world direction. */

@@ -8,7 +8,7 @@ milestone starts or ends.
 | M0 | Foundation and harness | done 2026-12-12; CI passes on GitHub, and the Pages deploy waits for Pages to be switched on |
 | M1 | The water lab | not started |
 | M2 | The bear | not started |
-| M3a | River and raft sim | started 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance` (see below) |
+| M3a | River and raft sim | started 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking (see below) |
 | M3b | The raft on the river | not started |
 | M4 | The first playable loop | not started |
 | M5 | Roguelike variety | not started |
@@ -134,6 +134,7 @@ replaces the placeholder that pushed the raft directly. Drawn: the post and the 
 helmsman now walks to the tiller and works it. It finishes the sample river in 169.6 s with 0 hits, as do the
 `bend`, `narrows`, `barrels`, `lopsided` and `planks` scenarios. The new `big` raft (5 × 6) finishes too, with
 10 bumps in the narrows. The bear's strength is tuned for play: the starter raft turns 54° in 2 s, the big one 24°.
+
 **Progress (2026-12-12): the river generator.** Every run now plays the river its seed generates
 (`src/sim/river/generate.ts`, [GAME-DESIGN §5](GAME-DESIGN.md#5-the-river)):
 - about 1 km of glides, bends, rock gardens, rapids and narrows, chained by rules, ending in a landing;
@@ -154,9 +155,24 @@ So two of the M3a done lines hold, and determinism holds (the quick run in `npm 
 twice). `npm run check` now runs `balance --quick` in place of its two headless batches. The `bend` and
 `narrows` scenarios stay on the hand-made sample river. Until damage exists, a pinned raft ends the run as `stuck`.
 
+**Progress (2026-12-12): damage and breaking.** Rock now costs the raft (`src/sim/raft/damage.ts`,
+[GAME-DESIGN §4](GAME-DESIGN.md#4-the-raft-health-cargo-bay-and-speed-in-one-grid)):
+- a knock costs the cell that took it 4 × (v − 1)² HP, v the speed at which that point of the raft closed on the rock;
+- a raft pinned by the current wears down: the force the rocks hold it back with, beyond 1.5 kN, wears the cells
+  pressed;
+- a cell at 0 HP breaks off with whatever no longer holds to the tiller (`raft/breakup.ts`), and floats on as a
+  loose piece with its own hull (`raft/loose.ts`). The raft carries on with the rest, and with fewer than 4 cells
+  it is `wrecked`;
+- worn cells look battered, and loose pieces drift off looking as they did on the raft.
+
+The `ram` scenario drives the starter raft into a boulder at 4 m/s. The knock takes 36 HP off the bow cell, the pin
+wears four cells off one by one, and what is left washes free. A pinned raft now breaks free at the price of cells
+instead of ending the run as `stuck`. On 1,000 seeds:
+- the helmsman gets through on 99.7 %; it lost a cell on 71 runs, and 2 were wrecked;
+- the idle bot gets through on 61 %. It is stuck in slow water on 26 % and wrecked on 13 %.
+
 Still to do in M3a:
 - waterfalls and forks, the last segment types of §5;
-- damage and breaking, so hits count and a pinned raft can break up;
 - cargo with nets;
 - driftwood.
 

@@ -1,0 +1,173 @@
+// What rock does to the raft (docs/GAME-DESIGN.md §4 and §10; the numbers are DAMAGE in rules/raft.ts). After each
+// physics step it reads every contact the raft's colliders have with rock or the banks. A knock costs the cell that
+// took it HP by the speed at which that point of the raft was closing on the rock before the step. A raft held against
+// rock harder than its lashings take, as when the current pins it on a boulder, strains them: the cells pressed share
+// the wear by how hard each is pressed, for as long as it lasts, so a pin wears the raft down however its load
+// spreads. Contacts with things that move (loose pieces) do no damage.
+import { DT, ticksFor } from '../core/time.ts';
+import type { Collider, ContactManifold, RigidBody, World } from '../physics/rapier.ts';
+import { DAMAGE } from '../rules/raft.ts';
+
+/** HP a knock at `speed` m/s takes off a cell. */
+export function impactDamage(speed: number): number {
+  const over = speed - DAMAGE.knockSpeed;
+  return over > 0 ? DAMAGE.impact * over * over : 0;
+}
+
+/** A body's motion before a step: its centre of mass, and how it moves there and turns. */
+export interface Motion {
+  cx: number;
+  cy: number;
+  cz: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  wx: number;
+  wy: number;
+  wz: number;
+}
+
+export function emptyMotion(): Motion {
+  return { cx: 0, cy: 0, cz: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0 };
+}
+
+/** Reads `body`'s motion into `out`. */
+export function motionOf(body: RigidBody, out: Motion): Motion {
+  const c = body.worldCom(), v = body.linvel(), w = body.angvel();
+  out.cx = c.x;
+  out.cy = c.y;
+  out.cz = c.z;
+  out.vx = v.x;
+  out.vy = v.y;
+  out.vz = v.z;
+  out.wx = w.x;
+  out.wy = w.y;
+  out.wz = w.z;
+  return out;
+}
+
+/** A collider of the raft and the slot (j * cols + i) whose cell takes what happens to it. */
+export interface SlotCollider {
+  collider: Collider;
+  slot: number;
+}
+
+/** A knock one cell took this tick: how fast it closed on the rock (m/s) and the HP it lost to that. */
+export interface Knock {
+  slot: number;
+  speed: number;
+  damage: number;
+}
+
+const normal = { x: 0, y: 0, z: 0 };
+const point = { x: 0, y: 0, z: 0 };
+const SETTLE = ticksFor(DAMAGE.settle);
+
+/**
+ * Wears a raft's cells down, slot by slot. For each it remembers the knock speed already charged while it stays in
+ * contact (the solver can take two steps over one knock, which must count once, at its hardest) and how long it has
+ * been clear of the rock.
+ */
+export class Wear {
+  readonly charged: Float64Array;
+  readonly apart: Int32Array;
+  /** Per slot: ticks it has been touching rock without a break; only a cell pressed that long is strained. */
+  readonly touching: Int32Array;
+  private readonly closing: Float64Array;
+  private readonly pressed: Float64Array;
+  private readonly touched: Uint8Array;
+  // The collider being read and the motion it had, for the callbacks below (made once, not per tick).
+  private world: World | null = null;
+  private collider: Collider | null = null;
+  private slot = 0;
+  private before: Motion = emptyMotion();
+
+  constructor(slots: number) {
+    this.charged = new Float64Array(slots);
+    this.apart = new Int32Array(slots).fill(SETTLE);
+    this.touching = new Int32Array(slots);
+    this.closing = new Float64Array(slots);
+    this.pressed = new Float64Array(slots);
+    this.touched = new Uint8Array(slots);
+  }
+
+  /**
+   * Reads the contacts of the step just taken, takes the damage off `hp` (per slot) and adds each cell's knock to
+   * `knocks`. `before` is the raft's motion before that step.
+   */
+  read(world: World, colliders: readonly SlotCollider[], before: Motion, hp: Float64Array, knocks: Knock[]): void {
+    this.closing.fill(0);
+    this.pressed.fill(0);
+    this.touched.fill(0);
+    this.world = world;
+    this.before = before;
+    for (const c of colliders) {
+      this.collider = c.collider;
+      this.slot = c.slot;
+      world.contactPairsWith(c.collider, this.visit);
+    }
+    this.world = this.collider = null;
+    let held = 0;
+    for (let s = 0; s < hp.length; s++) {
+      if (!this.touched[s]) {
+        if (this.apart[s] < SETTLE && ++this.apart[s] >= SETTLE) this.charged[s] = 0;
+        this.touching[s] = 0;
+        continue;
+      }
+      this.apart[s] = 0;
+      if (this.touching[s] < SETTLE) this.touching[s]++;
+      const v = this.closing[s];
+      if (v > this.charged[s]) {
+        const knock = impactDamage(v) - impactDamage(this.charged[s]);
+        this.charged[s] = v;
+        if (knock > 0) {
+          hp[s] -= knock;
+          knocks.push({ slot: s, speed: v, damage: knock });
+        }
+      }
+      // Strain is a steady press, so neither a knock (whose step's impulses read as an enormous force) nor the
+      // first moments after one count toward it.
+      if (this.touching[s] >= SETTLE && v <= DAMAGE.knockSpeed) held += this.pressed[s];
+      else this.pressed[s] = 0;
+    }
+    const over = held - DAMAGE.strainForce;
+    if (over <= 0) return;
+    const wear = DAMAGE.strainRate * (over / 1000) * DT;
+    for (let s = 0; s < hp.length; s++) {
+      if (this.touched[s] && this.pressed[s] > 0) hp[s] -= wear * (this.pressed[s] / held);
+    }
+  }
+
+  /** One collider the raft's collider may touch: only rock and banks (no body, or a fixed one) do damage. */
+  private readonly visit = (other: Collider): void => {
+    const parent = other.parent();
+    if (parent && !parent.isFixed()) return;
+    this.world!.contactPair(this.collider!, other, this.manifold);
+  };
+
+  /**
+   * One contact manifold: what pressed on the cell in the step (the impulses over the step's length), and how fast
+   * the raft's points in contact were closing on the rock before it, along the normal out of the raft.
+   */
+  private readonly manifold = (m: ContactManifold, flipped: boolean): void => {
+    let impulse = 0;
+    for (let k = 0; k < m.numContacts(); k++) impulse += m.contactImpulse(k);
+    if (!(impulse > 0)) return;
+    const s = this.slot;
+    this.touched[s] = 1;
+    this.pressed[s] += impulse / DT;
+    m.normal(normal);
+    // The normal points out of the manifold's first shape; flipped, that is the rock.
+    const sign = flipped ? -1 : 1;
+    const b = this.before;
+    for (let k = 0; k < m.numSolverContacts(); k++) {
+      if (!m.solverContactPoint(k, point)) continue;
+      const rx = point.x - b.cx, ry = point.y - b.cy, rz = point.z - b.cz;
+      const vx = b.vx + b.wy * rz - b.wz * ry;
+      const vy = b.vy + b.wz * rx - b.wx * rz;
+      const vz = b.vz + b.wx * ry - b.wy * rx;
+      const closing = sign * (vx * normal.x + vy * normal.y + vz * normal.z);
+      if (closing > this.closing[s]) this.closing[s] = closing;
+    }
+  };
+}

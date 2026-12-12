@@ -1,5 +1,5 @@
-// The raft's numbers. What each piece weighs and how much water it displaces is in pieces.ts; here are the grid, the
-// water's grip on the hull, and the tiller.
+// The raft's numbers. What each piece weighs, how much water it displaces and how much it takes before it breaks
+// are in pieces.ts; here are the grid, the water's grip on the hull, the tiller, and what rock does to the raft.
 
 /** m: the grid's cell, square. */
 export const CELL = { size: 1 } as const;
@@ -63,11 +63,34 @@ export const BODY = {
   angularDamping: 0.05,
   friction: 0.6,
   restitution: 0.15,
-  /** A bank or rock pushing on the raft harder than this (N) is a hit. */
-  hitForce: 2500,
-  /** s between two hit events. */
-  hitCooldown: 0.5,
 } as const;
+
+/**
+ * What rock does to the raft (docs/GAME-DESIGN.md §4 and §10, raft/damage.ts). A knock against a boulder or a bank
+ * costs the cell that took it `impact` × (v − `knockSpeed`)² HP, v the speed (m/s) at which that point of the raft
+ * closed on the rock: a 3 m/s knock does 16, a 5 m/s hit 64, and a log cell has 60. A raft held against rock harder
+ * than its lashings take (`strainForce`, N, over all its cells), as when the current pins it on a boulder, has them
+ * work loose: it loses `strainRate` HP a second for every kN beyond, shared by the cells pressed as they are pressed.
+ * At 0 HP a cell breaks free as a loose piece with `looseHp` of its piece's HP, and whatever no longer holds to the
+ * tiller's cell breaks free with it.
+ */
+export const DAMAGE = {
+  impact: 4,
+  knockSpeed: 1,
+  strainForce: 1500,
+  strainRate: 5,
+  /** s clear of the rock after which a cell's next knock counts in full (one knock the solver takes two steps over counts once). */
+  settle: 0.3,
+  /** A knock taking at least this much HP is a hit (an event and a count); hits within `hitMerge` s are one hit. */
+  hitDamage: 1,
+  hitMerge: 0.25,
+  looseHp: 0.6,
+  /** A raft left with fewer cells than this is wrecked, and the run ends. */
+  minCells: 4,
+} as const;
+
+/** Loose pieces adrift: the most kept at once (the oldest goes first), and how far (m) one may drift from the raft. */
+export const LOOSE = { most: 24, range: 150 } as const;
 
 /** m: the side of a ballast crate (a dead weight on the deck, for trying loads until M3 brings cargo). */
 export const BALLAST = { size: 0.6 } as const;

@@ -28,7 +28,7 @@ const INVARIANT_OUTCOMES = new Set(['broken', 'outside']);
 
 const line = (r: RunResult) =>
   `seed ${r.seed} ${r.bot} ${r.scenario}: ${r.outcome ?? 'unfinished'} at ${r.seconds.toFixed(1)} s, ` +
-  `${Math.round(r.distance)}/${Math.round(r.riverLength)} m, ${r.hits} hits, hash ${r.hash} (${Math.round(r.ms)} ms)`;
+  `${Math.round(r.distance)}/${Math.round(r.riverLength)} m, ${r.hits} hits, ${r.cellsLost} cells lost, hash ${r.hash} (${Math.round(r.ms)} ms)`;
 
 for (const seed of seeds) {
   const r = await runHeadless({ seed, bot, scenario }, now);
@@ -57,7 +57,8 @@ if (seeds.length > 1) {
   const table = [...by.entries()].sort().map(([k, n]) => `${k} ${n} (${Math.round((100 * n) / results.length)} %)`);
   const avg = (f: (r: RunResult) => number) => results.reduce((a, r) => a + f(r), 0) / results.length;
   console.log(`${results.length} runs, ${bot}, ${scenario}: ${table.join(', ')}`);
-  console.log(`  mean ${avg((r) => r.seconds).toFixed(1)} s, ${Math.round(avg((r) => r.distance))} m, ${avg((r) => r.hits).toFixed(1)} hits; ` +
+  console.log(`  mean ${avg((r) => r.seconds).toFixed(1)} s, ${Math.round(avg((r) => r.distance))} m, ${avg((r) => r.hits).toFixed(1)} hits, ` +
+    `${avg((r) => r.cellsLost).toFixed(1)} cells lost; ` +
     `${Math.round(avg((r) => r.ms))} ms per run`);
   const file = join(out, `batch-${bot}-${scenario}.json`);
   writeFileSync(file, JSON.stringify(results.map(({ events: _e, replay: _r, hashes: _h, ...rest }) => rest), null, 1));

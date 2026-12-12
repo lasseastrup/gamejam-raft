@@ -107,8 +107,11 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
 - **Raft.** One dynamic Rapier body with one collider per cell: a flat-topped box from the cell's lowest part to the
   deck, so the bear walks smoothly over logs whose roundness is only drawn. Each collider carries exactly its
   pieces' mass, centre and inertia, worked out from their parts (`raft/hull.ts`, `cellMass`), not a density.
-  Adding or losing a cell updates the mass, and a broken cell becomes its own body. The body's origin is the middle
-  of the deck's top; the raft's frame has x to the right and z toward the stern.
+  The body's origin is the middle of the deck's top; the raft's frame has x to the right and z toward the stern.
+  The cells sit on a grid of slots fixed for the raft's life (`j * cols + i`, row 0 at the bow, `raft/raft.ts`),
+  so a cell keeps its place in that frame while others break off. Breaking a cell removes its collider, rebuilds
+  the hull and its water from the cells left, recomputes the mass (Rapier, from the colliders) and keeps the body's
+  motion; if the tiller's cell went, the tiller moves to the stern of what is left.
 - **Buoyancy is physical** (the owner's decision, [DECISIONS](DECISIONS.md)). `buildHull` turns the layout into the
   pieces' parts (`rules/pieces.ts`: logs, sealed barrels, plank boards, each a box or a lying cylinder of real size
   and mass) and cuts every part into upright **columns** about 0.5 m apart, four across a cylinder, each as tall as
@@ -139,13 +142,24 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   (`Rider.atTiller`): Use within `TILLER.reachToUse` takes it, and the stand-in steps there.
 - **Sinking and capsizing.** A raft whose deck's middle is `RUN.sinkDepth` under the surface has sunk; one tipped past
   `RUN.capsizeDegrees` for `capsizeSeconds` has capsized. Both end the run (`rules/run.ts`).
-- **Rocks and banks.** Static colliders built from the field: balls or convex hulls for boulders, capsules along
-  the banks. Contact-force events turn into damage on the cell that was hit. Today (M0) the banks are static boxes
-  every 3 m on both sides (`physics/banks.ts`) and a hit is only counted.
+- **Rocks and banks.** Static colliders built from the field (`physics/banks.ts`): a pillar for each boulder, from
+  below the bed to above any deck, and boxes every 3 m along both banks.
+- **Damage** (`raft/damage.ts`, numbers in `DAMAGE`, [GAME-DESIGN §4](GAME-DESIGN.md#4-the-raft-health-cargo-bay-and-speed-in-one-grid)).
+  After each step it reads the contacts of every raft collider with a static collider (`contactPairsWith`, then
+  `contactPair`'s manifolds). A **knock** costs the cell 4 × (v − 1)² HP, v the fastest closing speed at the
+  manifold's solver contact points, from the raft's motion before the step; a cell is charged once per contact, at
+  its hardest, since the solver can take two steps over one knock. **Strain**: the force the rocks hold the raft back
+  with (the contacts' impulses over the step, on cells pressed for 0.3 s and not being knocked) wears the cells
+  pressed, shared by how hard each is pressed, beyond what the lashings take. A cell at 0 HP breaks off with
+  whatever no longer holds to the tiller's cell (`raft/breakup.ts`), and fewer than 4 cells left is `wrecked`.
+- **Loose pieces** (`raft/loose.ts`). What breaks off floats on as its own body, with its own hull and
+  `HullWater`, starting where it was and moving as that part of the raft moved. Collision groups let loose pieces
+  pass through the raft (a piece knocked loose against a rock would otherwise wedge the raft there for good); they
+  meet rock, banks and each other. The sim lets go of one that drifts 150 m from the raft, or of the oldest beyond 24.
 - **Packages.** Dynamic boxes with friction on the deck. Nets hold them with fixed joints, and CCD is on while
   they are thrown.
-- **Everything afloat** (driftwood, loose pieces, lost packages) uses the same buoyancy and drag, so it drifts the
-  way the river says.
+- **Everything afloat** (loose pieces today; driftwood and lost packages to come) uses the same buoyancy and drag,
+  so it drifts the way the river says.
 - **The bear** is a kinematic capsule that rides whatever it stands on in that body's frame, and presses the deck
   with its weight ([BEAR §4](BEAR.md#4-the-controller)).
 
