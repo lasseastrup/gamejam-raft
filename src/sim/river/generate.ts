@@ -611,14 +611,16 @@ function placeWhirlpools(rng: Rng, segments: readonly Segment[], river: Polyline
 
 /**
  * Whether a whirlpool with its eye at (s, d) keeps WHIRLPOOLS.rocks m beyond its reach from every boulder, its core
- * inside the channel, and WHIRLPOOLS.clear m along the river from every jetty, fallen tree, bridge, waterfall and fork.
+ * inside the channel, its reach and WHIRLPOOLS.clear m more along the river from every jetty, fallen tree and bridge,
+ * and WHIRLPOOLS.clear m from every waterfall and fork. Only the eye kept clear of a jetty, its reach could cover the
+ * way past it (five rivers in 1,000).
  */
 function whirlpoolFits(river: PolylineRiver, s: number, d: number, core: number, reach: number): boolean {
   const near = WHIRLPOOLS.clear;
   if (Math.abs(d) + core + 1 > river.halfWidth(s)) return false;
   if (river.boulders.some((b) => hypot(b.s - s, b.d - d) < reach + b.r + WHIRLPOOLS.rocks)) return false;
-  if (river.docks.some((k) => Math.abs(k.s - s) < near + k.length / 2)) return false;
-  if (river.strainers.some((st) => s > st.s0 - near && s < st.s1 + near)) return false;
+  if (river.docks.some((k) => Math.abs(k.s - s) < near + reach + k.length / 2)) return false;
+  if (river.strainers.some((st) => s > st.s0 - near - reach && s < st.s1 + near + reach)) return false;
   if (river.bridges.some((b) => Math.abs(b.s - s) < near + reach)) return false;
   if (river.falls.some((f) => s > f.s - near && s < f.s + FALLS.boil + near)) return false;
   return !river.forks.some((f) => s > f.s0 - near && s < f.s1 + near);

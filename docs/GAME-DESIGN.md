@@ -296,7 +296,7 @@ packages that are not netted).
   keeps 20 m from jetties, fallen trees, boulders, waterfalls and forks. Masts come with M5 and will meet the deck.
 - **Whirlpools** (`WHIRLPOOLS`, M5). Where fast water (rapids, a narrows, a rock garden or a waterfall) spills into a
   glide or a bend, the slack water 10–45 m below can turn into a whirlpool: about one a river, more often further
-  down (one in six first stretches, three in ten second ones, half of third ones). It sits 35–50 % of the way from
+  down (one in eight first stretches, one in five second ones, more than half of third ones). It sits 35–50 % of the way from
   the middle to a bank, on the inside of a bend. Its core, 2.4–3 m across the eye, turns solid at 1–1.3 times the
   water's own speed (1.4–2.6 m/s); outside it the swirl falls off with distance and fades out at 2.6 cores. Within
   that reach the river's own flow is halved toward the eye, the side facing the river's middle runs downstream (so
@@ -305,8 +305,8 @@ packages that are not netted).
   into it. A raft carried through the eye is swung round (on the `whirlpool` scenario about 200° in 8 s) and comes
   out below; one caught on the bank side turns longer, and a small, slow whirlpool can hold it circling for most of a
   minute. The stuck rule spares a raft inside a whirlpool's reach, and the helmsman keeps a metre off the core. A
-  whirlpool keeps 15 m from jetties, fallen trees, bridges (beyond its reach), waterfalls' boils and forks, keeps
-  its reach and 2 m more from boulders, and always leaves a clear line past it.
+  whirlpool keeps 15 m beyond its reach from jetties, fallen trees and bridges, 15 m from waterfalls' boils and
+  forks, keeps its reach and 2 m more from boulders, and always leaves a clear line past it.
 - **Beaver dams** (`DAMS`, M5). In a fork below the first stretch (four in ten in the second, seven in ten in the
   third), beavers may have dammed the slow channel 25–45 % of the way along the island. The pond behind the dam
   barely moves (it lets through 8 % of the river) and the rest runs down the fast channel, deeper and as fast as

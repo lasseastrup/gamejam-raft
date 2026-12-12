@@ -180,11 +180,12 @@ export const BRIDGES = {
  * current, which it stills by `hold` at its eye (fading out as its turning does), so what it catches goes round with
  * it a while before the river carries it on. Its surface dips toward the eye by `dip` of the hollow the turning water
  * would make (v²/g), and it churns white round the core's edge. Its eye keeps `rocks` m
- * beyond its reach from any boulder and `clear` m along the river from jetties, fallen trees, bridges, waterfalls and
- * forks, and the way past keeps `avoid` m off its core.
+ * beyond its reach from any boulder, its reach and `clear` m more along the river from jetties, fallen trees and
+ * bridges (so the way past each of them is clear of it), and `clear` m from waterfalls and forks; the way past keeps
+ * `avoid` m off its core.
  */
 export const WHIRLPOOLS = {
-  chance: [0.3, 0.55, 0.8],
+  chance: [0.55, 1, 0.85],
   zone: [10, 45],
   across: [0.35, 0.5],
   core: [2.4, 3],
