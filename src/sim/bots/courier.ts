@@ -26,14 +26,19 @@ import type { Bot } from './index.ts';
  * `facing` degrees (turning it with a `nudge` of the stick), after holding Throw for `wind` ticks (moored, it casts
  * off no sooner than `settle` ticks after its last throw, which may still land), and
  * stands still for `follow` ticks while the throw goes. It fetches a package from where it is in reach by `grabMargin`
- * m and the others out of reach by as much, and puts one down facing the spot within `aimDown` degrees; at a mooring
- * it tries `tidyTries` times to net what lies loose. The
- * boons it likes best come first in `boons`; it keeps `spare` coins before buying what it can do without.
+ * m and the others out of reach by as much, or further off by as much or `coneMargin` degrees out of the cone Grab
+ * looks in; after taking the wrong one `wrongGrabs` times at a mooring it gives up on what is owed there. It puts
+ * one down facing the spot within `aimDown` degrees; at a mooring
+ * it tries `tidyTries` times, for `tidyTicks` ticks at most, to net what lies loose. The
+ * boons it likes best come first in `boons`; it keeps `spare` coins before buying what it can do without. The bear
+ * turns only as it moves, so one pushing against a package cannot turn toward it: after `stall` ticks of that the
+ * courier steps back for `back` ticks and turns with room. Holding something `stowTicks` ticks without finding where
+ * to put it, it puts it down wherever it faces on the deck.
  */
 const COURIER = {
   gap: 1, mooringGap: 0.2, approach: 45, pull: 0.4, finalIn: 15, leave: 18, leavePost: 5, pass: 7, passMoor: 3,
   near: 2.2, far: 7.5, farMoored: 9, deckIn: 0.8, facing: 10, nudge: 0.12, wind: 4, follow: 20, settle: 100,
-  grabMargin: 0.1, aimDown: 15, tidyTries: 6, spare: 20,
+  grabMargin: 0.1, coneMargin: 15, wrongGrabs: 8, aimDown: 15, tidyTries: 6, tidyTicks: 750, spare: 20, stall: 6, back: 12, stowTicks: 400,
   boons: ['tar', 'beaver', 'strong', 'sticky', 'honey', 'double', 'lucky'] as readonly BoonId[],
 } as const;
 
@@ -58,8 +63,22 @@ export function courier(): Bot {
   let aimAt: Spot | null = null;
   let tidied = 0;
   let tidyAt = -1;
+  let tidyUntil = -1;
   let mapTick = -1;
   let mapCache: DeckMap | null = null;
+  /** Turning: the yaw last tick, ticks pushed without turning, and where it steps back to (till `backUntil`). */
+  let lastYaw = 0;
+  let faceTick = -1;
+  let stall = 0;
+  let backTo: Spot | null = null;
+  let backUntil = -1;
+  /** Wrong packages taken (to get at the one wanted) at the mooring it is at, and moorings it gave up delivering at. */
+  let wrongGrabs = 0;
+  const givenUp = new Set<number>();
+  /** What it is trying to put down (package id or -2), and since when. */
+  let stowFor = -1;
+  let stowTick = -1;
+  let stowSince = -1;
   /** The deck as it lies this tick (made once a tick: the courier asks for it several times). */
   const deckOf = (obs: Observation): DeckMap => {
     if (mapTick !== obs.tick || !mapCache) {
@@ -122,9 +141,12 @@ export function courier(): Bot {
     if (tidyAt !== dock.id) {
       tidyAt = dock.id;
       tidied = 0;
+      tidyUntil = -1;
+      wrongGrabs = 0;
     }
     if (obs.post.board !== null) return { ...NEUTRAL };
-    if (packagesFor(obs, dock.id).length || isCarryingFor(obs, dock.id)) return deliver(obs, dock, true);
+    if (wrongGrabs > COURIER.wrongGrabs) givenUp.add(dock.id);
+    if (!givenUp.has(dock.id) && (packagesFor(obs, dock.id).length || isCarryingFor(obs, dock.id))) return deliver(obs, dock, true);
     const tidy = tidyUp(obs);
     if (tidy) return tidy;
     // A throw still in the air may land yet: give it a moment before casting off.
@@ -251,15 +273,37 @@ export function courier(): Bot {
     if (would?.kind === 'package' && would.id === p.id) return tap(obs, BTN.GRAB);
     const map = deckOf(obs);
     const reach = CARRY.reach * (obs.post.boons.some((b) => b.id === 'sticky') ? BOON.reach : 1);
+    const margin = COURIER.grabMargin;
     const others = obs.cargo.filter((q) => q.id !== p.id && q.where === 'aboard' && q.deck);
     const own = (q: Spot) => dist(q, at) - halfOf(p.kind);
-    const alone = (q: Spot) => own(q) <= reach - COURIER.grabMargin && others.every((o) => dist(q, o.deck!) - halfOf(o.kind) > reach + COURIER.grabMargin);
-    const first = (q: Spot) => own(q) <= reach - COURIER.grabMargin && others.every((o) => dist(q, o.deck!) - halfOf(o.kind) > own(q) + COURIER.grabMargin);
-    const route = map.route(bear.x, bear.z, alone) ?? map.route(bear.x, bear.z, first) ??
-      map.route(bear.x, bear.z, (q) => own(q) <= reach - COURIER.grabMargin);
-    // There, and still something else would come first (a pile): take it, to put it by.
-    if (!route || dist(route.end, bear) < 0.15) return tap(obs, BTN.GRAB);
-    return walkTo(obs, route.next.x, route.next.z, 0.4);
+    const side = (q: Spot, o: CargoObservation) => dist(q, o.deck!) - halfOf(o.kind);
+    const alone = (q: Spot) => own(q) <= reach - margin && others.every((o) => side(q, o) > reach + margin);
+    // Facing it from q, Grab takes it if every other package in reach there and ahead is further off.
+    const cone = cos(((CARRY.ahead + COURIER.coneMargin) * PI) / 180);
+    const first = (q: Spot) => {
+      const mine = own(q);
+      if (mine > reach - margin) return false;
+      const fx = at.x - q.x, fz = at.z - q.z, fl = Math.sqrt(fx * fx + fz * fz) || 1;
+      return others.every((o) => {
+        const sd = side(q, o);
+        if (sd > reach + margin || sd > mine + margin) return true;
+        const ox = o.deck!.x - q.x, oz = o.deck!.z - q.z, ol = Math.sqrt(ox * ox + oz * oz) || 1;
+        return (ox * fx + oz * fz) / (ol * fl) < cone;
+      });
+    };
+    const route = map.route(bear.x, bear.z, alone) ?? map.route(bear.x, bear.z, first);
+    if (route && dist(route.end, bear) >= 0.15) return walkTo(obs, route.next.x, route.next.z, 0.4);
+    if (route) {
+      const w = toWorld(obs, at.x, at.z);
+      if (facingOff(obs, w[0], w[1]) > COURIER.facing) return face(obs, w[0], w[1], 0);
+    }
+    // In a pile or a crowd, with no spot to take it from: take what comes, to put it by. With nothing in reach,
+    // straight at it.
+    if (would) {
+      if (obs.tick % 2 === 0) wrongGrabs++;
+      return tap(obs, BTN.GRAB);
+    }
+    return walkTo(obs, at.x, at.z, 0.4);
   }
 
   /**
@@ -270,6 +314,17 @@ export function courier(): Bot {
     const bear = obs.bear;
     // What it carries is not on the deck, so not in the way.
     const map = deckOf(obs);
+    const holding = bear.carrying?.kind === 'package' ? bear.carrying.id : -2;
+    if (holding !== stowFor || obs.tick > stowTick + 1) {
+      stowFor = holding;
+      stowSince = obs.tick;
+    }
+    stowTick = obs.tick;
+    // Long at it: down wherever it faces, as long as that is on the deck.
+    if (obs.tick - stowSince > COURIER.stowTicks) {
+      const ax = bear.x - sin(bear.yaw - obs.raft.yaw) * CARRY.putDown, az = bear.z - cos(bear.yaw - obs.raft.yaw) * CARRY.putDown;
+      if (map.deck[map.nearest(ax, az)] && map.on(ax, az)) return tap(obs, BTN.GRAB);
+    }
     const away = (q: Spot) => !avoid || dist(q, avoid) > 1;
     const nets = obs.post.deck.nets.filter((n) => n.room > 0 && away(n)).sort((a, b) => dist(a, bear) - dist(b, bear));
     const [mx, mz] = deckMiddle(obs);
@@ -287,12 +342,13 @@ export function courier(): Bot {
     return walkTo(obs, spot.x, spot.z, 0.4);
   }
 
-  /** Moored with time to spare: what lies loose goes under a net with room, a few tries at most. */
+  /** Moored with time to spare: what lies loose goes under a net with room, a few tries and seconds at most. */
   function tidyUp(obs: Observation): InputFrame | null {
     const bear = obs.bear;
     const room = obs.post.deck.nets.some((n) => n.room > 0);
+    if (tidyUntil < 0) tidyUntil = obs.tick + COURIER.tidyTicks;
     if (bear.carrying) return room ? stow(obs) : null;
-    if (!room || tidied >= COURIER.tidyTries) return null;
+    if (!room || tidied >= COURIER.tidyTries || obs.tick > tidyUntil) return null;
     const loose = obs.cargo.filter((p) => p.where === 'aboard' && !p.netted && p.deck && owedAnywhere(obs, p.id));
     if (!loose.length) return null;
     const p = loose.sort((a, b) => dist(a.deck!, bear) - dist(b.deck!, bear))[0];
@@ -316,8 +372,41 @@ export function courier(): Bot {
    * COURIER.facing (pushing on at the deck's edge would step it over), and `buttons`.
    */
   function face(obs: Observation, wx: number, wz: number, buttons: number): InputFrame {
-    if (facingOff(obs, wx, wz) <= COURIER.facing) return { mx: 0, my: 0, buttons, aim: 0 };
-    const dx = wx - obs.bear.wx, dz = wz - obs.bear.wz;
+    const bear = obs.bear;
+    const turned = Math.abs(wrapAngle(bear.yaw - lastYaw)) > 0.005;
+    lastYaw = bear.yaw;
+    stall = obs.tick === faceTick + 1 && !turned ? stall + 1 : 0;
+    faceTick = obs.tick;
+    if (facingOff(obs, wx, wz) <= COURIER.facing) {
+      backTo = null;
+      return { mx: 0, my: 0, buttons, aim: 0 };
+    }
+    // Stepping back from what it pushed against.
+    if (backTo && obs.tick < backUntil) return { ...walkTo(obs, backTo.x, backTo.z, 0.4), buttons };
+    backTo = null;
+    if (stall > COURIER.stall) {
+      // The free point a short step away that is furthest from where it wants to face.
+      const map = deckOf(obs);
+      const [tx, tz] = toRaft(obs, wx, wz);
+      let best: Spot | null = null, bestD = -1;
+      for (let n = 0; n < map.free.length; n++) {
+        if (!map.free[n]) continue;
+        const q = map.spot(n);
+        const step = dist(q, bear);
+        const d = (q.x - tx) * (q.x - tx) + (q.z - tz) * (q.z - tz);
+        if (step >= 0.25 && step <= 0.6 && d > bestD) {
+          bestD = d;
+          best = q;
+        }
+      }
+      stall = 0;
+      if (best) {
+        backTo = best;
+        backUntil = obs.tick + COURIER.back;
+        return { ...walkTo(obs, best.x, best.z, 0.4), buttons };
+      }
+    }
+    const dx = wx - bear.wx, dz = wz - bear.wz;
     const len = Math.sqrt(dx * dx + dz * dz) || 1;
     const stick = worldToStick((dx / len) * COURIER.nudge, (dz / len) * COURIER.nudge, obs.viewYaw);
     return { mx: stick.mx, my: stick.my, buttons, aim: 0 };

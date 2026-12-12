@@ -296,9 +296,9 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
   landing: {
     name: 'landing',
-    description: 'Moving with the water 35 m above the first landing\'s trading post, with 40 coins and letters for a dock further down: moor at the post to shop, pick a boon and take contracts.',
+    description: 'Moving with the water 20 m above the first landing\'s trading post, with 40 coins and letters for a dock further down: moor at the post to shop, pick a boon and take contracts.',
     start: {
-      raft: at(14), layout: STARTER, carried: 1, near: { kind: 'post', index: 0, before: 35, out: 4 },
+      raft: at(14), layout: STARTER, carried: 1, near: { kind: 'post', index: 0, before: 20, out: 4 },
       post: { coins: 40, contracts: [{ kind: 'letters', dock: 2 }] },
     },
   },

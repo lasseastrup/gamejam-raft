@@ -200,7 +200,9 @@ export class Sim {
     // Beside a dock, if the scenario says: its s and d from the dock's.
     const nearDock = start.near ? this.river.docks.filter((k) => k.kind === start.near!.kind)[start.near.index] ?? null : null;
     const s0 = nearDock && start.near ? nearDock.s - start.near.before : start.raft.s;
-    const d0 = nearDock && start.near ? nearDock.side * (nearDock.edge - nearDock.reach - start.near.out) : start.raft.d;
+    // (kept off the banks there, should the dock's bank be further out than the river at the start).
+    const room = Math.max(0, this.river.halfWidth(s0) - 4);
+    const d0 = nearDock && start.near ? Math.max(-room, Math.min(room, nearDock.side * (nearDock.edge - nearDock.reach - start.near.out))) : start.raft.d;
     const c = this.river.centre(s0);
     const heading = this.river.heading(s0);
     const yaw = heading + start.raft.yawOffset;
