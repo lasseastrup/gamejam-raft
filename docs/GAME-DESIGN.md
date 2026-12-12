@@ -444,7 +444,8 @@ A river camera sits behind and above the raft (`src/render/camera.ts`; its yaw i
 - **Terrain.** It rises (quickly; it sinks back slowly) so the line from it to the bear's head clears the banks, and
   the lip of a fall the raft has just gone down, by 1 m. On today's rivers only the falls need it (7–13 m for about
   10 s below each one, so the raft never drops out of sight); the banks are too low to come between. Trees between
-  it and the raft thin out (a screen-door fade) instead of filling a corner of the picture.
+  it and the raft thin out (a screen-door fade) instead of filling a corner of the picture, and a low bridge's deck
+  goes see-through round the bear while the raft passes under it, so a duck under the planks stays in view.
 - **Other views.** Building, while the raft is held in the post office's slip or stopped at a landing's post: 11 m
   away, 52° up, turned toward the jetty or the post. Near a dock, from 45 m before it to 15 m past: up to 20 % wider,
   and sliding toward the basket so the throw is in view. When the bear is more than 4 m from the raft (overboard,

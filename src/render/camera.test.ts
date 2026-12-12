@@ -22,6 +22,8 @@ interface Seen {
   yawGap: number;
   /** m, the least height of the camera over the ground. */
   clearance: number;
+  /** m, the largest gap between the see-through's line (CameraRig.sight) and the line from the camera to the raft. */
+  sightGap: number;
   frames: number;
   last: number[];
 }
@@ -37,7 +39,7 @@ async function watch(seed: number, aspect: number, ticks: number, stride = 1): P
   const bot = createBot('helmsman', seed);
   const sample = emptySample();
   const target = new Vector3(), at = new Vector3(), dir = new Vector3();
-  const seen: Seen = { worstLow: 0, worstHigh: 1, worstSide: 0, yawGap: 0, clearance: Infinity, frames: 0, last: [] };
+  const seen: Seen = { worstLow: 0, worstHigh: 1, worstSide: 0, yawGap: 0, clearance: Infinity, sightGap: 0, frames: 0, last: [] };
   let prev: Snapshot = sim.snapshot();
   for (let k = 0; k < ticks && !sim.outcome; k++) {
     sim.step(bot.next(sim.observe()));
@@ -59,6 +61,10 @@ async function watch(seed: number, aspect: number, ticks: number, stride = 1): P
         const yaw = Math.atan2(-dir.x, -dir.z);
         seen.yawGap = Math.max(seen.yawGap, Math.abs(Math.atan2(Math.sin(yaw - next.viewYaw), Math.cos(yaw - next.viewYaw))));
         seen.clearance = Math.min(seen.clearance, camera.position.y - ground.height(camera.position.x, camera.position.z));
+        // The see-through ends at the bear's middle, just above the raft, in front of the camera.
+        const sight = rig.sight;
+        const length = Math.hypot(sight.x, sight.y, sight.z);
+        seen.sightGap = Math.max(seen.sightGap, sight.z < 0 && sight.w > 0 ? Math.abs(length - camera.position.distanceTo(target)) : Infinity);
         seen.frames++;
       }
       seen.last = camera.matrixWorld.toArray();
@@ -78,6 +84,7 @@ describe('the river camera', () => {
     expect(seen.worstSide).toBeLessThan(0.25);
     expect(seen.yawGap).toBeLessThan(1e-6);
     expect(seen.clearance).toBeGreaterThan(2);
+    expect(seen.sightGap).toBeLessThan(1);
   });
 
   it('keeps the raft above the thumbs on a phone held upright', async () => {

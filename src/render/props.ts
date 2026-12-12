@@ -6,7 +6,7 @@
 import {
   BufferGeometry, Color, ConeGeometry, CylinderGeometry, type DataArrayTexture, DoubleSide, Float32BufferAttribute,
   Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, type Material, MeshStandardMaterial,
-  Quaternion, Vector2, Vector3,
+  Mesh, Quaternion, Vector2, Vector3, Vector4,
 } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Rng } from '../sim/core/rng.ts';
@@ -194,6 +194,35 @@ function rockGeometry(rng: Rng): BufferGeometry {
   });
 }
 
+/**
+ * See-through round the line from the camera to the bear (`sight`: the bear's middle in view space, the radius in w,
+ * 0 for off): whatever is nearer the camera than the bear and within the radius of that line is dithered away, so a
+ * low bridge's deck does not hide the bear as the raft passes under it. Shadows stay whole.
+ */
+function seeThrough(material: Material, sight: { value: Vector4 }): void {
+  const before = material.onBeforeCompile;
+  const key = material.customProgramCacheKey;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    shader.uniforms.uSight = sight;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform vec4 uSight;`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+if (uSight.w > 0.0) {
+  float far = length(uSight.xyz);
+  vec3 line = uSight.xyz / far;
+  float along = dot(-vViewPosition, line);
+  float off = length(-vViewPosition - line * along);
+  float keep = max(smoothstep(0.6 * uSight.w, uSight.w, off), smoothstep(far - 1.5, far - 0.5, along));
+  ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.0));
+  const float bayer[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+  if (keep < (bayer[cell.x + cell.y * 4] + 0.5) / 16.0) discard;
+}`);
+  };
+  material.customProgramCacheKey = () => `${key.call(material)}-sight`;
+}
+
 /** Sway in the wind: the higher a vertex above the shape's base, the further it moves (`uWind` = time, strength). */
 function windy(material: MeshStandardMaterial, wind: { value: Vector3 }, stiffness: number, fade?: { value: Vector2 }): void {
   material.onBeforeCompile = (shader) => {
@@ -294,6 +323,7 @@ export class PropsView {
   /** x: seconds, y: strength. */
   private readonly wind = { value: new Vector3(0, 1, 0) };
   private readonly fade = { value: new Vector2(0, 0) };
+  private readonly sight = { value: new Vector4(0, 0, 0, 0) };
 
   constructor(river: RiverField, ground: Ground, counts: PropCounts, textures: DataArrayTexture, seed = 1) {
     const rng = new Rng(seed, 'render:props');
@@ -438,6 +468,9 @@ export class PropsView {
     this.disposables.push(trees);
     // The low bridges, their piers among the boulders but drawn as timber.
     const bridges = buildBridges(river, ground);
+    bridges.group.traverse((o) => {
+      if (o instanceof Mesh) seeThrough(o.material as Material, this.sight);
+    });
     this.group.add(bridges.group);
     this.disposables.push(bridges);
     // Beaver dams across forks' slow channels.
@@ -526,6 +559,12 @@ export class PropsView {
   /** Thins out trees nearer the camera than 35-75 % of `distance` (m, the camera to the raft); 0 shows them all. */
   setFade(distance: number): void {
     this.fade.value.set(0.35 * distance, 0.75 * distance);
+  }
+
+  /** The see-through round the line to the bear (CameraRig.sight); null turns it off. */
+  setSight(sight: Vector4 | null): void {
+    if (sight) this.sight.value.copy(sight);
+    else this.sight.value.set(0, 0, 0, 0);
   }
 
   dispose(): void {

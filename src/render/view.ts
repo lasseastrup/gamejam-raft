@@ -255,6 +255,7 @@ export class View {
     water?.update(time, this.sky);
     this.props?.update(time);
     this.props?.setFade(this.freeFocus ? 0 : this.rig.fadeDistance);
+    this.props?.setSight(this.freeFocus ? null : this.rig.sight);
     const post = this.post;
     post.exposure = this.sky.exposure;
     post.toneMap = LOOK.toneMap;

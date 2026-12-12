@@ -2,7 +2,7 @@
 // the sim's view yaw, exactly, so "up the screen" means the same thing to the stick and the eye; how far back, how
 // high and how far ahead it is, its smoothing and its shake are the renderer's own. They run on the sim's clock (the
 // snapshots' ticks), so a paused game holds the camera still and a stepped playtest takes the same picture every time.
-import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
+import { MathUtils, PerspectiveCamera, Vector3, Vector4 } from 'three';
 import type { EventLog, SimEvent } from '../sim/core/events.ts';
 import { DT } from '../sim/core/time.ts';
 import { emptySample, type RiverField } from '../sim/river/field.ts';
@@ -56,6 +56,11 @@ export const RIVER_CAMERA = {
    * ground and the water, and the camera `cameraClear` m; rise at `rise` rad/s, sink back at `fall`.
    */
   bank: { samples: 12, head: 1.2, clear: 1, cameraClear: 2.5, rise: 5, fall: 0.8 },
+  /**
+   * What stands between the camera and the bear and cannot be risen over (a low bridge's deck while the raft passes
+   * under it) goes see-through within `radius` m of the line to the bear's middle, `middle` m above the water.
+   */
+  sight: { middle: 0.9, radius: 2.2 },
   /** rad/s, the springs' natural frequencies: how quickly each part settles (critically damped, no overshoot). */
   smooth: { focus: 4, frame: 1.5, speed: 1, build: 1.2, lateral: 1.5 },
 } as const;
@@ -130,6 +135,8 @@ export class CameraRig {
   shakeScale = 1;
   /** m from the camera to the raft, in the river framing (0 in the tools' framings): trees nearer than about half that thin out. */
   fadeDistance = 0;
+  /** The bear's middle in the camera's view space (xyz) and the see-through radius round the line to it (w, m; 0: off). */
+  readonly sight = new Vector4();
   private readonly focusVel = new Vector3();
   private readonly goal = new Vector3();
   private readonly anchor = new Vector3();
@@ -189,6 +196,14 @@ export class CameraRig {
     this.clock = clock;
     if (this.mode === 'follow') this.follow(target, viewYaw, aspect, prev, next, dt, cut);
     else this.fixed(target, viewYaw, aspect, dt, cut);
+    if (this.mode === 'follow') {
+      const S = RIVER_CAMERA.sight;
+      this.camera.updateMatrixWorld();
+      this.sight.set(target.x, target.y + S.middle, target.z, 1).applyMatrix4(this.camera.matrixWorldInverse);
+      this.sight.w = S.radius;
+    } else {
+      this.sight.set(0, 0, 0, 0);
+    }
     this.placed = true;
     this.placedMode = this.mode;
   }
