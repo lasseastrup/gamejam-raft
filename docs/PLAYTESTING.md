@@ -149,7 +149,8 @@ yet built.
 - **`dev/river.html?seed=7`** is a top-down map of the river a seed generates, as the sim sees it: the water coloured
   by speed, the segments named at the bank, the boulders, and the line a starter raft can take through each boulder
   field. Beside it, a table of the segments (where, how long, wide, deep and fast, how far each turns) and a link to
-  play the river. Forks and docks join it when they exist. Arrows step through seeds.
+  play the river. Islands show dark green, docks, trading posts and the harbour's pier as timber footprints, and
+  the table gives each segment's stretch and which channel of a fork runs fast. Arrows step through seeds.
 
   The pages below arrive with their milestones.
 - **`dev/water.html`** (M1) is the water lab: the sample river with sliders for every water value, the times of day
@@ -178,9 +179,13 @@ yet built.
   | `knock` | The laden raft moving with 3.5 m/s water at the rock river's boulder: the netted jam jars take the jolt (4.6 m/s) and break, the loose cargo slides toward the bow and the chickens go over it; as the pin wears the cells away, the netted packages go with their cell |
   | `soaked` | Letters beside the bear at a plank raft's stern corner: the corner goes 10 cm under, and the letters float off and are ruined after 2 s wet |
   | `drop` | Jam jars dropped on the deck from 1.5 m break (a 6 m/s jolt); jam jars from 0.4 m and a parcel from 1.5 m land whole |
+  | `falls` | The starter raft moving with the water toward the falls river's 3 m waterfall: it tips over the lip nose first (about 50°), falls at up to 4.8 m/s, lands in the pool and floats on, whole |
+  | `plunge` | The laden raft over the same waterfall: the chickens and the fish go overboard, the letters and the stove slide toward the bow, and the netted packages hold and get wet |
+  | `fork` | The starter raft moving with the water square at the fork river's island: it hangs on the island's head for about 4 s, then slides off into the fast left channel and takes five knocks from its boulders (no cell lost); the helmsman takes the slow right channel without a knock |
+  | `lab` | The top of the lab river, M1's water lab: a glide, a bend, a rock garden, rapids with standing waves, a 3 m waterfall and a wide pool in 530 m. The helmsman gets through without a hit; the idle bot gets stuck in the rock garden |
   | `sinking` | The barrel raft with 1.3 t of ballast: sinks within two seconds (outcome `sunk`) |
 
-  To come with their features: `dock-throw`, `rapids-entry`, `waterfall`, `build-at-landing`,
+  To come with their features: `dock-throw`, `rapids-entry`, `build-at-landing`,
   `fall-in-swim-back`, `long-jump-to-dock`. Tests, playtests, sessions and dev pages all share them
   (`?scenario=narrows`).
 - **Looking at how a raft floats:** `rp reset --scenario barrels`, `rp step 200`, `rp shot --camera deck` (low and

@@ -33,6 +33,15 @@ describe('Sim', () => {
     sim.dispose();
   });
 
+  it('a run on a generated river ends on reaching the harbour\'s bay, not the river\'s end', async () => {
+    const run = await runHeadless({ seed: 1, bot: 'helmsman' });
+    const { generatedRiver } = await import('./river/generate.ts');
+    const g = generatedRiver(1);
+    expect(run.outcome).toBe('finished');
+    expect(run.distance).toBeGreaterThan(g.harbour);
+    expect(run.distance).toBeLessThan(g.river.length - 30);
+  });
+
   it('is carried by the current: an idle raft drifts downstream', async () => {
     const sim = await Sim.create({ seed: 1 });
     const start = sim.observe().raft.s;

@@ -2,8 +2,8 @@
 // `npm run balance` over a thousand (the M3a done line). Each check returns what is wrong, so a report can say which
 // seed broke which rule.
 import { hypot } from '../core/dmath.ts';
-import { BOULDERS, DRIFTWOOD, FOLLOWS, RIVER, SEGMENTS } from '../rules/river.ts';
-import { emptySample } from './field.ts';
+import { BOULDERS, DOCKS, DRIFTWOOD, FALLS, FOLLOWS, FORKS, RIVER, SEGMENTS, STRETCHES } from '../rules/river.ts';
+import { emptySample, type Island } from './field.ts';
 import { type GeneratedRiver, PIECE_REACH } from './generate.ts';
 import { findLine } from './lines.ts';
 
@@ -15,14 +15,28 @@ export function riverProblems(g: GeneratedRiver): string[] {
   const { river, segments } = g;
   const say = (what: string) => problems.push(`seed ${g.seed}: ${what}`);
 
-  // The chain: a glide first, a landing last, and every step one FOLLOWS allows.
-  if (segments[0].kind !== 'glide') say(`starts with ${segments[0].kind}`);
-  if (segments[segments.length - 1].kind !== 'landing') say(`ends with ${segments[segments.length - 1].kind}`);
-  for (let i = 1; i < segments.length - 1; i++) {
-    const allowed = FOLLOWS[segments[i - 1].kind].some(([kind]) => kind === segments[i].kind);
-    if (!allowed) say(`${segments[i].kind} after ${segments[i - 1].kind}`);
+  // The run: the post office's pool first, then each stretch from a glide on, every step in it one FOLLOWS allows,
+  // with a landing after it, and the harbour after the last.
+  if (segments[0].kind !== 'office') say(`starts with ${segments[0].kind}`);
+  if (segments[segments.length - 1].kind !== 'harbour') say(`ends with ${segments[segments.length - 1].kind}`);
+  if (g.stretches.length !== STRETCHES.count) say(`${g.stretches.length} stretches`);
+  for (let i = 1; i < segments.length; i++) {
+    const seg = segments[i], prev = segments[i - 1];
+    if (seg.stretch < 0) {
+      const want = i === segments.length - 1 ? 'harbour' : 'landing';
+      if (seg.kind !== want || prev.stretch < 0) say(`${seg.kind} after ${prev.kind} at ${Math.round(seg.s)} m`);
+    } else if (prev.stretch !== seg.stretch) {
+      if (seg.kind !== 'glide') say(`stretch ${seg.stretch + 1} starts with ${seg.kind}`);
+    } else if (!FOLLOWS[prev.kind].some(([kind]) => kind === seg.kind)) say(`${seg.kind} after ${prev.kind}`);
   }
-  if (river.length < RIVER.length * 0.95 || river.length > RIVER.length + 200) say(`${Math.round(river.length)} m long`);
+  for (const st of g.stretches) {
+    const length = st.s1 - st.s0;
+    if (length < STRETCHES.length[0] * 0.95) say(`stretch ${st.index + 1} is ${Math.round(length)} m long`);
+    const kinds = segments.filter((seg) => seg.stretch === st.index).map((seg) => seg.kind);
+    const ramp = STRETCHES.ramp[Math.min(st.index, STRETCHES.ramp.length - 1)];
+    for (const kind of kinds) if (ramp[kind] === 0) say(`a ${kind} in stretch ${st.index + 1}`);
+  }
+  if (Math.abs(g.harbour - segments[segments.length - 1].s) > 1e-9) say(`the harbour starts at ${Math.round(g.harbour)} m`);
 
   // Each segment carries the run's discharge at a depth within bounds, and the field runs at its speed.
   const probe = emptySample();
@@ -33,7 +47,10 @@ export function riverProblems(g: GeneratedRiver): string[] {
     const q = (2 / 3) * seg.width * seg.depth * seg.speed;
     if (Math.abs(q / g.discharge - 1) > 1e-6) say(`${seg.kind} carries ${q.toFixed(1)} of ${g.discharge.toFixed(1)} m³/s`);
     if (seg.length < 2 * RIVER.blend + 10) continue;
-    const mid = seg.s + seg.length / 2;
+    // A fork's channels run their own speeds (checked below).
+    if (seg.fork) continue;
+    // A waterfall's speed is its approach's, above the brink; the lip and the pool run as their sections say.
+    const mid = seg.fall ? seg.s + RIVER.blend + 2 : seg.s + seg.length / 2;
     const c = river.centre(mid);
     // Mid-channel the water runs 35/32 of the section's mean speed (the profile in polyline.ts), unless a boulder is near.
     river.sample(c.x, c.z, probe);
@@ -42,6 +59,86 @@ export function riverProblems(g: GeneratedRiver): string[] {
     if (!nearRock && Math.abs(speed / seg.speed - 1) > 0.12) say(`${seg.kind} at ${Math.round(mid)} m runs ${speed.toFixed(2)} m/s, not ${seg.speed.toFixed(2)}`);
   }
 
+  // Waterfalls: one in each falls segment, dropping as far as the rules allow, into a pool deep enough to land in.
+  for (const seg of segments) {
+    const inside = river.falls.filter((f) => f.s >= seg.s && f.s < seg.s + seg.length);
+    if (inside.length !== (seg.kind === 'falls' ? 1 : 0)) say(`${inside.length} waterfalls in the ${seg.kind} at ${Math.round(seg.s)} m`);
+    for (const f of inside) {
+      const drop = f.drop + FALLS.drawdown;
+      if (drop < FALLS.drop[0] - 1e-6 || drop > FALLS.drop[1] + 1e-6) say(`a ${drop.toFixed(2)} m waterfall at ${Math.round(f.s)} m`);
+      const c = river.centre(f.s + FALLS.poolDeepen + 1);
+      river.sample(c.x, c.z, probe);
+      if (probe.depth < FALLS.poolDepth[0] - 0.05) say(`the pool below the waterfall at ${Math.round(f.s)} m is ${probe.depth.toFixed(1)} m deep`);
+    }
+  }
+  // Forks: one in each fork segment, with an island between its channels, each channel carrying its share at its speed.
+  const isle: Island = { d: 0, half: 0 };
+  for (const seg of segments) {
+    const inside = river.forks.filter((f) => f.s0 >= seg.s && f.s1 <= seg.s + seg.length);
+    if (inside.length !== (seg.kind === 'fork' ? 1 : 0)) say(`${inside.length} forks in the ${seg.kind} at ${Math.round(seg.s)} m`);
+    for (const f of inside) {
+      const mid = (f.head + f.tail) / 2;
+      river.island(mid, isle);
+      if (Math.abs(isle.half - f.half) > 1e-6) say(`the island at ${Math.round(mid)} m is ${(2 * isle.half).toFixed(1)} m wide, not ${(2 * f.half).toFixed(1)}`);
+      const share = seg.fork!.left.share + seg.fork!.right.share;
+      if (Math.abs(share - 1) > 1e-9) say(`a fork's channels carry ${share.toFixed(3)} of the river`);
+      // Mid-channel on either side the water runs the channel's own speed.
+      const c = river.centre(mid);
+      for (const side of [-1, 1] as const) {
+        const ch = side < 0 ? seg.fork!.left : seg.fork!.right;
+        const d = isle.d + side * (isle.half + ch.width / 2);
+        river.sample(c.x - c.tz * d, c.z + c.tx * d, probe);
+        const nearRock = river.boulders.some((b) => Math.abs(b.s - mid) < 12) || river.docks.some((k) => Math.abs(k.s - mid) < 30);
+        const want = (ch.share * g.discharge) / ((2 / 3) * ch.width * ch.depth);
+        const speed = hypot(probe.flowX, probe.flowZ) / (35 / 32);
+        if (!nearRock && Math.abs(speed / want - 1) > 0.12) say(`a fork's channel at ${Math.round(mid)} m runs ${speed.toFixed(2)} m/s, not ${want.toFixed(2)}`);
+      }
+      const fast = f.fast < 0 ? seg.fork!.left : seg.fork!.right;
+      const slow = f.fast < 0 ? seg.fork!.right : seg.fork!.left;
+      const speedOf = (ch: typeof fast) => (ch.share * g.discharge) / ((2 / 3) * ch.width * ch.depth);
+      if (speedOf(fast) <= speedOf(slow)) say(`a fork's fast channel at ${Math.round(mid)} m runs no faster than its slow one`);
+      if (2 * f.half < FORKS.island[0] - 1e-6 || 2 * f.half > FORKS.island[1] + 1e-6) say(`a ${(2 * f.half).toFixed(1)} m island`);
+    }
+  }
+  // Docks: `perStretch` in each stretch's calm water, off the boulders and apart, a trading post at each landing and
+  // the harbour's pier; each with a line past it and an eddy in its lee.
+  for (const st of g.stretches) {
+    const docks = river.docks.filter((k) => k.kind === 'dock' && k.stretch === st.index);
+    if (docks.length !== DOCKS.perStretch) say(`${docks.length} docks in stretch ${st.index + 1}`);
+    for (const k of docks) {
+      const seg = segments.find((x) => k.s >= x.s && k.s < x.s + x.length);
+      if (!seg || seg.stretch !== st.index || (seg.kind !== 'glide' && seg.kind !== 'bend' && seg.kind !== 'fork')) say(`a dock at ${Math.round(k.s)} m in a ${seg?.kind}`);
+    }
+  }
+  for (const seg of segments) {
+    const want = seg.kind === 'landing' ? 'post' : seg.kind === 'harbour' ? 'harbour' : null;
+    const inside = river.docks.filter((k) => k.kind !== 'dock' && k.s >= seg.s && k.s < seg.s + seg.length);
+    if (inside.length !== (want ? 1 : 0) || (want && inside[0].kind !== want)) say(`${inside.length} trading posts or piers in the ${seg.kind} at ${Math.round(seg.s)} m`);
+  }
+  for (let i = 0; i < river.docks.length; i++) {
+    const k = river.docks[i];
+    if (i > 0 && river.docks[i - 1].s > k.s) say('docks out of order');
+    if (k.id !== i) say(`dock ${i} has id ${k.id}`);
+    const tip = k.edge - k.reach;
+    for (const b of river.boulders) {
+      if (Math.abs(b.s - k.s) < DOCKS.clear + k.length && k.side * b.d > tip - DOCKS.clear - b.r) say(`a boulder at ${Math.round(b.s)} m crowds the dock at ${Math.round(k.s)} m`);
+    }
+    // From the middle of the water it leaves free (to the far bank, or to the island in a fork), 15 m above it (still
+    // in its own segment), to as far below.
+    river.island(k.s - 15, isle);
+    const far = isle.half > 0 ? isle.d + k.side * isle.half : -k.side * k.edge;
+    const past = findLine(river, { from: k.s - 15, d: (k.side * (k.edge - k.reach) + far) / 2, to: Math.min(river.length, k.s + 15), clearance: STARTER_CLEARANCE, maxSlope: 0.3 });
+    if (!past.clear) say(`no clear line past the dock at ${Math.round(k.s)} m`);
+    // In its lee by the bank the water runs at most half as fast as in the middle of the water it leaves free.
+    const lee = k.s + k.length / 2 + k.reach, c = river.centre(lee);
+    const dl = k.side * (k.edge - k.reach / 2);
+    river.sample(c.x - c.tz * dl, c.z + c.tx * dl, probe);
+    const slow = hypot(probe.flowX, probe.flowZ);
+    river.island(lee, isle);
+    const open = (k.side * (k.edge - k.reach - DOCKS.beside) + (isle.half > 0 ? isle.d + k.side * isle.half : -k.side * k.edge)) / 2;
+    river.sample(c.x - c.tz * open, c.z + c.tx * open, probe);
+    if (slow > 0.5 * hypot(probe.flowX, probe.flowZ)) say(`no eddy behind the dock at ${Math.round(k.s)} m`);
+  }
   // The centreline: evenly spaced, never heading back upstream, and never so close to itself that banks overlap.
   const { x, z, step } = river.points();
   for (let i = 1; i < x.length; i++) {
@@ -68,7 +165,7 @@ export function riverProblems(g: GeneratedRiver): string[] {
   }
 
   // Boulders: in order, in fields that have them, off the banks, apart, and with a line through every field.
-  const fields = segments.filter((seg) => SEGMENTS[seg.kind].boulders > 0);
+  const fields = segments.filter((seg) => SEGMENTS[seg.kind].boulders > 0 || seg.fork);
   for (let k = 0; k < river.boulders.length; k++) {
     const b = river.boulders[k];
     if (k > 0 && b.s < river.boulders[k - 1].s) say('boulders out of order');

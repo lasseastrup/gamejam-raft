@@ -6,11 +6,11 @@ milestone starts or ends.
 | Milestone | What | Status |
 |---|---|---|
 | M0 | Foundation and harness | done 2026-12-12; CI passes on GitHub, and the Pages deploy waits for Pages to be switched on |
-| M1 | The water lab | not started |
-| M2 | The bear | not started |
-| M3a | River and raft sim | started 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets (see below) |
-| M3b | The raft on the river | not started |
-| M4 | The first playable loop | not started |
+| M1 | The water lab | started 2026-12-12: the post pipeline and the new water, on branch `m1` |
+| M2 | The bear | started 2026-12-12: the retarget pipeline, on branch `m2`; the controller on branch `bear` |
+| M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
+| M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, on branch `build` |
+| M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour), on branch `run` |
 | M5 | Roguelike variety | not started |
 | M6 | Polish | not started |
 
@@ -195,10 +195,30 @@ rule, and the renderer draws every kind of package and the nets. With the full l
 seeds, the helmsman gets through on 99.6 % and arrives with 5.6 of its 6 packages whole on average, all six on 81 %
 of its runs; the idle bot gets through on 65 %, with 2.5. Carrying, netting and throwing by hand are M3b's, pay M4's.
 
-Still to do in M3a:
-- waterfalls and forks, the last segment types of §5;
-- a raft pinned on rock that keeps bouncing off it (no contact lasting the 0.3 s strain waits for) takes no wear and
-  can stay pinned for good, though the current presses it harder than its lashings take: seed 867 laden, helmsman.
+**Progress (2026-12-12): waterfalls, standing waves and forks, the last segment types of §5.**
+- Waterfalls: some glides and bends lead to a falls segment. Its approach draws down into a lip, and the river drops
+  2–5 m into a pool half as wide again and 3.5–4.5 m deep, which boils white and slack at the foot. Nothing scripts
+  going over: past the lip the water under a cell is metres down, so the raft tips nose first, falls and lands
+  (`falls`, `plunge`). The deck must now stay under for 2 s to sink a raft, so a plunge's moment under does not.
+- Standing waves stand in fast water, 2πv²/g apart and up to 0.45 m high, and the raft pitches over them. The field
+  reports their height and phase, so the renderer draws the same waves.
+- Forks: an island parts the river into a narrow, fast, rocky channel and a wide, slow, open one (`fork`).
+- The lab river puts every kind of water into 530 m for M1's water lab (`lab`). The helmsman gets through it
+  without a hit.
+- A raft bouncing on rock now strains: a gap under 0.3 s no longer ends the contact. Seed 867 laden used to stay
+  pinned for good; now it gets through in 448.6 s.
+
+**Done (2026-12-12).** On 1,000 seeds, with every segment type of §5 (`npm run balance` at the forks commit):
+- the river invariants hold on every seed;
+- the helmsman gets through on 99.4 % (mean 427 s, 0.5 hits; 3 wrecked, 2 stuck, 1 capsized). The idle bot gets
+  through on 60 %: it is stuck on 21 % (pinned on rock or a bank), wrecked on 10 % and capsized on 8 %, mostly
+  over waterfalls;
+- determinism holds: `npm run check` plays the helmsman twice, and Chrome replays a Node run to the same hash.
+
+With the full load (`--scenario laden`), the helmsman gets through on 98.6 % and arrives with 4.7 of its 6 packages
+whole, all six on 48 % of runs. Before waterfalls and standing waves it was 5.6 and 81 %: loose packages now fly off
+over a fall and bounce over the waves, as the design means them to. The idle bot gets through on 61 %, with 2.5
+whole.
 
 ### M3b: The raft on the river
 
@@ -233,6 +253,15 @@ budget.
 - the courier reaches the harbour on 30–60 % of seeds;
 - the idle and helmsman targets hold;
 - a full run plays without errors.
+
+**Progress (2026-12-12): the run's river.** Every seed's river is now a run's: the post office's pool, three
+stretches of 240–410 m with two docks each, a landing with a trading post after each of the first two, and the
+harbour's bay at the mouth (1.0–1.4 km). The first stretch is the gentlest. Docks are plank jetties with a mooring post
+and a basket, drawn and solid. The water turns out round a jetty ahead of it, which carries drift past rather than
+pinning it on the face, and slows into an eddy in its lee. A run now ends 20 m into the harbour's bay. The invariants
+check the layout and every dock (a clear line past it, an eddy behind it) over 1,000 seeds. On the quick batch the
+helmsman gets through all 24 runs and the idle bot 75 %. When mooring comes, the stuck rule (slower than 0.15 m/s
+for 20 s) must spare a moored raft.
 
 **Owner gate: a full run is fun.**
 
