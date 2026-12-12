@@ -63,7 +63,8 @@ src/game/                       the browser: the loop, input (keyboard, gamepad,
                                 window.__game test API, URL parameters, the save, the app (title, menus, records,
                                 sound around the run), installing
 src/ui/                         HUD, title, Settings, loading screen, menu navigation and the debug menu (DOM),
-                                style.css, art.ts (the interface's SVG drawings)
+                                the run's boards, ledger and summary (screens.ts and its parts), stamps and unlocks
+                                on the save (stamps.ts), style.css, art.ts (the interface's SVG drawings)
 src/audio/                      the sound engine, the made sounds, the river's layers, the cues from the run
 dev/                            a page per part: water, bear, raft, river, hud
 tools/                          sim, balance, playtest, perf, session and rp, shots, smoke, checks, check
