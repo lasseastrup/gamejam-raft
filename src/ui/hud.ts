@@ -57,6 +57,8 @@ export class Hud {
   glyph: (action: Action) => string = () => '';
   /** Asked once, when a run's postcard is built. */
   endNote: (obs: Observation) => EndNote = () => ({ newBest: false });
+  /** Asked once too: more for the postcard, under its numbers (the run's summary: ui/summary.ts). */
+  endExtra: ((obs: Observation) => HTMLElement | null) | null = null;
   device: InputDevice = 'keyboard';
   hints = true;
   readonly pauseScreen: Screen;
@@ -200,6 +202,7 @@ export class Hud {
     if (bear.carry === 'heavy') return `Grab${g('grab')} puts it down · too heavy to throw`;
     if (bear.carrying) return `Grab${g('grab')} puts it down · hold Throw${g('throw')} to aim, let go to throw`;
     if (bear.nearTiller) return `Use${g('use')} takes the tiller`;
+    if (bear.nearUsable === 'mooring') return obs.post.moored >= 0 ? `Use${g('use')} casts off` : `Use${g('use')} ties up to the post`;
     if (obs.time > OPENING_HINT_S) return '';
     if (this.device === 'touch') return 'The stick runs · Jump, Grab and Throw · the tiller is at the stern';
     const move = this.device === 'gamepad' ? 'The stick runs' : `${g('up')}${g('left')}${g('down')}${g('right')} run`;
@@ -218,9 +221,14 @@ export class Hud {
     const note = this.endNote(obs);
     const finish = this.course ? Math.round(this.course.finish) : 0;
     const aboard = obs.cargo.filter((c) => c.where === 'aboard' && c.condition > 0).length;
-    const cargo = obs.cargo.length
-      ? `<div><dt>Parcels</dt><dd>${aboard} of ${obs.cargo.length}</dd></div>`
-      : `<div><dt>Raft</dt><dd>${obs.raft.cells} of ${obs.raft.cells + obs.raft.cellsLost}</dd></div>`;
+    // With contracts (M4), what was delivered of what was taken; else what is still aboard and whole.
+    const taken = obs.post.contracts.length;
+    const delivered = obs.post.contracts.filter((c) => c.state === 'delivered').length;
+    const cargo = taken
+      ? `<div><dt>Delivered</dt><dd>${delivered} of ${taken}</dd></div>`
+      : obs.cargo.length
+        ? `<div><dt>Parcels</dt><dd>${aboard} of ${obs.cargo.length}</dd></div>`
+        : `<div><dt>Raft</dt><dd>${obs.raft.cells} of ${obs.raft.cells + obs.raft.cellsLost}</dd></div>`;
     this.endCard.innerHTML =
       `<div class="postmark ${e.tone}">${POSTMARK}<span>${e.stamp}</span></div>` +
       `<h1>${e.title}</h1><p class="line">${e.line}</p>` +
@@ -234,6 +242,8 @@ export class Hud {
       const left = Math.max(0, finish - Math.round(obs.raft.s));
       this.endCard.querySelector('.line')!.textContent += ` ${left} m short of the harbour.`;
     }
+    const extra = this.endExtra?.(obs);
+    if (extra) this.endCard.append(extra);
     const row = el('div', 'row');
     const again = textButton('btn primary', ICONS.again, 'Go again', () => this.actions.again());
     again.dataset.sound = 'start';

@@ -1,6 +1,8 @@
 // The run laid along its river (docs/GAME-DESIGN.md §2): the post office's pool, the stretches, the landings between
 // them and the harbour's bay. The run's phase is the section the raft is in, once it has left the post office.
+import type { RiverField } from '../river/field.ts';
 import type { GeneratedRiver } from '../river/generate.ts';
+import { RUN } from '../rules/run.ts';
 
 export type SectionKind = 'office' | 'stretch' | 'landing' | 'harbour';
 
@@ -39,4 +41,15 @@ export function sectionAt(sections: readonly Section[], s: number): Section {
 /** Where the post office's pool ends: past it a raft that started afloat in the pool has left the post office. */
 export function officeEnd(sections: readonly Section[]): number {
   return sections[0].kind === 'office' ? sections[0].s1 : 0;
+}
+
+/**
+ * Where arriving counts (m along the river): past the harbour's pier, so the last deliveries can be made there (by
+ * throw, or moored, which arrives once nothing more is owed there); on a hand-made river, near its end. The HUD's
+ * river strip draws the same line (ui/course.ts).
+ */
+export function finishLine(river: RiverField, generated: GeneratedRiver | null): number {
+  if (!generated) return river.length - RUN.finishMargin;
+  const pier = river.docks.find((k) => k.kind === 'harbour');
+  return pier ? Math.min(river.length - RUN.finishMargin, pier.s + pier.length / 2 + RUN.pastPier) : generated.harbour + RUN.harbourIn;
 }

@@ -13,6 +13,7 @@ import { DT, secondsFor, ticksFor } from './core/time.ts';
 import { choiceOf, type InputFrame, quantize } from './input.ts';
 import type { Observation } from './observe.ts';
 import { buildBanks, buildBoulders, buildBridges, buildDams, buildDocks, buildIslands, buildStrainers } from './physics/banks.ts';
+import { finishLine } from './post/map.ts';
 import { Post, type PostSnapshot } from './post/post.ts';
 import { type RunSummary, unlockSet } from './post/stamps.ts';
 import { initPhysics, RAPIER, type World } from './physics/rapier.ts';
@@ -31,7 +32,7 @@ import { DRIFTWOOD } from './rules/river.ts';
 import { RUN } from './rules/run.ts';
 import { VIEW } from './rules/view.ts';
 import { GRAVITY, WATER_DENSITY } from './rules/world.ts';
-import { type Dock, emptySample, type RiverField } from './river/field.ts';
+import { emptySample, type RiverField } from './river/field.ts';
 import { type Driftwood, generatedRiver, luckyDriftwood } from './river/generate.ts';
 import { HAND_MADE } from './river/sample.ts';
 import { DEFAULT_SCENARIO, scenario as findScenario, type ScenarioDriftwood, type ScriptStep } from './scenarios/index.ts';
@@ -185,7 +186,7 @@ export class Sim {
     this.generated = generated;
     this.river = def.river ? HAND_MADE[def.river]() : generated!.river;
     this.driftwood = def.driftwood ? placeDriftwood(this.river, def.driftwood) : generated?.driftwood ?? [];
-    this.finishS = finishOf(this.river, generated);
+    this.finishS = finishLine(this.river, generated);
     this.world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
     this.world.timestep = DT;
     buildBanks(this.world, this.river);
@@ -780,16 +781,6 @@ export class Sim {
     this.bear.dispose();
     this.world.free();
   }
-}
-
-/**
- * Where arriving counts (m along the river): past the harbour's pier, so the last deliveries can be made there (by
- * throw, or moored, which arrives once nothing more is owed there); on a hand-made river, near its end.
- */
-function finishOf(river: RiverField, generated: ReturnType<typeof generatedRiver> | null): number {
-  if (!generated) return river.length - RUN.finishMargin;
-  const pier: Dock | undefined = river.docks.find((k) => k.kind === 'harbour');
-  return pier ? Math.min(river.length - RUN.finishMargin, pier.s + pier.length / 2 + RUN.pastPier) : generated.harbour + RUN.harbourIn;
 }
 
 /** A scenario's own driftwood, placed on its river and in order along it. */

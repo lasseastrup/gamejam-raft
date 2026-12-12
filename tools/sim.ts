@@ -26,11 +26,18 @@ const results: RunResult[] = [];
 const problems: string[] = [];
 const INVARIANT_OUTCOMES = new Set(['broken', 'outside']);
 
-const line = (r: RunResult) =>
-  `seed ${r.seed} ${r.bot} ${r.scenario}: ${r.outcome ?? 'unfinished'} at ${r.seconds.toFixed(1)} s, ` +
-  `${Math.round(r.distance)}/${Math.round(r.riverLength)} m, ${r.hits} hits, ${r.cellsLost} cells lost, ` +
-  (r.cargo.loaded ? `${r.cargo.whole}/${r.cargo.loaded} packages whole aboard, ` : '') +
-  `hash ${r.hash} (${Math.round(r.ms)} ms)`;
+/** The clock's hour as the HUD shows it. */
+const hhmm = (h: number) => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
+
+const line = (r: RunResult) => {
+  const p = r.summary;
+  const taken = p.deliveries.length + p.failed.length + p.undelivered;
+  return `seed ${r.seed} ${r.bot} ${r.scenario}: ${r.outcome ?? 'unfinished'} at ${r.seconds.toFixed(1)} s (${hhmm(p.hour)}), ` +
+    `${Math.round(r.distance)}/${Math.round(r.riverLength)} m, ${r.hits} hits, ${r.cellsLost} cells lost, ` +
+    (taken ? `${p.deliveries.length}/${taken} delivered, ${p.pay} coins paid, ${p.stamps.total} stamps, ` : '') +
+    (r.cargo.loaded ? `${r.cargo.whole}/${r.cargo.loaded} packages whole aboard, ` : '') +
+    `hash ${r.hash} (${Math.round(r.ms)} ms)`;
+};
 
 for (const seed of seeds) {
   const r = await runHeadless({ seed, bot, scenario }, now);
