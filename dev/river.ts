@@ -138,6 +138,28 @@ function draw(g: GeneratedRiver): void {
     ctx.fillText(label, px(d.x - d.tz * d.side * (d.reach + 4)) + 2, py(d.z + d.tx * d.side * (d.reach + 4)));
   }
 
+  // Fallen trees: the trunk out from its bank and the boughs off it, as the sim's capsules lie.
+  for (const st of river.strainers) {
+    ctx.strokeStyle = '#2f5a2a';
+    ctx.lineCap = 'round';
+    for (const b of st.boughs) {
+      ctx.lineWidth = Math.max(1.5, b.radius * 2 * k);
+      ctx.beginPath();
+      ctx.moveTo(px(b.x0), py(b.z0));
+      ctx.lineTo(px(b.x1), py(b.z1));
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#5a3d22';
+    ctx.lineWidth = Math.max(3, st.radius * 2 * k);
+    ctx.beginPath();
+    ctx.moveTo(px(st.rootX), py(st.rootZ));
+    ctx.lineTo(px(st.tipX), py(st.tipZ));
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+    ctx.fillStyle = '#d8f0c8';
+    ctx.fillText(`tree ${st.out.toFixed(0)} m`, px(st.tipX) + 3, py(st.tipZ) - 3);
+  }
+
   // Boulders.
   for (const b of river.boulders) {
     ctx.fillStyle = '#4a4540';

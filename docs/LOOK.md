@@ -243,6 +243,11 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   boulders with a splash band; broken rock heaped at both ends of each fall's lip and along its pool. Counts on high,
   medium and phones: 1100, 700 and 380 pines (with a quarter as many birches and 40 % bushes), 320, 200 and 110 rocks,
   5000, 2500 and 700 tufts. Forest clumps by a slow noise.
+- **Fallen trees** (M4, `src/render/strainers.ts`): the props' pines toppled into the river, the same tiers lying
+  along the trunk and half in the water, the root plate torn up with the bank's soil standing at the root end, and
+  the boughs where the sim's capsules lie, poking out between the tiers. All of a river's trees are one merged mesh
+  in vertex colours; the water churns white round each trunk from the sim's own turbulence. Gallery:
+  `strainer-noon` and `strainer-pinned`.
 - **Not built:** LODs and impostors (the budgets hold without them), Blender kits (the jetties are M4's code), life.
 
 ## 5. The bear and props on screen

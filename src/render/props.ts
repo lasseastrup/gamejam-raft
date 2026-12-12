@@ -12,6 +12,7 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 import { Rng } from '../sim/core/rng.ts';
 import { emptySample, type Island, type RiverField } from '../sim/river/field.ts';
 import { buildDocks } from './docks.ts';
+import { buildFallenTrees } from './strainers.ts';
 import { fbm, valueNoise } from './noise.ts';
 import type { Ground } from './terrain.ts';
 import { extendedCentre } from './water/layout.ts';
@@ -411,6 +412,10 @@ export class PropsView {
     const docks = buildDocks(river, ground);
     this.group.add(docks.group);
     this.disposables.push(docks);
+    // The fallen trees: strainers on the outside of bends and in rapids.
+    const trees = buildFallenTrees(river);
+    this.group.add(trees.group);
+    this.disposables.push(trees);
     for (const child of this.group.children) {
       if (child instanceof InstancedMesh) child.computeBoundingSphere();
     }

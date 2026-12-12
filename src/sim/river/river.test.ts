@@ -3,7 +3,7 @@ import { emptySample } from './field.ts';
 import { PolylineRiver, type RiverSpec } from './polyline.ts';
 import { WAVES } from '../rules/river.ts';
 import { findLine } from './lines.ts';
-import { forkRiver, SAMPLE_RIVER, sampleRiver } from './sample.ts';
+import { forkRiver, SAMPLE_RIVER, sampleRiver, strainerRiver } from './sample.ts';
 import { standingWave } from './waves.ts';
 
 const river = sampleRiver();
@@ -126,6 +126,29 @@ describe('a boulder in the river', () => {
     const beside = s.turbulence;
     open.sample(r * 1.2, -100, s);
     expect(beside).toBeGreaterThan(s.turbulence + 0.2);
+  });
+});
+
+describe('a bend', () => {
+  // The strainer river turns 1.4 rad to the left over 70 m from s 50: its outside is the right bank (+d). At s 95,
+  // well round it and short of the tree, compare the water 5 m either side of the middle.
+  const bend = strainerRiver();
+  const s = emptySample();
+  const at = (d: number) => {
+    const c = bend.centre(95);
+    bend.sample(c.x - c.tz * d, c.z + c.tx * d, s);
+    return { speed: Math.hypot(s.flowX, s.flowZ), y: s.surfaceY, out: s.flowX * -c.tz + s.flowZ * c.tx };
+  };
+
+  it('runs faster round its outside than its inside, and banks its surface up against the outside', () => {
+    const outside = at(5), inside = at(-5);
+    expect(outside.speed).toBeGreaterThan(inside.speed * 1.2);
+    expect(outside.y).toBeGreaterThan(inside.y + 0.02);
+  });
+
+  it('sets what floats on it toward the outside bank', () => {
+    const middle = at(0);
+    expect(middle.out).toBeGreaterThan(0.05 * middle.speed);
   });
 });
 

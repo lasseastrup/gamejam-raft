@@ -17,6 +17,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { generatedRiver, generateRiver } from '../src/sim/river/generate.ts';
 import { riverProblems } from '../src/sim/river/invariants.ts';
 import { runHeadless } from '../src/sim/run.ts';
+import { SCENARIOS } from '../src/sim/scenarios/index.ts';
 import { args, ROOT } from './lib/args.ts';
 
 type Job =
@@ -124,6 +125,16 @@ async function main(): Promise<void> {
         `${finished.length} kept every package whole`);
     }
     if (where.size) say(`- failures ended in: ${[...where.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ')}`);
+    // How far into the run each got (docs/GAME-DESIGN.md §10's bot targets): a run reaches a stretch once past the
+    // start of its first segment, and sinks within it if it ends, short of the harbour, before the next one.
+    if (!(SCENARIOS as Record<string, { river?: string }>)[scenario]?.river) {
+      const reached = (k: number) => runs.filter((r) => r.outcome === 'finished' || r.distance >= generatedRiver(r.seed).stretches[k]?.s0).length;
+      const stretches = generatedRiver(runs[0]?.seed ?? 1).stretches.length;
+      const parts: string[] = [];
+      for (let k = 1; k < stretches; k++) parts.push(`stretch ${k + 1} ${pct(reached(k) / runs.length)}`);
+      const sankBy2 = runs.length - reached(2);
+      say(`- reached ${parts.join(', ')}; sank within stretch 2 on ${pct(sankBy2 / runs.length)}`);
+    }
     const failed = runs.filter((r) => r.outcome !== 'finished').slice(0, 12);
     if (failed.length) say(`- first failures: ${failed.map((r) => `seed ${r.seed} ${r.outcome} at ${Math.round(r.distance)} m`).join('; ')}`);
     for (const r of runs) {

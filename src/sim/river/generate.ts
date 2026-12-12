@@ -3,17 +3,21 @@
 // waterfalls, forks and glides as FOLLOWS allows, a landing between each two stretches and the harbour at the mouth.
 // It turns the centreline through them without ever heading back upstream. It picks one discharge for the whole
 // river, so each segment's depth follows from its width and speed, scatters boulders through rock gardens and
-// rapids, always leaving a line through them, builds docks into each stretch's calm water, a trading post at each
-// landing and the harbour's pier, and lays driftwood through the calm water. The result is a RiverSpec like the
+// rapids, always leaving a line through them, fells trees (strainers) from the outside bank of bends and into rapids,
+// builds docks into each stretch's calm water, a trading post at each landing and the harbour's pier, and lays
+// driftwood through the calm water. The result is a RiverSpec like the
 // hand-made sample's, so everything that reads a river reads this one. Every number is in rules/river.ts; the dev
 // page dev/river.html draws any seed's river as a map.
 import { cos, PI, sin } from '../core/dmath.ts';
 import { Rng } from '../core/rng.ts';
 import type { PieceName } from '../rules/pieces.ts';
 import { CELL } from '../rules/raft.ts';
-import { BOULDERS, DOCKS, DRIFTWOOD, FALLS, FOLLOWS, FORKS, RIVER, SEGMENTS, type SegmentKind, STRETCHES } from '../rules/river.ts';
-import type { Boulder, Island } from './field.ts';
-import { type DockSpec, type ForkChannel, type ForkSpec, PolylineRiver, type Profile, type RiverSpec } from './polyline.ts';
+import { BOULDERS, DOCKS, DRIFTWOOD, FALLS, FOLLOWS, FORKS, RIVER, SEGMENTS, type SegmentKind, STRAINERS, STRETCHES } from '../rules/river.ts';
+import type { Boulder, Island, RiverField, Strainer } from './field.ts';
+import { hasClearLine, passesStrainer, STARTER_CLEARANCE } from './lines.ts';
+import {
+  type DockSpec, type ForkChannel, type ForkSpec, placeStrainer, PolylineRiver, type Profile, type RiverSpec, type StrainerSpec,
+} from './polyline.ts';
 
 export interface Segment {
   kind: SegmentKind;
@@ -81,17 +85,20 @@ export function generateRiver(seed: number): GeneratedRiver {
   const points = centreline(segments);
   // The spline through the points is a little shorter than the arcs it follows: scale the segments to fit it.
   const planned = segments.reduce((sum, seg) => sum + seg.length, 0);
-  const fit = new PolylineRiver(spec(seed, points, segments, discharge, [], [])).length / planned;
+  const fit = new PolylineRiver(spec(seed, points, segments, discharge, [], [], [])).length / planned;
   for (const seg of segments) {
     seg.s *= fit;
     seg.length *= fit;
   }
-  const bare = new PolylineRiver(spec(seed, points, segments, discharge, [], []));
+  const bare = new PolylineRiver(spec(seed, points, segments, discharge, [], [], []));
   const boulders = scatter(rng, segments, bare);
-  // The docks and the driftwood have their own streams, so neither moves the river, its boulders or each other.
-  const rocky = new PolylineRiver(spec(seed, points, segments, discharge, boulders, []));
-  const docks = placeDocks(new Rng(seed, 'river:docks'), segments, rocky);
-  const river = new PolylineRiver(spec(seed, points, segments, discharge, boulders, docks));
+  // The strainers, the docks and the driftwood have their own streams, so none moves the river, its boulders or the
+  // others.
+  const rocky = new PolylineRiver(spec(seed, points, segments, discharge, boulders, [], []));
+  const strainers = placeStrainers(new Rng(seed, 'river:strainers'), segments, rocky);
+  const wooded = new PolylineRiver(spec(seed, points, segments, discharge, boulders, [], strainers));
+  const docks = placeDocks(new Rng(seed, 'river:docks'), segments, wooded);
+  const river = new PolylineRiver(spec(seed, points, segments, discharge, boulders, docks, strainers));
   const stretches: Stretch[] = [];
   for (const seg of segments) {
     if (seg.stretch < 0) continue;
@@ -101,6 +108,73 @@ export function generateRiver(seed: number): GeneratedRiver {
   }
   const harbour = segments[segments.length - 1].s;
   return { seed, discharge, segments, stretches, harbour, river, driftwood: driftwood(new Rng(seed, 'river:driftwood'), segments, river) };
+}
+
+/**
+ * Fallen trees: one on the outside bank of a bend, where the water carries drift, with chance `STRAINERS.bend` (two
+ * if the bend is long), and one on either bank of rapids with chance `STRAINERS.rapids`. Each reaches out as far as leaves `way` m of open water
+ * past its crown, falls clear of the boulders on its own bank, and never where it would close the line past it or
+ * through a boulder field: its own rapids, or the field just below its bend.
+ */
+function placeStrainers(rng: Rng, segments: readonly Segment[], river: PolylineRiver): StrainerSpec[] {
+  const out: StrainerSpec[] = [];
+  const shapes: Strainer[] = [];
+  for (const seg of segments) {
+    const chance = seg.kind === 'bend' ? STRAINERS.bend : seg.kind === 'rapids' ? STRAINERS.rapids : 0;
+    if (chance === 0) continue;
+    const spans = seg.kind === 'bend' && seg.length >= STRAINERS.pair ? [STRAINERS.first, STRAINERS.at] : [STRAINERS.at];
+    for (const span of spans) {
+      // Every candidate draws all its numbers, so whether one tree falls never moves another.
+      const roll = rng.next(), at = rng.range(span[0], span[1]), bank = rng.next();
+      const share = rng.range(STRAINERS.reach[0], STRAINERS.reach[1]), lean = rng.range(STRAINERS.lean[0], STRAINERS.lean[1]);
+      const radius = rng.range(STRAINERS.radius[0], STRAINERS.radius[1]);
+      const count = rng.int(STRAINERS.boughs[0], STRAINERS.boughs[1] + 1);
+      const boughs: StrainerSpec['boughs'][number][] = [];
+      for (let k = 0; k < count; k++) {
+        // Spread out along the trunk's outer two thirds, on alternate sides, some reaching up and some dipping into the
+        // water; the last two make the crown, one to either side of the tip, so a raft pinned on the trunk cannot slide
+        // off round it.
+        const crown = k >= count - 2;
+        const t = crown ? 1 : 0.35 + (0.65 * (k + rng.next())) / (count - 2);
+        const length = rng.range(STRAINERS.bough[0], STRAINERS.bough[1]), spread = crown ? rng.range(0.7, 1.3) : rng.range(0.4, 1.1);
+        const rise = crown ? rng.range(-0.25, 0.35) : rng.next() < 0.55 ? rng.range(0.25, 0.9) : rng.range(-0.6, -0.15);
+        boughs.push({ t, way: k % 2 === 0 ? 1 : -1, length, spread, rise, radius: rng.range(STRAINERS.boughRadius[0], STRAINERS.boughRadius[1]) });
+      }
+      if (roll >= chance) continue;
+      const s = seg.s + at * seg.length;
+      const side: -1 | 1 = seg.kind === 'bend' ? (seg.turn > 0 ? 1 : -1) : bank < 0.5 ? -1 : 1;
+      const edge = river.halfWidth(s), c = river.centre(s);
+      const tree: StrainerSpec = { s, side, reach: share * 2 * edge, lean, radius, boughs };
+      // Its crown reaches past the trunk's tip: shorten the trunk until the way past it is open.
+      const over = placeStrainer(tree, c, edge, 0).out - (2 * edge - STRAINERS.way);
+      if (over > 0) tree.reach -= over;
+      const shape = placeStrainer(tree, c, edge, 0);
+      if (tree.reach < STRAINERS.shortest || shape.out > 2 * edge - STRAINERS.way) continue;
+      const crowded = (b: Boulder) => b.s > shape.s0 - STRAINERS.clear - b.r && b.s < shape.s1 + STRAINERS.clear + b.r &&
+        side * b.d > edge - shape.out - STRAINERS.clear - b.r;
+      if (river.boulders.some(crowded)) continue;
+      const view = withTrees(river, [...shapes, shape]);
+      const below = segments[segments.indexOf(seg) + 1];
+      const fields = [seg, below].filter((f) => f && (SEGMENTS[f.kind].boulders > 0 || f.fork));
+      const closes = (f: Segment) => !hasClearLine(view, f.s - 10, f.s + f.length, STARTER_CLEARANCE, (1.6 * BOULDERS.lineCross) / f.speed);
+      if (fields.some(closes) || !passesStrainer(view, shape)) continue;
+      shapes.push(shape);
+      out.push(tree);
+    }
+  }
+  return out;
+}
+
+/** The river as the line finder sees it, with these fallen trees in it. */
+function withTrees(river: PolylineRiver, strainers: readonly Strainer[]): RiverField {
+  return {
+    name: river.name, length: river.length, boulders: river.boulders, falls: river.falls, forks: river.forks, docks: river.docks, strainers,
+    sample: (x, z, out, hint) => river.sample(x, z, out, hint),
+    centre: (s, out) => river.centre(s, out),
+    halfWidth: (s) => river.halfWidth(s),
+    island: (s, out) => river.island(s, out),
+    heading: (s) => river.heading(s),
+  };
 }
 
 /**
@@ -121,17 +195,25 @@ function placeDocks(rng: Rng, segments: readonly Segment[], river: PolylineRiver
       if (fork) spans.push({ seg, from: fork.head + DOCKS.endClear, to: fork.tail - DOCKS.endClear, slow: fork.fast < 0 ? 1 : -1 });
     }
     const room = spans.filter((sp) => sp.to - sp.from > DOCKS.length);
-    for (let placed = 0, tries = 0; placed < DOCKS.perStretch && room.length > 0 && tries < 80; tries++) {
-      const { seg, from, to, slow } = room[rng.int(0, room.length)];
-      const s = rng.range(from, to);
-      const side = slow !== 0 ? slow : seg.kind === 'bend' ? (seg.turn > 0 ? -1 : 1) : bank();
-      const reach = rng.range(DOCKS.reach[0], DOCKS.reach[1]);
-      if (docks.some((o) => Math.abs(o.s - s) < DOCKS.spacing)) continue;
-      const tip = river.halfWidth(s) - reach;
-      if (river.boulders.some((b) => Math.abs(b.s - s) < DOCKS.clear + DOCKS.length && side * b.d > tip - DOCKS.clear - b.r)) continue;
-      docks.push({ kind: 'dock', stretch: k, s, side, reach, length: DOCKS.length });
-      placed++;
+    // A first dock in the middle of the only calm water can leave no room for a second: then the stretch starts over,
+    // a few times, and keeps its best try.
+    let best: DockSpec[] = [];
+    for (let round = 0; round < DOCKS.rounds && best.length < DOCKS.perStretch; round++) {
+      const mine: DockSpec[] = [];
+      for (let tries = 0; mine.length < DOCKS.perStretch && room.length > 0 && tries < 80; tries++) {
+        const { seg, from, to, slow } = room[rng.int(0, room.length)];
+        const s = rng.range(from, to);
+        const side = slow !== 0 ? slow : seg.kind === 'bend' ? (seg.turn > 0 ? -1 : 1) : bank();
+        const reach = rng.range(DOCKS.reach[0], DOCKS.reach[1]);
+        if (docks.some((o) => Math.abs(o.s - s) < DOCKS.spacing) || mine.some((o) => Math.abs(o.s - s) < DOCKS.spacing)) continue;
+        if (river.strainers.some((st) => s > st.s0 - STRAINERS.spacing && s < st.s1 + STRAINERS.spacing)) continue;
+        const tip = river.halfWidth(s) - reach;
+        if (river.boulders.some((b) => Math.abs(b.s - s) < DOCKS.clear + DOCKS.length && side * b.d > tip - DOCKS.clear - b.r)) continue;
+        mine.push({ kind: 'dock', stretch: k, s, side, reach, length: DOCKS.length });
+      }
+      if (mine.length > best.length) best = mine;
     }
+    docks.push(...best);
   }
   for (const seg of segments) {
     if (seg.kind === 'landing') docks.push({ kind: 'post', stretch: -1, s: seg.s + seg.length / 2, side: bank(), reach: DOCKS.post.reach, length: DOCKS.post.length });
@@ -171,6 +253,8 @@ function driftwood(rng: Rng, segments: readonly Segment[], river: PolylineRiver)
       if (river.boulders.some((b) => near(b.s, b.d, s, d, b.r + DRIFTWOOD.boulderClear + PIECE_REACH))) continue;
       // Nor where it would lie against a jetty or in its eddy, where it would never float free.
       if (river.docks.some((k) => Math.abs(k.s - s) < k.length / 2 + DRIFTWOOD.spacing && k.side * d > k.edge - k.reach - DRIFTWOOD.bankClear - DOCKS.beside)) continue;
+      // Nor caught in a fallen tree's boughs.
+      if (river.strainers.some((st) => s > st.s0 - DRIFTWOOD.spacing && s < st.s1 + DRIFTWOOD.spacing && st.side * d > st.edge - st.out - DRIFTWOOD.bankClear)) continue;
       if (out.some((o) => near(o.s, o.d, s, d, DRIFTWOOD.spacing))) continue;
       const c = river.centre(s);
       out.push({ s, d, x: c.x - c.tz * d, z: c.z + c.tx * d, yaw, piece, hp });
@@ -232,12 +316,16 @@ function chain(rng: Rng, detail: Rng, discharge: number): Segment[] {
     const end = s + rng.range(STRETCHES.length[0], STRETCHES.length[1]);
     const ramp = STRETCHES.ramp[Math.min(k, STRETCHES.ramp.length - 1)];
     let kind: SegmentKind = 'glide';
+    let bends = 0;
     for (;;) {
       add(kind, k);
+      if (kind === 'bend') bends++;
       if (s >= end) break;
       kind = pick(rng, FOLLOWS[kind].map(([next, w]) => [next, w * (ramp[next] ?? 1)] as const));
       // A fork is long: one starting near the stretch's end would carry it far past, so the water glides on instead.
       if (kind === 'fork' && s + SEGMENTS.fork.length[1] > end + STRETCHES.forkOver) kind = 'glide';
+      // A stretch still owing a bend bends here if this could be its last segment.
+      if (bends < STRETCHES.bends && s + SEGMENTS[kind].length[1] >= end) kind = 'bend';
     }
     add(k < STRETCHES.count - 1 ? 'landing' : 'harbour', -1);
   }
@@ -295,7 +383,10 @@ function centreline(segments: readonly Segment[]): [number, number][] {
   return points;
 }
 
-function spec(seed: number, points: [number, number][], segments: readonly Segment[], discharge: number, boulders: Boulder[], docks: DockSpec[]): RiverSpec {
+function spec(
+  seed: number, points: [number, number][], segments: readonly Segment[], discharge: number, boulders: Boulder[], docks: DockSpec[],
+  strainers: StrainerSpec[],
+): RiverSpec {
   const width: [number, number][] = [];
   const depth: [number, number][] = [];
   const falls: { s: number; drop: number }[] = [];
@@ -329,6 +420,7 @@ function spec(seed: number, points: [number, number][], segments: readonly Segme
     falls,
     forks,
     docks,
+    strainers,
   };
 }
 

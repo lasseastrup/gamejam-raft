@@ -37,9 +37,17 @@ export function quantize(input: Readonly<InputFrame>): InputFrame {
     mx /= len;
     my /= len;
   }
+  // Rounding each axis can carry a stick on the circle a hair past it, and quantizing that again would pull it back
+  // in by a step: a replay, which quantizes the frames it decodes, would then play a different input than the live
+  // run did. So the rounded stick steps back inside the circle, where quantizing leaves it alone.
+  let qx = Math.round(mx * STEPS), qy = Math.round(my * STEPS);
+  while (qx * qx + qy * qy > STEPS * STEPS) {
+    if (Math.abs(qx) >= Math.abs(qy)) qx -= Math.sign(qx);
+    else qy -= Math.sign(qy);
+  }
   return {
-    mx: Math.round(mx * STEPS) / STEPS,
-    my: Math.round(my * STEPS) / STEPS,
+    mx: qx / STEPS,
+    my: qy / STEPS,
     buttons: input.buttons & 31,
     aim: Math.round(clamp01(input.aim) * STEPS) / STEPS,
   };

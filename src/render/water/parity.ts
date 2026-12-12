@@ -6,6 +6,7 @@ import {
   type Texture, type WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { emptySample, type RiverField } from '../../sim/river/field.ts';
+import { standingWave } from '../../sim/river/waves.ts';
 import { STANDING_WAVE_GLSL } from './waveGlsl.ts';
 
 const vertexShader = /* glsl */ `
@@ -54,7 +55,11 @@ export interface ParityResult {
   onWaves: number;
   /** m. */
   maxHeightError: number;
-  /** m: the shader's standing wave against the sim's surface less its mean. */
+  /**
+   * m: the shader's standing wave against the sim's own, from the wave's height, phase and place across the channel
+   * as the sim has them there. (The sim's surface less the centreline's is not the wave alone: round a bend the mean
+   * surface banks up against the outside. The whole surface is compared as the height.)
+   */
   maxWaveError: number;
   /** m/s. */
   maxFlowError: number;
@@ -143,7 +148,8 @@ export function checkParity(renderer: WebGLRenderer, river: RiverField, chunks: 
     renderer.clear();
     renderer.render(scene, camera);
     renderer.readRenderTargetPixels(target, 0, 0, 1, 1, pixel);
-    const wave = sample.surfaceY - river.centre(sample.s).y;
+    const u = Math.max(-1, Math.min(1, sample.d / Math.max(0.1, sample.halfWidth)));
+    const wave = sample.inChannel && sample.waveAmp > 0 ? standingWave(sample.waveAmp, sample.wavePhase, u) : 0;
     if (sample.waveAmp > 0.05) onWaves++;
     const cpu = { y: sample.surfaceY, fx: sample.flowX, fz: sample.flowZ, wave };
     // Alpha holds the wave, and the clear is NaN-free zero: a point with no water reads back all zeros.

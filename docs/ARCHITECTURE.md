@@ -231,13 +231,17 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
 - **Today (M3a)** every run plays the river its seed generates (`river/generate.ts`, numbers in `rules/river.ts`):
   - it lays out a run (`STRETCHES`): the post office's pool, then stretches that each start with a glide and
     chain segments (glide, bend, rock garden, rapids, narrows, waterfall, fork) as `FOLLOWS` allows, scaled by
-    that stretch's ramp, with a landing between each two and the harbour at the end. `GeneratedRiver` lists the
-    `stretches` and where the `harbour` starts; a run on a generated river finishes 20 m into the harbour's bay;
+    that stretch's ramp, with a landing between each two and the harbour at the end; a stretch still owing its
+    `STRETCHES.bends` bends where it could end. `GeneratedRiver` lists the `stretches` and where the `harbour`
+    starts; a run on a generated river finishes 20 m into the harbour's bay;
   - it picks one discharge for the river, a width and a speed for each segment, and the depth follows;
   - it turns the centreline through arcs, never more than `maxHeading` from the start's heading (so it cannot loop
     back over itself) and never tighter than `minRadius`;
   - it scatters boulders through rock gardens, rapids and each fork's fast channel, keeping clear a corridor
-    (`BOULDERS.corridor`) round a line that weaves across the channel no faster than a raft can ferry there.
+    (`BOULDERS.corridor`) round a line that weaves across the channel no faster than a raft can ferry there;
+  - it fells trees (`STRAINERS`) from the outside bank of bends and either bank of rapids, measuring each with
+    `placeStrainer` first and keeping it only if every boulder field's line still holds round it and a raft coming
+    down can pass it (`passesStrainer` in `lines.ts`).
 
   The result is a `RiverSpec` for `river/polyline.ts`, which builds the field:
   - a Catmull-Rom centreline resampled every metre;
@@ -245,6 +249,10 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   - a flow across the channel of v = v̄·(35/32)·(1 − u⁴) for u = d / half-width. That is the profile whose speed
     times depth integrates to the discharge, so the water speeds up where the river narrows or shallows (a test
     holds it to ±7 %);
+  - bends (`BENDS`): by how sharply the river has turned over the last `trail` widths, the speed skewed toward
+    the outside and the bed scoured deeper there, the surface water set toward the outside bank, and the surface
+    banked up against it by v̄²/gR, in its height and its slope alike, so buoyancy holds a raft on the water's curve
+    rather than letting its momentum carry it out;
   - flow parting round each boulder as potential flow round a cylinder, slowing in its wake, and churning white
     near it;
   - waterfalls (`RiverSpec.falls`, `RiverField.falls`): the surface draws down over the brink above a lip, then
@@ -258,9 +266,15 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
     waves from `standingWave`'s formula. `depth` and `centre(s).y` stay measured from the mean surface;
   - docks (`RiverSpec.docks`, `RiverField.docks`, `DOCKS`): jetties out from a bank (a stretch's docks, a landing's
     trading post, the harbour's pier), each with its footprint, deck height, mooring post and basket. Ahead of a
-    jetty the field turns the water out round its tip, and in its lee slows it into an eddy. Physics stands each as a block from the bed to its deck
-    (`buildDocks`), `lines.ts` treats it as moving its bank out, and `src/render/docks.ts` draws them all as one
-    merged mesh;
+    jetty the field turns the water out round its tip, and in its lee slows it into an eddy. Physics stands each as
+    a block from the bed to its deck (`buildDocks`), `lines.ts` treats it as moving its bank out, and
+    `src/render/docks.ts` draws them all as one merged mesh;
+  - fallen trees (`RiverSpec.strainers`, `RiverField.strainers`, `STRAINERS`): a trunk out from its bank and
+    boughs off it, as `placeStrainer` lays them. The water flows through unchanged, as it does through branches,
+    but churns white within `churn` m of the trunk. Physics lays the trunk and every bough as a fixed capsule
+    (`buildStrainers`) whose friction grips whatever touches it (`grip`, the larger of the two), `lines.ts` takes
+    the room beside a tree as the way past its crown, and `src/render/strainers.ts` draws them as toppled pines in
+    one merged mesh;
   - forks (`RiverSpec.forks`, `RiverField.forks`, `island(s)`): an island parts the river into two channels that
     rejoin below it. Each channel has its own width, depth and share of the discharge (`FORKS`), so one runs fast
     and shallow and the other slow. The field blends the one channel into the two over `FORKS.ramp` m at each end,
@@ -276,8 +290,9 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   100 seeds, and `npm run balance` over 1,000. `generatedRiver(seed)` keeps the last few rivers, so a restart does
   not rebuild the view. The hand-made rivers (`river/sample.ts`, by name in `HAND_MADE`) remain for scenarios:
   the sample river for `bend` and `narrows`, the rock river's boulder for `ram` and `knock`, the falls river's
-  3 m waterfall for `falls` and `plunge`, the fork river's island for `fork`, and the lab river (every kind of
-  water in 530 m, for M1's water lab) for `lab`.
+  3 m waterfall for `falls` and `plunge`, the fork river's island for `fork`, the strainer river's fallen tree on
+  the outside of a sharp bend for `strainer`, and the lab river (every kind of water in 530 m, for M1's water lab)
+  for `lab`. A `PolylineRiver` keeps its `spec`, so a test can build the same river with a part left out.
 
   Not yet:
   - baked grids and the GLSL twin (M1);

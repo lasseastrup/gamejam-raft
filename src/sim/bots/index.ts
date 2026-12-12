@@ -65,7 +65,8 @@ function helmsman(): Bot {
       const off = r.d - lineAt(line, r.s + Math.max(HELM.leadMin, r.speed * HELM.leadTime));
       const slide = -r.vx * c.tz + r.vz * c.tx;
       const angle = Math.max(-HELM.maxCross, Math.min(HELM.maxCross, HELM.cross * off + HELM.crossDamp * slide));
-      const rocks = boulderWindow(river.boulders, r.s - r.length, r.s + HELM.rocksAhead).length > 0;
+      const rocks = boulderWindow(river.boulders, r.s - r.length, r.s + HELM.rocksAhead).length > 0 ||
+        river.strainers.some((st) => st.s1 > r.s - r.length && st.s0 < r.s + HELM.rocksAhead);
       // A positive yaw turns the bow left. Rowing ahead, being right of the line angles the bow left; back-ferrying,
       // it angles the stern left, so the bow right.
       const back = rocks || Math.abs(off) > HELM.backOff;

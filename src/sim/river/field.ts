@@ -127,6 +127,41 @@ export interface Dock {
   basketZ: number;
 }
 
+/** A fallen tree from a bank into the river (docs/GAME-DESIGN.md §5): the water strains through it, a raft does not. */
+export interface Strainer {
+  /** Its place in the river's strainers, which are in order along the river. */
+  id: number;
+  /** m along the river of its root; the bank it fell from, facing downstream (-1 left, 1 right). */
+  s: number;
+  side: -1 | 1;
+  /** m: the water's edge there (the half width), and how far out from it the trunk's tip and the farthest bough reach. */
+  edge: number;
+  reach: number;
+  out: number;
+  /** m along the river that its trunk and boughs span. */
+  s0: number;
+  s1: number;
+  /** The trunk: from its root, in the bank, to its tip, lying at height y, `radius` m thick. */
+  rootX: number;
+  rootZ: number;
+  tipX: number;
+  tipZ: number;
+  y: number;
+  radius: number;
+  /** Each bough, from its foot on the trunk to its end. */
+  boughs: readonly StrainerBough[];
+}
+
+export interface StrainerBough {
+  x0: number;
+  y0: number;
+  z0: number;
+  x1: number;
+  y1: number;
+  z1: number;
+  radius: number;
+}
+
 /** The island at some s: its spine's d and its half width there (0 where no island stands). */
 export interface Island {
   d: number;
@@ -145,6 +180,8 @@ export interface RiverField {
   readonly forks: readonly Fork[];
   /** In order along the river. */
   readonly docks: readonly Dock[];
+  /** In order along the river. */
+  readonly strainers: readonly Strainer[];
   /** Fills `out` for the point (x, z). `hint` is a segment from an earlier nearby query: it makes the search local. */
   sample(x: number, z: number, out: RiverSample, hint?: number): RiverSample;
   /** The centreline at s (clamped to the river); its y is the mean surface, without the standing waves. */

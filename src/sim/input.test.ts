@@ -10,6 +10,18 @@ describe('InputFrame', () => {
     expect(decode(encode(q))).toEqual(q);
   });
 
+  it('quantises any stick, past the circle or not, to a frame that quantises to itself', () => {
+    // (-0.385, -1) once rounded to (-46, -119)/127, a hair past the circle, which quantised again to (-46, -118).
+    const sticks: [number, number][] = [[-0.385, -1], [1, 1], [0.7071, 0.7071], [-1, 0.2]];
+    for (let k = 0; k < 400; k++) sticks.push([Math.cos(k * 0.157) * (0.9 + (k % 7) * 0.05), Math.sin(k * 0.157) * (0.9 + (k % 5) * 0.06)]);
+    for (const [mx, my] of sticks) {
+      const q = quantize({ mx, my, buttons: 0, aim: 0 });
+      expect(quantize(q)).toEqual(q);
+      expect(decode(encode(q))).toEqual(q);
+      expect(q.mx * q.mx + q.my * q.my).toBeLessThanOrEqual(1);
+    }
+  });
+
   it('keeps the stick inside the unit circle and cleans NaN', () => {
     const q = quantize({ mx: 1, my: 1, buttons: 0, aim: 2 });
     expect(Math.hypot(q.mx, q.my)).toBeLessThanOrEqual(1.01);

@@ -5,12 +5,14 @@
 // narrow or shallow it runs fast, and where it is wide and deep it runs slow, without a speed set per stretch. Around
 // a boulder the water parts as potential flow round a cylinder, and idles in a wake behind it. At a waterfall the
 // surface draws down into the lip and drops to the plunge pool, which boils white and slack below it. Where it runs
-// fast it stands in waves (waves.ts). At a fork an island parts it into two channels, each carrying its share. In a
-// jetty's lee the water slows into an eddy.
-import { atan2, exp, PI } from '../core/dmath.ts';
+// fast it stands in waves (waves.ts). At a fork an island parts it into two channels, each carrying its share. Ahead
+// of a jetty it turns out round the tip, and in its lee it slows into an eddy. Round a bend it runs faster and deeper
+// on the outside and sets toward the outside bank, and its surface banks up toward the outside, which is what turns
+// the water (and what floats on it) round the bend. Through a fallen tree's boughs (a strainer) it churns white.
+import { atan2, cos, exp, PI, sin } from '../core/dmath.ts';
 import { GRAVITY } from '../rules/world.ts';
-import { BOULDERS, DOCKS, FALLS, WAVES } from '../rules/river.ts';
-import type { Boulder, CentrePoint, Dock, Fall, Fork, Island, RiverField, RiverSample } from './field.ts';
+import { BENDS, BOULDERS, DOCKS, FALLS, STRAINERS, WAVES } from '../rules/river.ts';
+import type { Boulder, CentrePoint, Dock, Fall, Fork, Island, RiverField, RiverSample, Strainer, StrainerBough } from './field.ts';
 import { standingWaveSlope } from './waves.ts';
 
 /** A value along the river: piecewise linear between keys at s (m), eased with smoothstep. */
@@ -38,6 +40,8 @@ export interface RiverSpec {
   forks?: readonly ForkSpec[];
   /** Jetties, in order: where along the river, which bank, how far out and how long; the field places them. */
   docks?: readonly DockSpec[];
+  /** Fallen trees, in order along the river; the field places them. */
+  strainers?: readonly StrainerSpec[];
 }
 
 export interface DockSpec {
@@ -47,6 +51,58 @@ export interface DockSpec {
   side: -1 | 1;
   reach: number;
   length: number;
+}
+
+export interface StrainerSpec {
+  /**
+   * m along the river of its root, the bank it fell from, how far out its trunk reaches from the water's edge (m), how
+   * far it leans downstream from straight across (rad), and how thick its trunk is (m).
+   */
+  s: number;
+  side: -1 | 1;
+  reach: number;
+  lean: number;
+  radius: number;
+  /**
+   * Its boughs: where along the trunk (0 root, 1 tip), which way off it (1 downstream, -1 upstream), how long (m), how
+   * far off the trunk's line (rad), how steeply up (rad; negative dips into the water) and how thick (m).
+   */
+  boughs: readonly { t: number; way: -1 | 1; length: number; spread: number; rise: number; radius: number }[];
+}
+
+/**
+ * A strainer in the world, where its spec says on the bank as the river has it at its root (centre `c`, half width
+ * `edge`): the trunk from `STRAINERS.rooted` m into the bank out past the water's edge, leaning downstream, and its
+ * boughs off it. The generator uses it too, to see how far a crown reaches before it lets a tree fall.
+ */
+export function placeStrainer(st: StrainerSpec, c: CentrePoint, edge: number, id: number): Strainer {
+  // Across (d, right of downstream) and along the river, to world: right of downstream is (-tz, tx).
+  const wx = (a: number, l: number) => c.x - c.tz * a + c.tx * l;
+  const wz = (a: number, l: number) => c.z + c.tx * a + c.tz * l;
+  // The trunk's direction in (across, along): out from its bank, leaning downstream.
+  const da = -st.side * cos(st.lean), dl = sin(st.lean);
+  const rootA = st.side * (edge + STRAINERS.rooted);
+  const length = (st.reach + STRAINERS.rooted) / cos(st.lean);
+  const y = c.y + STRAINERS.float;
+  let out = st.reach, l0 = Math.min(0, dl * length), l1 = Math.max(0, dl * length);
+  const boughs: StrainerBough[] = st.boughs.map((b) => {
+    const fa = rootA + da * length * b.t, fl = dl * length * b.t;
+    // Turned off the trunk's line downstream (way 1) or upstream. Downstream is +along, so on the right bank, where the
+    // trunk points to -d, that is clockwise in (across, along), and on the left bank anticlockwise.
+    const turn = -st.side * b.way * b.spread;
+    const ha = da * cos(turn) - dl * sin(turn), hl = da * sin(turn) + dl * cos(turn);
+    const flat = b.length * cos(b.rise);
+    const ea = fa + ha * flat, el = fl + hl * flat;
+    out = Math.max(out, edge - st.side * ea);
+    l0 = Math.min(l0, el);
+    l1 = Math.max(l1, el);
+    return { x0: wx(fa, fl), y0: y, z0: wz(fa, fl), x1: wx(ea, el), y1: y + b.length * sin(b.rise), z1: wz(ea, el), radius: b.radius };
+  });
+  const tipA = rootA + da * length, tipL = dl * length;
+  return {
+    id, s: st.s, side: st.side, edge, reach: st.reach, out, s0: st.s + l0 - st.radius, s1: st.s + l1 + st.radius,
+    rootX: wx(rootA, 0), rootZ: wz(rootA, 0), tipX: wx(tipA, tipL), tipZ: wz(tipA, tipL), y, radius: st.radius, boughs,
+  };
 }
 
 /** One channel of a fork: its full width and deepest depth (m), and its share of the discharge. */
@@ -107,6 +163,8 @@ const wave = { rise: 0, along: 0, across: 0 };
 const STEP = 1;
 /** Segments searched either side of a hint. */
 const WINDOW = 24;
+/** Points either side over which the curvature that banks the surface is measured. */
+const CURVE_SPAN = 3;
 /** m along the river within which a boulder can change the flow at a point. */
 const BOULDER_REACH = 14;
 
@@ -169,11 +227,13 @@ export class PolylineRiver implements RiverField {
   readonly falls: readonly Fall[];
   readonly forks: readonly Fork[];
   readonly docks: readonly Dock[];
+  readonly strainers: readonly Strainer[];
   // What eddy() last found: the share of its speed the water keeps, and the outward flow it adds, as a share of that
   // speed. Fields rather than a returned pair, as sample() runs thousands of times a tick.
   private eddySlow = 1;
   private eddyTurn = 0;
-  private readonly spec: RiverSpec;
+  /** What it was made from, so a test can make the same river with a part left out. */
+  readonly spec: RiverSpec;
   private readonly drops: readonly { s: number; drop: number }[];
   private readonly forkSpecs: readonly ForkSpec[];
   /** The dense centreline: point i is at s = i * STEP. */
@@ -184,6 +244,13 @@ export class PolylineRiver implements RiverField {
   private readonly halfW: Float64Array;
   private readonly maxDepth: Float64Array;
   private readonly meanSpeed: Float64Array;
+  /**
+   * Per point: how sharply the river has bent over the last `BENDS.trail` widths, from -1 (fully, to the left) to 1
+   * (fully, to the right): the water takes that long to follow a bend.
+   */
+  private readonly bend: Float64Array;
+  /** Per point: the centreline's curvature (1/m, positive turning right), over a few metres either side. */
+  private readonly curve: Float64Array;
   /** Per point: the standing waves' height (m), phase (rad) and the phase's rate (rad/m). */
   private readonly waveAmp: Float64Array;
   private readonly wavePhase: Float64Array;
@@ -222,6 +289,25 @@ export class PolylineRiver implements RiverField {
       this.meanSpeed[i] = spec.discharge / ((2 / 3) * w * d);
     }
     this.length = (n - 1) * STEP;
+    this.bend = new Float64Array(n);
+    this.curve = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - CURVE_SPAN), b = Math.min(n - 1, i + CURVE_SPAN);
+      if (b > a) {
+        const cross = this.tx[a] * this.tz[b] - this.tz[a] * this.tx[b];
+        const dot = this.tx[a] * this.tx[b] + this.tz[a] * this.tz[b];
+        this.curve[i] = atan2(cross, dot) / ((b - a) * STEP);
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      const back = Math.max(0, i - Math.max(4, Math.round((BENDS.trail * 2 * this.halfW[i]) / STEP)));
+      if (back === i) continue;
+      // The turn from there to here, positive to the right (the tangents' cross product), over the metres between.
+      const cross = this.tx[back] * this.tz[i] - this.tz[back] * this.tx[i];
+      const dot = this.tx[back] * this.tx[i] + this.tz[back] * this.tz[i];
+      const sharp = ((atan2(cross, dot) / ((i - back) * STEP)) * this.halfW[i]) / BENDS.full;
+      this.bend[i] = sharp < -1 ? -1 : sharp > 1 ? 1 : sharp;
+    }
     this.waveAmp = new Float64Array(n);
     this.wavePhase = new Float64Array(n);
     this.waveRate = new Float64Array(n);
@@ -245,6 +331,7 @@ export class PolylineRiver implements RiverField {
       return { s: f.s, x: c.x, z: c.z, tx: c.tx, tz: c.tz, halfWidth: this.halfW[i], top, bottom, drop: top - bottom, speed: this.meanSpeed[i] };
     });
     this.docks = (spec.docks ?? []).map((d, id) => this.placeDock(d, id));
+    this.strainers = (spec.strainers ?? []).map((st, id) => placeStrainer(st, this.centre(st.s), this.halfWidth(st.s), id));
   }
 
   /** A jetty where its spec says, on the bank as the field has it there. */
@@ -264,8 +351,9 @@ export class PolylineRiver implements RiverField {
   }
 
   /**
-   * How much a jetty slows the water at (s, d), as a factor on the flow: still beside it and in its lee, easing back
-   * to the river's own speed upstream of it, out toward the channel and downstream.
+   * How the jetties move the water at (s, d): `eddySlow`, the share of its speed it keeps (still beside a jetty and in
+   * its lee, easing back upstream of it, out toward the channel and downstream), and `eddyTurn`, how fast it turns
+   * out ahead of one, as a share of its speed (positive toward +d).
    */
   private eddy(s: number, d: number): void {
     let k = 1, turn = 0;
@@ -283,6 +371,20 @@ export class PolylineRiver implements RiverField {
     }
     this.eddySlow = k;
     this.eddyTurn = turn;
+  }
+
+  /** How white the water runs through a fallen tree at (x, z): churned along its trunk, where its boughs comb the water. */
+  private churn(x: number, z: number, s: number): number {
+    let t = 0;
+    for (const st of this.strainers) {
+      if (s < st.s0 - STRAINERS.churn || s > st.s1 + STRAINERS.churn) continue;
+      const ex = st.tipX - st.rootX, ez = st.tipZ - st.rootZ;
+      let k = ((x - st.rootX) * ex + (z - st.rootZ) * ez) / (ex * ex + ez * ez);
+      k = k < 0 ? 0 : k > 1 ? 1 : k;
+      const qx = st.rootX + ex * k - x, qz = st.rootZ + ez * k - z;
+      t = Math.max(t, 0.8 * (1 - Math.sqrt(qx * qx + qz * qz) / STRAINERS.churn));
+    }
+    return t;
   }
 
   /**
@@ -425,7 +527,12 @@ export class PolylineRiver implements RiverField {
     const s = Math.max(0, Math.min(this.length, (i + bestT) * STEP));
     const hw = this.halfW[i] + (this.halfW[i + 1] - this.halfW[i]) * bestT;
     const depthMax = this.maxDepth[i] + (this.maxDepth[i + 1] - this.maxDepth[i]) * bestT;
-    const surfaceY = this.drops.length > 0 ? this.surfaceAt(s) : this.spec.surfaceY - this.spec.slope * s;
+    // Round a bend the surface banks up toward the outside, by the water's speed squared times the curvature over g
+    // per m across: the slope that turns the water round the bend, and turns what floats on it too (the bank's foot
+    // rises with it).
+    const vSection = this.meanSpeed[i] + (this.meanSpeed[i + 1] - this.meanSpeed[i]) * bestT;
+    const tilt = -(this.curve[i] + (this.curve[i + 1] - this.curve[i]) * bestT) * vSection * vSection / GRAVITY;
+    const surfaceY = (this.drops.length > 0 ? this.surfaceAt(s) : this.spec.surfaceY - this.spec.slope * s) + tilt * Math.max(-hw, Math.min(hw, d));
     const u = d / hw;
     out.s = s;
     out.d = d;
@@ -433,8 +540,8 @@ export class PolylineRiver implements RiverField {
     out.surfaceY = surfaceY;
     // The surface falls along the river at the profile's slope, and faster over a brink.
     const fall = this.drops.length > 0 ? this.spec.slope - this.brinkSlope(s) : this.spec.slope;
-    out.slopeX = -fall * ux;
-    out.slopeZ = -fall * uz;
+    out.slopeX = -fall * ux - tilt * uz;
+    out.slopeZ = -fall * uz + tilt * ux;
     out.segment = i;
     const amp = this.waveAmp[i] + (this.waveAmp[i + 1] - this.waveAmp[i]) * bestT;
     out.waveAmp = amp;
@@ -443,7 +550,7 @@ export class PolylineRiver implements RiverField {
     for (const f of this.forkSpecs) if (s > f.s0 && s < f.s1) fork = f;
     if (u > -1 && u < 1) {
       const u2 = u * u;
-      const vMean = this.meanSpeed[i] + (this.meanSpeed[i + 1] - this.meanSpeed[i]) * bestT;
+      const vMean = vSection;
       // Fast across most of the channel, slowing toward the banks as (1 - u⁴). Over the parabolic bed, speed times
       // depth integrates to 32/35 of the mean speed times the area, so this factor makes the section carry exactly
       // the discharge.
@@ -464,6 +571,16 @@ export class PolylineRiver implements RiverField {
         v = forkWater.speed;
         depth = forkWater.depth;
         cross = forkWater.cross;
+      } else {
+        const bend = this.bend[i] + (this.bend[i + 1] - this.bend[i]) * bestT;
+        if (bend !== 0) {
+          // Round a bend the water runs faster and deeper toward the outside bank and slower over the shallows inside,
+          // and its surface sets toward the outside. Both skews are odd across the channel, so the section still
+          // carries (very nearly) its discharge. A bend to the right has its outside at negative u.
+          v *= 1 - BENDS.skew * bend * u;
+          depth *= 1 - BENDS.scour * bend * u;
+          cross = -BENDS.drift * bend * vMean * (1 - u2 * u2);
+        }
       }
       out.inChannel = true;
       out.depth = depth;
@@ -487,6 +604,7 @@ export class PolylineRiver implements RiverField {
       out.flowZ = uz * v + ux * cross;
       let turb = (v - 2.6) / 2.4;
       if (this.boulders.length > 0) turb = Math.max(turb, this.partAroundBoulders(x, z, s, ux, uz, v, out));
+      if (this.strainers.length > 0) turb = Math.max(turb, this.churn(x, z, s));
       for (const f of this.drops) {
         const below = s - f.s;
         if (below >= 0 && below < FALLS.boil) {

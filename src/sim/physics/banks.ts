@@ -1,8 +1,10 @@
 // The banks as static walls along both sides of the channel, built from the river field so they sit exactly where
 // the water ends, the boulders as static pillars from the bed to above the surface, and each fork's island as a row
-// of pillars along its spine as wide as the island is there, and each jetty as a block from the bed to its deck.
+// of pillars along its spine as wide as the island is there, each jetty as a block from the bed to its deck, and each
+// fallen tree as capsules along its trunk and boughs.
 import { quatOfYaw, yawOf } from '../core/frames.ts';
 import type { Island, RiverField } from '../river/field.ts';
+import { STRAINERS } from '../rules/river.ts';
 import { RAPIER, type World } from './rapier.ts';
 
 /** m between wall pieces, and the pieces' size. */
@@ -81,6 +83,44 @@ export function buildDocks(world: World, river: RiverField): void {
       .setRestitution(0.1);
     world.createCollider(desc);
   }
+}
+
+/**
+ * Each fallen tree: its trunk and every bough as fixed capsules, so a raft swept onto it is held there by the current
+ * as on rock (and worn down as on rock), while the water runs on through.
+ */
+export function buildStrainers(world: World, river: RiverField): void {
+  for (const st of river.strainers) {
+    capsule(world, st.rootX, st.y, st.rootZ, st.tipX, st.y, st.tipZ, st.radius);
+    for (const b of st.boughs) capsule(world, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, b.radius);
+  }
+}
+
+/** A fixed capsule from (x0, y0, z0) to (x1, y1, z1). Rapier's capsules stand along y, so y is turned onto the axis. */
+function capsule(world: World, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number): void {
+  const ax = x1 - x0, ay = y1 - y0, az = z1 - z0;
+  const len = Math.sqrt(ax * ax + ay * ay + az * az);
+  if (len < 1e-6) return;
+  const nx = ax / len, ny = ay / len, nz = az / len;
+  // The shortest turn from y to the axis: the quaternion (y × n, 1 + y · n), normalised; straight down, half a turn.
+  let qx = nz, qz = -nx, qw = 1 + ny;
+  const ql = Math.sqrt(qx * qx + qz * qz + qw * qw);
+  if (ql < 1e-9) {
+    qx = 1;
+    qz = 0;
+    qw = 0;
+  } else {
+    qx /= ql;
+    qz /= ql;
+    qw /= ql;
+  }
+  const desc = RAPIER.ColliderDesc.capsule(len / 2, r)
+    .setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
+    .setRotation({ x: qx, y: 0, z: qz, w: qw })
+    .setFriction(STRAINERS.grip)
+    .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Max)
+    .setRestitution(0.05);
+  world.createCollider(desc);
 }
 
 /** m from a jetty's deck down to the bottom of its block: below any bed it stands in. */

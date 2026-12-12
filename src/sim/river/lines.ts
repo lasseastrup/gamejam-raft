@@ -2,7 +2,10 @@
 // places along (s) and across (d) the river. A line may cross the channel only so fast, because a raft crosses the
 // current only by rowing at an angle. The generator's invariant test checks every river has one, and the helmsman
 // plans its course with it, from the boulders a player sees.
-import type { Boulder, Island, RiverField } from './field.ts';
+import type { Boulder, Island, RiverField, Strainer } from './field.ts';
+
+/** The starter raft's half width (m), with a margin: every river keeps a line this clear past its boulders and trees. */
+export const STARTER_CLEARANCE = 1.5 + 0.4;
 
 export interface LineQuery {
   /** m along the river: from here (the raft's s and d) to `to`. */
@@ -43,14 +46,17 @@ export function findLine(river: RiverField, q: LineQuery): Line {
   for (let k = 0; k < rows; k++) {
     const s = q.from + k * ROW;
     const hw = river.halfWidth(s);
-    // A fork's island stands in the way like a long bank, so the line picks a channel; a jetty moves its bank out.
+    // A fork's island stands in the way like a long bank, so the line picks a channel; a jetty or a fallen tree moves
+    // its bank out.
     river.island(s, isle);
     const docks = river.docks.filter((k) => Math.abs(k.s - s) < k.length / 2 + q.clearance);
+    const trees = river.strainers.filter((st) => s > st.s0 - q.clearance && s < st.s1 + q.clearance);
     for (let j = 0; j < cols; j++) {
       const d = -maxHalf + j * COL;
       const bank = hw - Math.abs(d) - q.clearance;
       let room = isle.half > 0 ? Math.min(bank, Math.abs(d - isle.d) - isle.half - q.clearance) : bank;
       for (const k of docks) room = Math.min(room, k.edge - k.reach - k.side * d - q.clearance);
+      for (const st of trees) room = Math.min(room, st.edge - st.out - st.side * d - q.clearance);
       for (const b of near) {
         const ds = b.s - s, dd = b.d - d;
         room = Math.min(room, Math.sqrt(ds * ds + dd * dd) - b.r - q.clearance);
@@ -90,6 +96,25 @@ export function findLine(river: RiverField, q: LineQuery): Line {
     j = k > 0 ? from[k * cols + j] : j;
   }
   return line;
+}
+
+/** Whether some line from `from` to `to`, starting anywhere across the river, keeps `clearance` all the way. */
+export function hasClearLine(river: RiverField, from: number, to: number, clearance: number, maxSlope: number): boolean {
+  const hw = river.halfWidth(Math.max(0, from));
+  for (let d = -hw + clearance; d <= hw - clearance; d += 0.5) {
+    if (findLine(river, { from, d, to, clearance, maxSlope }).clear) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether a starter raft gets past a fallen tree: from mid-river 25 m above it, or, among a rapids' boulders, from
+ * somewhere 15 m above it (the boulder fields' own lines show a raft can get there).
+ */
+export function passesStrainer(river: RiverField, st: Strainer): boolean {
+  const to = Math.min(river.length, st.s1 + 15);
+  if (findLine(river, { from: Math.max(0, st.s0 - 25), d: 0, to, clearance: STARTER_CLEARANCE, maxSlope: 0.3 }).clear) return true;
+  return hasClearLine(river, Math.max(0, st.s0 - 15), to, STARTER_CLEARANCE, 0.3);
 }
 
 /** The line's d at s, between its rows. */

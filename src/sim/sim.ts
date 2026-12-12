@@ -9,7 +9,7 @@ import { Rng } from './core/rng.ts';
 import { DT, secondsFor, ticksFor } from './core/time.ts';
 import { type InputFrame, quantize } from './input.ts';
 import type { Observation } from './observe.ts';
-import { buildBanks, buildBoulders, buildDocks, buildIslands } from './physics/banks.ts';
+import { buildBanks, buildBoulders, buildDocks, buildIslands, buildStrainers } from './physics/banks.ts';
 import { initPhysics, RAPIER, type World } from './physics/rapier.ts';
 import { matrix, restDeckY } from './physics/water.ts';
 import { findSlot, poseOf, type Slot, type SlotRef } from './raft/build.ts';
@@ -165,6 +165,7 @@ export class Sim {
     buildBoulders(this.world, this.river);
     buildIslands(this.world, this.river);
     buildDocks(this.world, this.river);
+    buildStrainers(this.world, this.river);
     this.slipway = def.slipway ? new Slipway(this.world, this.river, def.slipway, def.slipway.pile) : null;
     this.script = def.script ?? [];
     this.ghostPiece = options.ghost && isBuildPiece(options.ghost) ? options.ghost : null;

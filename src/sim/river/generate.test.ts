@@ -5,6 +5,7 @@ import { emptySample } from './field.ts';
 import { generateRiver } from './generate.ts';
 import { riverProblems } from './invariants.ts';
 import { findLine, lineAt } from './lines.ts';
+import { PolylineRiver } from './polyline.ts';
 import { rockRiver } from './sample.ts';
 
 const fingerprint = (seed: number) => {
@@ -74,9 +75,25 @@ describe('the river generator', () => {
     }
   });
 
+  it('bends in every stretch, and lays a fallen tree on the outside of nearly every bend', () => {
+    let bends = 0, treed = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const g = generateRiver(seed);
+      for (let k = 0; k < STRETCHES.count; k++) expect(g.segments.some((seg) => seg.stretch === k && seg.kind === 'bend')).toBe(true);
+      for (const seg of g.segments.filter((x) => x.kind === 'bend')) {
+        bends++;
+        const trees = g.river.strainers.filter((st) => st.s >= seg.s && st.s < seg.s + seg.length);
+        if (trees.length > 0) treed++;
+        for (const st of trees) expect(st.side).toBe(seg.turn > 0 ? 1 : -1);
+      }
+    }
+    expect(treed / bends).toBeGreaterThan(0.85);
+  });
+
   it('slows the water behind a jetty into an eddy, turns it out round the jetty ahead of it, and leaves the river above alone', () => {
     const g = generateRiver(1);
     const river = g.river;
+    const bare = new PolylineRiver({ ...river.spec, docks: [] });
     const probe = emptySample();
     const flow = (s: number, out: number, k: (typeof river.docks)[number]) => {
       // `out` m from the water's edge on the dock's bank.
@@ -94,13 +111,13 @@ describe('the river generator', () => {
       river.sample(face.x - face.tz * dFace, face.z + face.tx * dFace, probe);
       const outward = -k.side * (probe.flowX * -face.tz + probe.flowZ * face.tx);
       expect(outward).toBeGreaterThan(0.5 * Math.hypot(probe.flowX, probe.flowZ));
-      // Upstream, the water by its bank runs as by the other bank: the section's profile, untouched by the jetty.
+      // Upstream, the water by its bank runs as it would with no jetty there at all.
       if (river.docks.some((o) => o !== k && Math.abs(o.s - k.s) < 40)) continue;
       const above = k.s - k.length / 2 - (DOCKS.approach + 1) * k.reach - 2;
       const c = river.centre(above), d = k.side * (k.edge - k.reach / 2);
       river.sample(c.x - c.tz * d, c.z + c.tx * d, probe);
       const near = Math.hypot(probe.flowX, probe.flowZ);
-      river.sample(c.x + c.tz * d, c.z - c.tx * d, probe);
+      bare.sample(c.x - c.tz * d, c.z + c.tx * d, probe);
       expect(near / Math.hypot(probe.flowX, probe.flowZ)).toBeCloseTo(1, 1);
     }
   });

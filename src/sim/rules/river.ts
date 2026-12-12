@@ -25,8 +25,8 @@ export const SEGMENTS: Record<SegmentKind, SegmentRule> = {
   office: { length: [36, 44], width: [30, 38], speed: [0.9, 1.2], turn: [0, 0.1], boulders: 0 },
   glide: { length: [60, 120], width: [20, 40], speed: [1.2, 2], turn: [0, 0.3], boulders: 0 },
   bend: { length: [50, 100], width: [16, 30], speed: [2, 3], turn: [0.6, 1.3], boulders: 0 },
-  rocks: { length: [40, 80], width: [18, 30], speed: [2.5, 3.5], turn: [0, 0.35], boulders: 13 },
-  rapids: { length: [40, 90], width: [12, 18], speed: [4, 5.5], turn: [0, 0.25], boulders: 5 },
+  rocks: { length: [40, 80], width: [18, 30], speed: [2.5, 3.5], turn: [0, 0.35], boulders: 24 },
+  rapids: { length: [40, 90], width: [12, 18], speed: [4, 5.5], turn: [0, 0.25], boulders: 8 },
   narrows: { length: [30, 60], width: [9, 12], speed: [4, 5], turn: [0, 0.2], boulders: 0 },
   // Width and speed are the approach's; the lip and the plunge pool below it follow FALLS.
   falls: { length: [60, 85], width: [14, 22], speed: [2, 3], turn: [0, 0.08], boulders: 0 },
@@ -57,20 +57,22 @@ export const FOLLOWS: Record<SegmentKind, readonly (readonly [SegmentKind, numbe
  * `length` m long, a landing between each two and the harbour after the last. A stretch starts with a glide and
  * chains segments as FOLLOWS allows, each kind's chance scaled by that stretch's `ramp` (the last entry for any
  * stretch past them), so the first stretch is the gentlest. A fork that would run more than `forkOver` m past its
- * stretch's end glides instead.
+ * stretch's end glides instead. Every stretch bends at least `bends` times: one that still owes a bend when its next
+ * segment could be its last bends there, so no stretch is free of fallen trees.
  */
 export const STRETCHES = {
   count: 3,
+  bends: 1,
   length: [240, 300],
-  ramp: [{ falls: 0, narrows: 0.5, rapids: 0.7 }, { falls: 0.8 }, {}] as readonly Partial<Record<SegmentKind, number>>[],
+  ramp: [{ falls: 0, narrows: 0.5, rapids: 0.7, bend: 1.5 }, { falls: 0.8, bend: 1.5 }, {}] as readonly Partial<Record<SegmentKind, number>>[],
   forkOver: 100,
 } as const;
 
 /**
  * Docks (docs/GAME-DESIGN.md §6). Each stretch has `perStretch`, in the calm water of its glides and on the inside
  * of its bends, `endClear` m from a segment's ends, `clear` m from any boulder and `spacing` m apart. A dock is a
- * jetty `reach` m out from the bank and `length` m along it, its deck `deck` m above the water, with a mooring post
- * at its tip and a basket on its deck. Each landing has a trading post's longer jetty, and the harbour a pier. In a
+ * jetty `reach` m out from the bank and `length` m along it (a stretch tries `rounds` times to fit them all), its
+ * deck `deck` m above the water, with a mooring post at its tip and a basket on its deck. Each landing has a trading post's longer jetty, and the harbour a pier. In a
  * jetty's lee the water slows to `slack` of its speed for `lee` reaches downstream, easing back over `beside` m out
  * into the river: an eddy to moor in. Ahead of a jetty, from `approach` reaches upstream, the water turns out to
  * pass its tip, flowing out at up to `turn` of its speed, so it carries drift round the jetty rather than pinning it
@@ -78,6 +80,7 @@ export const STRETCHES = {
  */
 export const DOCKS = {
   perStretch: 2,
+  rounds: 4,
   reach: [3, 4],
   length: 2.4,
   deck: 0.55,
@@ -91,6 +94,56 @@ export const DOCKS = {
   beside: 3,
   approach: 2,
   turn: 0.5,
+} as const;
+
+/**
+ * Bends (docs/GAME-DESIGN.md §5). Round a bend the water runs faster and deeper on the outside and slower over the
+ * shallows inside, and its surface sets toward the outside bank, which is where drift ends up. How strongly follows
+ * how sharply the river has turned over the last `trail` widths: fully once its curvature times the half width
+ * reaches `full`. Then the speed is skewed by `skew` per unit across toward the outside (× 1.25 halfway out to the
+ * outside bank) and the depth by `scour`, and the surface sets outward at `drift` of the mean speed.
+ */
+export const BENDS = {
+  trail: 1.5,
+  full: 0.2,
+  skew: 0.5,
+  scour: 0.3,
+  drift: 0.1,
+} as const;
+
+/**
+ * Strainers (docs/GAME-DESIGN.md §5): trees fallen from an undercut bank, lying across the current with their boughs
+ * spread. Water strains through them; a raft does not, and the current pins it there. A bend has one on its outside
+ * bank with chance `bend`, where the water carries drift, `at` of the way along it; a bend at least `pair` m long
+ * has room for another, `first` of the way along. Rapids have one on either bank with chance `rapids`, `at` of the
+ * way along. A trunk reaches `reach` of the river's width out from the water's edge, shortened so that its crown
+ * always leaves `way` m of open water past it (and left out if that leaves less than `shortest` m), and leans
+ * `lean` rad downstream from straight across. It is `radius` m thick, lies `float` m above the surface and is
+ * rooted `rooted` m into the bank, with `boughs` boughs `bough` m long and `boughRadius` m thick, the last two a
+ * crown either side of its tip. Its wood grips what presses on it, with friction `grip` against anything (branches
+ * snag), so a raft pinned on it does not slide off along a leaning trunk. The water churns white within `churn` m
+ * of the trunk. A tree keeps `clear` m from any boulder and `spacing` m from any jetty.
+ */
+export const STRAINERS = {
+  bend: 1,
+  rapids: 0.8,
+  at: [0.45, 0.85],
+  pair: 70,
+  first: [0.25, 0.4],
+  reach: [0.4, 0.6],
+  way: 9,
+  shortest: 2,
+  lean: [0, 0.35],
+  radius: [0.22, 0.32],
+  float: 0.1,
+  rooted: 0.6,
+  boughs: [5, 9],
+  bough: [1.2, 2.4],
+  boughRadius: [0.05, 0.09],
+  grip: 1.4,
+  churn: 1.5,
+  clear: 6,
+  spacing: 25,
 } as const;
 
 /**
@@ -173,7 +226,7 @@ export const BOULDERS = {
   /** m: a boulder's radius. */
   radius: [0.6, 1.5],
   /** m: kept clear between boulders' edges, from the banks, and at a segment's ends. */
-  spacing: 3,
+  spacing: 1.2,
   bankClear: 1,
   endClear: 8,
   /**

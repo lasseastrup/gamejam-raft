@@ -326,6 +326,19 @@ check the layout and every dock (a clear line past it, an eddy behind it) over 1
 helmsman gets through all 24 runs and the idle bot 75 %. When mooring comes, the stuck rule (slower than 0.15 m/s
 for 20 s) must spare a moored raft.
 
+**Progress (2026-12-12): the river's dangers: bends and fallen trees.** Round a bend the water now runs faster and
+deeper outside, its surface banks up against the outside and sets toward it, so what drifts unsteered ends up on the
+outside bank. Pines lie fallen from that undercut bank, out across the current with their boughs spread (two in a
+long bend), and from either bank of most rapids, always leaving 9 m of open water past their crowns. Their wood grips:
+a raft pinned on one breaks up or sticks. Every stretch bends at least once, bends come half as often again in the
+first two stretches, rock gardens are denser (24 boulders per 100 m) and boulders may stand closer than a raft is
+wide. Over 200 rivers the idle bot fails within stretch 2 on 95 % (the target), nine in ten of them on a tree, and
+the helmsman reaches stretch 3 on 94 % (target 70 %) with 0.2 hits a run. The invariants hold over 1,000 rivers,
+with about 6 trees each. The trees are drawn as the banks' pines toppled, with their root plates, and are on the
+dev map; the `strainer` scenario and two gallery shots show one. The input quantizer now keeps a stick inside the
+unit circle, so a replay plays exactly what its live run did (the `build` branch found the case); SIM_VERSION 12.
+Still to come for the river: low bridges, and the numbers again once the bear's controller rides the raft.
+
 **Owner gate: a full run is fun.**
 
 ### M5: Roguelike variety

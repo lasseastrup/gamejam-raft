@@ -2,13 +2,10 @@
 // `npm run balance` over a thousand (the M3a done line). Each check returns what is wrong, so a report can say which
 // seed broke which rule.
 import { hypot } from '../core/dmath.ts';
-import { BOULDERS, DOCKS, DRIFTWOOD, FALLS, FOLLOWS, FORKS, RIVER, SEGMENTS, STRETCHES } from '../rules/river.ts';
+import { BOULDERS, DOCKS, DRIFTWOOD, FALLS, FOLLOWS, FORKS, RIVER, SEGMENTS, STRAINERS, STRETCHES } from '../rules/river.ts';
 import { emptySample, type Island } from './field.ts';
 import { type GeneratedRiver, PIECE_REACH } from './generate.ts';
-import { findLine } from './lines.ts';
-
-/** The starter raft's half width (m), with a margin: every boulder field must have a line this clear. */
-const STARTER_CLEARANCE = 1.5 + 0.4;
+import { findLine, hasClearLine, passesStrainer, STARTER_CLEARANCE } from './lines.ts';
 
 export function riverProblems(g: GeneratedRiver): string[] {
   const problems: string[] = [];
@@ -139,6 +136,34 @@ export function riverProblems(g: GeneratedRiver): string[] {
     river.sample(c.x - c.tz * open, c.z + c.tx * open, probe);
     if (slow > 0.5 * hypot(probe.flowX, probe.flowZ)) say(`no eddy behind the dock at ${Math.round(k.s)} m`);
   }
+  // Strainers: on the outside bank of a bend or either bank of rapids, leaving `way` m open past the crown, off the
+  // boulders and the jetties, each with a line past it.
+  for (let i = 0; i < river.strainers.length; i++) {
+    const st = river.strainers[i];
+    if (i > 0 && river.strainers[i - 1].s > st.s) say('strainers out of order');
+    if (st.id !== i) say(`strainer ${i} has id ${st.id}`);
+    const seg = segments.find((x) => st.s >= x.s && st.s < x.s + x.length);
+    if (!seg || (seg.kind !== 'bend' && seg.kind !== 'rapids')) say(`a strainer at ${Math.round(st.s)} m in a ${seg?.kind}`);
+    else if (seg.kind === 'bend' && st.side !== (seg.turn > 0 ? 1 : -1)) say(`the strainer at ${Math.round(st.s)} m is on the inside of its bend`);
+    if (2 * st.edge - st.out < STRAINERS.way - 1e-6) say(`the strainer at ${Math.round(st.s)} m leaves ${(2 * st.edge - st.out).toFixed(1)} m open`);
+    for (const b of river.boulders) {
+      if (b.s > st.s0 - STRAINERS.clear - b.r && b.s < st.s1 + STRAINERS.clear + b.r && st.side * b.d > st.edge - st.out - STRAINERS.clear - b.r) {
+        say(`a boulder at ${Math.round(b.s)} m crowds the strainer at ${Math.round(st.s)} m`);
+      }
+    }
+    if (river.docks.some((k) => k.s > st.s0 - STRAINERS.spacing && k.s < st.s1 + STRAINERS.spacing)) say(`a jetty crowds the strainer at ${Math.round(st.s)} m`);
+    if (!passesStrainer(river, st)) say(`no clear line past the strainer at ${Math.round(st.s)} m`);
+  }
+  // Bends: three quarters of the way round, the water runs faster halfway out to the outside bank than halfway in.
+  for (const seg of segments) {
+    if (seg.kind !== 'bend') continue;
+    const s = seg.s + 0.75 * seg.length, c = river.centre(s), half = river.halfWidth(s) / 2;
+    const outside = seg.turn > 0 ? 1 : -1;
+    river.sample(c.x - c.tz * outside * half, c.z + c.tx * outside * half, probe);
+    const fast = hypot(probe.flowX, probe.flowZ);
+    river.sample(c.x + c.tz * outside * half, c.z - c.tx * outside * half, probe);
+    if (fast <= hypot(probe.flowX, probe.flowZ)) say(`the bend at ${Math.round(seg.s)} m runs no faster outside`);
+  }
   // The centreline: evenly spaced, never heading back upstream, and never so close to itself that banks overlap.
   const { x, z, step } = river.points();
   for (let i = 1; i < x.length; i++) {
@@ -178,7 +203,8 @@ export function riverProblems(g: GeneratedRiver): string[] {
   }
   for (const seg of fields) {
     // From above the field to its end: past it the channel may narrow into the next segment, where the banks guide.
-    if (!hasLine(g, seg.s - 10, seg.s + seg.length, seg.speed)) say(`no clear line through the ${seg.kind} at ${Math.round(seg.s)} m`);
+    // The generator's line crosses at most 1.5 times its waypoints' slope (smoothstep), so allow that and a little more.
+    if (!hasClearLine(river, seg.s - 10, seg.s + seg.length, STARTER_CLEARANCE, (1.6 * BOULDERS.lineCross) / seg.speed)) say(`no clear line through the ${seg.kind} at ${Math.round(seg.s)} m`);
   }
 
   // Driftwood: in order, in calm segments that may hold it, clear of the start, the banks, boulders and each other.
@@ -200,15 +226,4 @@ export function riverProblems(g: GeneratedRiver): string[] {
     }
   }
   return problems;
-}
-
-/** Whether a starter raft has a clear line from somewhere across the top of a stretch to its bottom. */
-function hasLine(g: GeneratedRiver, from: number, to: number, speed: number): boolean {
-  const hw = g.river.halfWidth(Math.max(0, from));
-  // The generator's line crosses at most 1.5 times its waypoints' slope (smoothstep), so allow that and a little more.
-  const maxSlope = (1.6 * BOULDERS.lineCross) / speed;
-  for (let d = -hw + STARTER_CLEARANCE; d <= hw - STARTER_CLEARANCE; d += 0.5) {
-    if (findLine(g.river, { from, d, to, clearance: STARTER_CLEARANCE, maxSlope }).clear) return true;
-  }
-  return false;
 }

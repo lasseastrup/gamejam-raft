@@ -189,14 +189,14 @@ along their length, so each run picks one Q and the speed follows: narrows run f
 hand-set speed per segment. On top of that:
 
 - the water is fastest mid-channel;
-- the outside of a bend is faster;
-- eddies form behind boulders and inside bends, and docks sit in them;
+- the outside of a bend is faster and deeper, and what drifts there ends up on its outside bank;
+- eddies form behind boulders and jetties, and docks sit in them;
 - the flow parts around boulders as potential flow, so wakes look and act right.
 
 | Segment | Length | Width | Speed | What is in it |
 |---|---|---|---|---|
 | Glide | 60–120 m | 20–40 m | 1.2–2 m/s | Docks, driftwood, calm water to patch the raft in |
-| Bend | 50–100 m | 16–30 m | 2–3 m/s | A fast outside and an eddy inside |
+| Bend | 50–100 m | 16–30 m | 2–3 m/s | A fast, deep outside that sets drift onto fallen trees; slow shallows inside |
 | Rock garden | 40–80 m | 18–30 m | 2.5–3.5 m/s | Boulders to weave through, pillows, eddies |
 | Rapids | 40–90 m | 12–18 m | 4–5.5 m/s | Standing waves that bounce the cargo, fallen trees (strainers) |
 | Narrows | 30–60 m | 9–12 m | 4–5 m/s | Rock walls. A big raft barely fits. |
@@ -214,12 +214,14 @@ packages that are not netted).
 - **The chain.** A run's river is laid out as §2 says: the post office's pool, three stretches with a landing
   between each two, and the harbour. Each stretch starts with a glide and chains glides, bends, rock gardens,
   rapids, narrows, waterfalls and forks; fast water always gives way to calmer water, and the first stretch is the
-  gentlest.
+  gentlest. Every stretch bends at least once (a stretch still owing its bend bends where it could end), and bends
+  come half as often again in the first two stretches, so none is free of fallen trees.
 - **The flow.** The discharge is 60–100 m³/s, the same for every segment, so each segment's depth follows from its
   width and speed (0.9–4.5 m deep). The river turns through arcs, never tighter than 1.6 widths, and never heads
   more than 66° from where it started, so it cannot loop back over itself.
-- **Boulders.** Rock gardens have 13 boulders per 100 m, rapids 5, each 0.6–1.5 m in radius. The water parts round
-  them, idles in their wake and churns white beside them, and the raft hits them.
+- **Boulders.** Rock gardens have 24 boulders per 100 m, rapids 8, each 0.6–1.5 m in radius and as little as 1.2 m
+  apart, closer than a raft is wide. The water parts round them, idles in their wake and churns white beside them,
+  and the raft hits them.
 - **A line through every boulder field.** A 7 m way between boulders, enough for the 3 m starter raft, weaves across
   the channel. It crosses no faster than a raft ferrying at 0.3 m/s can follow while the water carries it, so in
   rapids it weaves gently. Off the line a raft can be pinned between two boulders, and the current then wears it
@@ -249,7 +251,24 @@ packages that are not netted).
   drifting square at the island's head hangs on it a moment until the water slides it off one side or the other:
   on the `fork` scenario the idle bot slides into the rocky channel and takes five knocks, while the helmsman, whose
   line keeps clear of rock, takes the slow one.
-- **Not yet:** strainers, the faster outside of bends, eddies inside them, and docks.
+- **Bends.** Round a bend the water runs faster and deeper on the outside and slower over the shallows inside: once
+  the river has turned sharply over the last 1.5 widths, the speed is half as much again at the outside bank and
+  half at the inside one, and the bed 30 % deeper and shallower. The surface banks up against the outside (by
+  v²/gR, a few centimetres), which holds what floats on the water's curve, and sets toward the outside bank at a
+  tenth of the current's speed, fading at the banks: an unsteered raft ends up on the outside bank, where the trees
+  fall.
+- **Strainers.** Pines fallen from the undercut outside bank of every bend (two in a bend 70 m or longer) and from
+  either bank of four rapids in five lie out across the current, 40–60 % of the way across, leaning up to 20°
+  downstream, their boughs spread over and into the water and a crown at the tip, and the water churns white round
+  them. The water strains through; a raft does not. The current pins it on the trunk, and the wood grips (branches
+  snag), so it does not slide off along a leaning trunk: held there, it breaks up under the strain or sticks. A
+  tree always leaves 9 m of open water past its crown, keeps 6 m from boulders and 25 m from jetties, and never
+  closes a boulder field's line. About 6 a river. On the `strainer` scenario the idle bot is carried onto the tree
+  and wrecked in 74 s; the helmsman holds the inside of the bend and passes it without a knock.
+- **What the dangers do** (200 rivers, the starter raft): the idle bot fails within stretch 2 on 95 % of them (nine
+  in ten on a fallen tree, the rest in rock gardens), and the helmsman reaches stretch 3 on 94 % and the harbour on
+  92 % (§10).
+- **Not yet:** an eddy inside each bend (only jetties make eddies so far), low bridges (M4), and M5's hazards.
 
 ## 6. Packages and deliveries
 

@@ -2,8 +2,9 @@
 // end; the bend and narrows scenarios start on it. The rock river: a straight chute with one big boulder in it, for
 // watching (and testing) what rock does to a raft. The falls river: a straight run over one 3 m waterfall. The fork
 // river: a straight run round a long island, fast and rocky on its left, slow on its right. The lab river: every kind
-// of water on one short river, for M1's water lab. The slipway river: a run's head as the generator makes it, the
-// post office's calm pool and then a glide and a bend, for the slipway scenarios.
+// of water on one short river, for M1's water lab. The strainer river: a sharp bend to the left with a fallen tree
+// reaching out from its outside bank. The slipway river: a run's head as the generator makes it, the post office's
+// calm pool and then a glide and a bend, for the slipway scenarios.
 import { cos, sin } from '../core/dmath.ts';
 import type { Boulder } from './field.ts';
 import { PolylineRiver, type RiverSpec } from './polyline.ts';
@@ -116,6 +117,32 @@ const LAB_ROCKS: readonly (readonly [number, number, number])[] = [
   [245, 5.1, 1], [258, -5.2, 1.1], [272, 5, 0.9],
 ];
 
+/**
+ * The strainer river, 240 m at 2.5 m/s: 50 m straight, a sharp bend to the left (1.4 rad over 70 m), then 120 m
+ * straight. Three quarters of the way round, a pine has fallen from the outside bank (the right) and reaches 9 m out,
+ * leaning a little downstream: where the bend sets drift.
+ */
+export const STRAINER_RIVER: RiverSpec = {
+  name: 'strainer',
+  points: path([[50, 0], [70, 1.4], [120, 0]]),
+  width: [[0, 24]],
+  depth: [[0, 1.8]],
+  discharge: 72,
+  slope: 0.004,
+  surfaceY: 0,
+  strainers: [{
+    s: 102, side: 1, reach: 9, lean: 0.25, radius: 0.28,
+    boughs: [
+      { t: 0.45, way: -1, length: 1.6, spread: 0.9, rise: 0.5, radius: 0.08 },
+      { t: 0.55, way: 1, length: 1.8, spread: 0.8, rise: -0.3, radius: 0.08 },
+      { t: 0.7, way: -1, length: 2, spread: 0.7, rise: -0.25, radius: 0.07 },
+      { t: 0.8, way: 1, length: 2.2, spread: 0.9, rise: 0.6, radius: 0.07 },
+      { t: 0.92, way: -1, length: 1.9, spread: 0.6, rise: 0.35, radius: 0.06 },
+      { t: 1, way: 1, length: 2, spread: 0.4, rise: 0.2, radius: 0.06 },
+    ],
+  }],
+};
+
 /** Boulders at (s, d, r) on a river's centreline, placed in the world as the generator places its own. */
 function placed(spec: RiverSpec, rocks: readonly (readonly [number, number, number])[]): Boulder[] {
   const bare = new PolylineRiver(spec);
@@ -153,6 +180,13 @@ export function forkRiver(): PolylineRiver {
   return fork;
 }
 
+let strainer: PolylineRiver | null = null;
+
+export function strainerRiver(): PolylineRiver {
+  strainer ??= new PolylineRiver(STRAINER_RIVER);
+  return strainer;
+}
+
 let falls: PolylineRiver | null = null;
 
 export function fallsRiver(): PolylineRiver {
@@ -183,6 +217,6 @@ export function sampleRiver(): PolylineRiver {
 }
 
 /** The hand-made rivers a scenario can run on, by name. */
-export const HAND_MADE = { sample: sampleRiver, rock: rockRiver, falls: fallsRiver, fork: forkRiver, lab: labRiver, slipway: slipwayRiver } as const;
+export const HAND_MADE = { sample: sampleRiver, rock: rockRiver, falls: fallsRiver, fork: forkRiver, lab: labRiver, strainer: strainerRiver, slipway: slipwayRiver } as const;
 
 export type HandMadeRiver = keyof typeof HAND_MADE;
