@@ -215,7 +215,21 @@ packages that are not netted).
   0.44 m/s, and back-rowing crosses at 0.53 m/s while drifting a quarter as far down the river. In fast water only
   back-ferrying works, as rafters know: where the river speeds up into rapids the raft lags the water, and rowing
   ahead barely crosses at all.
-- **Not yet:** waterfalls, forks, strainers, the faster outside of bends, eddies inside them, and docks.
+- **Waterfalls.** About half the rivers drop over one: a falls segment follows a glide or a bend, its approach
+  speeds up and draws down into the lip, the river drops 2–5 m, and below lies a pool half as wide again and 3.5–
+  4.5 m deep, boiling white and slack at the foot of the fall. Nothing scripts going over: the raft tips over the lip
+  nose first (about 50° on a 3 m fall), falls and lands, and its deck goes under for a moment. Loose packages slide
+  off the tipping deck and fly (the chickens and fish go overboard on the `plunge` scenario), while netted ones
+  hold and get wet. Broadside over a big drop, a raft can roll over: of three 5 m falls tried, the idle bot
+  capsized on two; the helmsman went over straight and came through all three.
+- **Standing waves.** Fast water stands in waves, crests across the channel a wavelength of 2πv²/g apart (13 m at
+  4.5 m/s) and up to 0.45 m high in the fastest rapids, flattening toward the banks; the raft pitches over them.
+- **Forks.** About two rivers in five part round an island 86–166 m long. One channel is narrow, fast (3–4.5 m/s)
+  and rocky; the other is wide, slow (1.5–2.3 m/s) and open. The fast one saves time and costs knocks. A raft
+  drifting square at the island's head hangs on it a moment until the water slides it off one side or the other:
+  on the `fork` scenario the idle bot slides into the rocky channel and takes five knocks, while the helmsman, whose
+  line keeps clear of rock, takes the slow one.
+- **Not yet:** strainers, the faster outside of bends, eddies inside them, and docks.
 
 ## 6. Packages and deliveries
 

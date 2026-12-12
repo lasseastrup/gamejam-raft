@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { emptySample } from './field.ts';
 import { PolylineRiver, type RiverSpec } from './polyline.ts';
-import { SAMPLE_RIVER, sampleRiver } from './sample.ts';
+import { WAVES } from '../rules/river.ts';
+import { findLine } from './lines.ts';
+import { forkRiver, SAMPLE_RIVER, sampleRiver } from './sample.ts';
+import { standingWave } from './waves.ts';
 
 const river = sampleRiver();
 const s = emptySample();
@@ -123,5 +126,124 @@ describe('a boulder in the river', () => {
     const beside = s.turbulence;
     open.sample(r * 1.2, -100, s);
     expect(beside).toBeGreaterThan(s.turbulence + 0.2);
+  });
+});
+
+describe('standing waves', () => {
+  // A straight 14 m chute running about 5 m/s on average, and the same river wide and slow.
+  const chute = new PolylineRiver({
+    name: 'chute', points: [[0, 0], [0, -200]], width: [[0, 14]], depth: [[0, 1.6]], discharge: 75, slope: 0.004, surfaceY: 0,
+  });
+  const slow = new PolylineRiver({
+    name: 'slow', points: [[0, 0], [0, -200]], width: [[0, 30]], depth: [[0, 2.5]], discharge: 75, slope: 0.004, surfaceY: 0,
+  });
+  const s = emptySample();
+  const mean = (river: PolylineRiver, at: number) => river.centre(at).y;
+
+  it('stand in fast water, a wavelength of 2πv²/g apart, and not in slow water', () => {
+    const v = 75 / ((2 / 3) * 14 * 1.6);
+    let crossings = 0, highest = 0, last = 0;
+    const first: number[] = [];
+    for (let at = 50; at <= 150; at += 0.1) {
+      chute.sample(0, -at, s);
+      const rise = s.surfaceY - mean(chute, at);
+      highest = Math.max(highest, Math.abs(rise));
+      if (at > 50 && Math.sign(rise) !== Math.sign(last)) {
+        crossings++;
+        first.push(at);
+      }
+      last = rise;
+    }
+    expect(highest).toBeGreaterThan(0.3);
+    expect(highest).toBeLessThanOrEqual(WAVES.height + 1e-9);
+    // Two zero crossings a wavelength.
+    const wavelength = (2 * (first[first.length - 1] - first[0])) / (first.length - 1);
+    expect(wavelength).toBeCloseTo((2 * Math.PI * v * v) / 9.81, 0);
+    expect(crossings).toBeGreaterThan(6);
+    slow.sample(0, -100, s);
+    expect(s.surfaceY).toBeCloseTo(mean(slow, 100), 9);
+    expect(s.waveAmp).toBe(0);
+  });
+
+  it('report the slope they have, along and across, and flatten toward the banks', () => {
+    const h = (x: number, z: number) => chute.sample(x, z, s).surfaceY;
+    for (const [x, z] of [[0, -80], [3, -91.3], [-4.5, -104.7], [5.5, -120.2]]) {
+      chute.sample(x, z, s);
+      const sx = s.slopeX, sz = s.slopeZ;
+      expect((h(x + 0.01, z) - h(x - 0.01, z)) / 0.02).toBeCloseTo(sx, 3);
+      expect((h(x, z + 0.01) - h(x, z - 0.01)) / 0.02).toBeCloseTo(sz, 3);
+    }
+    chute.sample(6.9, -100, s);
+    expect(Math.abs(s.surfaceY - mean(chute, 100))).toBeLessThan(0.01);
+  });
+
+  it('are one formula of amplitude, phase and place across: the one the renderer draws', () => {
+    for (const [x, z] of [[0, -80], [3, -91.3], [-4.5, -104.7]]) {
+      chute.sample(x, z, s);
+      expect(s.surfaceY - mean(chute, s.s)).toBeCloseTo(standingWave(s.waveAmp, s.wavePhase, s.d / s.halfWidth), 9);
+    }
+  });
+});
+
+describe('a fork', () => {
+  const river = forkRiver();
+  const s = emptySample();
+  const isle = { d: 0, half: 0 };
+  // The point (s, d) of the fork river, which runs straight down -z from (0, 20).
+  const at = (along: number, d: number) => river.sample(d, 20 - along, s);
+
+  it('stands an island between its channels, as wide as the fork says', () => {
+    expect(river.forks).toHaveLength(1);
+    const f = river.forks[0];
+    expect(f.head).toBe(85);
+    expect(f.tail).toBe(235);
+    river.island(160, isle);
+    expect(isle.half).toBeCloseTo(6, 6);
+    expect(isle.d).toBeCloseTo(-3, 6);
+    expect(river.halfWidth(160)).toBeCloseTo(15 + 6, 1);
+    at(160, -3);
+    expect(s.inChannel).toBe(false);
+    expect(s.groundY).toBeGreaterThan(s.surfaceY + 1);
+    river.island(60, isle);
+    expect(isle.half).toBe(0);
+  });
+
+  it('parts the discharge: each channel carries its share, the narrow one fast', () => {
+    const carried = (from: number, to: number) => {
+      let q = 0;
+      const n = 200, dw = (to - from) / n;
+      for (let k = 0; k < n; k++) {
+        at(160, from + (k + 0.5) * dw);
+        q += Math.hypot(s.flowX, s.flowZ) * s.depth * dw;
+      }
+      return q;
+    };
+    // At 160 m the island spans -9 to 3: the left channel -21 to -9, the right 3 to 21.
+    expect(carried(-21, -9) / (0.45 * 80)).toBeCloseTo(1, 1);
+    expect(carried(3, 21) / (0.55 * 80)).toBeCloseTo(1, 1);
+    at(160, -15);
+    const fast = Math.hypot(s.flowX, s.flowZ), white = s.turbulence;
+    at(160, 12);
+    expect(fast).toBeGreaterThan(1.7 * Math.hypot(s.flowX, s.flowZ));
+    expect(white).toBeGreaterThan(s.turbulence);
+  });
+
+  it('turns its water outward round the island\'s head and back in round its tail', () => {
+    // Right of downstream here is +x.
+    at(100, -15);
+    expect(s.flowX).toBeLessThan(0);
+    at(100, 12);
+    expect(s.flowX).toBeGreaterThan(0);
+    at(220, -15);
+    expect(s.flowX).toBeGreaterThan(0);
+  });
+
+  it('gives a raft\'s line a channel to take, never the island', () => {
+    const line = findLine(river, { from: 40, d: -3, to: 240, clearance: 1.9, maxSlope: 0.3 });
+    expect(line.clear).toBe(true);
+    for (let k = 0; k < line.s.length; k++) {
+      river.island(line.s[k], isle);
+      if (isle.half > 0) expect(Math.abs(line.d[k] - isle.d)).toBeGreaterThan(isle.half + 1.9 - 0.3);
+    }
   });
 });

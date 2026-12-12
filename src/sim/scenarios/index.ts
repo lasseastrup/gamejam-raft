@@ -2,9 +2,11 @@
 // from these, so "the raft just before the narrows" means the same thing everywhere. The layouts show what the
 // pieces do on the water: logs float low and steady, barrels lift a light raft high, and a plank deck only weighs.
 // Most start at the top of the run's own river, generated from its seed; the few set at a place of a hand-made river
-// (the sample river's first bend and narrows, the rock river's boulder) run on that river whatever the seed.
+// (the sample river's first bend and narrows, the rock river's boulder, the falls river's waterfall, the lab river)
+// run on that river whatever the seed.
 import type { Load } from '../cargo/cargo.ts';
 import type { Ballast } from '../raft/raft.ts';
+import type { HandMadeRiver } from '../river/sample.ts';
 import type { PieceName } from '../rules/pieces.ts';
 import { STARTER } from '../rules/raft.ts';
 
@@ -37,7 +39,7 @@ export interface Scenario {
   name: string;
   description: string;
   /** A hand-made river (river/sample.ts) to run on; by default the run's river is generated from its seed. */
-  river?: 'sample' | 'rock';
+  river?: HandMadeRiver;
   start: ScenarioStart;
   /** Driftwood in place of the river's own. */
   driftwood?: readonly ScenarioDriftwood[];
@@ -118,6 +120,30 @@ export const SCENARIOS: Record<string, Scenario> = {
     description: 'The laden raft moving with 3.5 m/s water straight at the rock river\'s boulder: the loose cargo slides on and the chickens go over the bow, while the netted jam jars take the jolt and break.',
     river: 'rock',
     start: { raft: at(40), layout: STARTER, carried: 1, nets: [[1, 1]], cargo: LOAD },
+  },
+  falls: {
+    name: 'falls',
+    description: 'Moving with the water down the falls river: it tips over the lip of a 3 m waterfall, falls and lands in the plunge pool.',
+    river: 'falls',
+    start: { raft: at(60), layout: STARTER, carried: 1 },
+  },
+  plunge: {
+    name: 'plunge',
+    description: 'The laden raft over the falls river\'s 3 m waterfall: what is loose flies, what is netted holds.',
+    river: 'falls',
+    start: { raft: at(60), layout: STARTER, carried: 1, nets: [[1, 1]], cargo: LOAD },
+  },
+  fork: {
+    name: 'fork',
+    description: 'Moving with the water toward the fork river\'s island, square on its head: the water parts round it, fast and rocky on the left, slow on the right.',
+    river: 'fork',
+    start: { raft: at(40, -3), layout: STARTER, carried: 1 },
+  },
+  lab: {
+    name: 'lab',
+    description: 'The water lab\'s river from the top: a glide, a bend, a rock garden, rapids, a 3 m waterfall and a wide pool.',
+    river: 'lab',
+    start: { raft: at(14), layout: STARTER, carried: 0 },
   },
   soaked: {
     name: 'soaked',

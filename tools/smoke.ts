@@ -92,7 +92,8 @@ async function gameChecks(page: Page, device: Device, problems: string[]): Promi
     }, run.replay);
     check(d, 'game', 'replays a Node run to the same hash', browserHash === run.hash, `node ${run.hash}, chrome ${browserHash}`);
 
-    // Restarts: five runs in a row leave no geometries or textures behind and grow the heap by at most 8 MB.
+    // Restarts: five runs in a row leave no geometries or textures behind and grow the heap by at most 8 MB. Each
+    // river draws its own boulders, falls and driftwood, so the count is compared on the same river before and after.
     await page.evaluate(() => window.__game!.reset({ seed: 1, scenario: 'drift' }));
     await page.evaluate(() => window.__game!.step(100));
     const m0 = await page.evaluate(() => window.__game!.metrics());
@@ -101,6 +102,8 @@ async function gameChecks(page: Page, device: Device, problems: string[]): Promi
       await page.evaluate((seed) => window.__game!.reset({ seed, scenario: 'drift' }), 100 + i);
       await page.evaluate(() => window.__game!.step(100));
     }
+    await page.evaluate(() => window.__game!.reset({ seed: 1, scenario: 'drift' }));
+    await page.evaluate(() => window.__game!.step(100));
     const m1 = await page.evaluate(() => window.__game!.metrics());
     const heap1 = await heapAfterGc(page);
     const grew = (heap1 - heap0) / 1e6;

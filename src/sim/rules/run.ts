@@ -11,8 +11,12 @@ export const RUN = {
   stuckSeconds: 20,
   /** m beyond the bank line that means the raft has left the river: an invariant, never a normal outcome. */
   outsideMargin: 4,
-  /** m: a raft whose whole deck is this far under the surface has sunk. */
+  /**
+   * m: a raft whose deck stays this far under the surface for `sinkSeconds` has sunk. A raft landing from a
+   * waterfall plunges deeper than this and bobs back up within a second.
+   */
   sinkDepth: 0.4,
+  sinkSeconds: 2,
   /** A raft tilted further than this from upright (degrees) for `capsizeSeconds` has capsized. */
   capsizeDegrees: 70,
   capsizeSeconds: 1,

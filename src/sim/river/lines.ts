@@ -2,7 +2,7 @@
 // places along (s) and across (d) the river. A line may cross the channel only so fast, because a raft crosses the
 // current only by rowing at an angle. The generator's invariant test checks every river has one, and the helmsman
 // plans its course with it, from the boulders a player sees.
-import type { Boulder, RiverField } from './field.ts';
+import type { Boulder, Island, RiverField } from './field.ts';
 
 export interface LineQuery {
   /** m along the river: from here (the raft's s and d) to `to`. */
@@ -29,6 +29,8 @@ const COL = 0.25;
 /** Cost of a blocked place: high enough that any clear line beats it, finite so a line always comes back. */
 const BLOCKED = 1e6;
 
+const isle: Island = { d: 0, half: 0 };
+
 export function findLine(river: RiverField, q: LineQuery): Line {
   const rows = Math.max(2, Math.ceil((q.to - q.from) / ROW) + 1);
   let maxHalf = 0;
@@ -41,10 +43,12 @@ export function findLine(river: RiverField, q: LineQuery): Line {
   for (let k = 0; k < rows; k++) {
     const s = q.from + k * ROW;
     const hw = river.halfWidth(s);
+    // A fork's island stands in the way like a long bank, so the line picks a channel.
+    river.island(s, isle);
     for (let j = 0; j < cols; j++) {
       const d = -maxHalf + j * COL;
       const bank = hw - Math.abs(d) - q.clearance;
-      let room = bank;
+      let room = isle.half > 0 ? Math.min(bank, Math.abs(d - isle.d) - isle.half - q.clearance) : bank;
       for (const b of near) {
         const ds = b.s - s, dd = b.d - d;
         room = Math.min(room, Math.sqrt(ds * ds + dd * dd) - b.r - q.clearance);

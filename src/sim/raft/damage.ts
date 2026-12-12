@@ -3,7 +3,8 @@
 // took it HP by the speed at which that point of the raft was closing on the rock before the step. A raft held against
 // rock harder than its lashings take, as when the current pins it on a boulder, strains them: the cells pressed share
 // the wear by how hard each is pressed, for as long as it lasts, so a pin wears the raft down however its load
-// spreads. Bumping into something afloat (driftwood, a piece broken off) costs nothing, but a raft held against one,
+// spreads. A raft the current keeps bouncing on the rock it is pinned against is pinned all the same: gaps shorter
+// than `settle` do not end the contact. Bumping into something afloat (driftwood, a piece broken off) costs nothing, but a raft held against one,
 // as when driftwood caught on a boulder lies between them, strains just as it would on the rock itself.
 import { DT, ticksFor } from '../core/time.ts';
 import type { Collider, ContactManifold, RigidBody, World } from '../physics/rapier.ts';
@@ -73,7 +74,10 @@ const SETTLE = ticksFor(DAMAGE.settle);
 export class Wear {
   readonly charged: Float64Array;
   readonly apart: Int32Array;
-  /** Per slot: ticks it has been touching rock without a break; only a cell pressed that long is strained. */
+  /**
+   * Per slot: ticks since it came against rock, through gaps shorter than `settle`; only a cell pressed that long is
+   * strained.
+   */
   readonly touching: Int32Array;
   private readonly closing: Float64Array;
   private readonly pressed: Float64Array;
@@ -116,8 +120,10 @@ export class Wear {
     let held = 0;
     for (let s = 0; s < hp.length; s++) {
       if (!this.touched[s]) {
-        if (this.apart[s] < SETTLE && ++this.apart[s] >= SETTLE) this.charged[s] = 0;
-        this.touching[s] = 0;
+        if (this.apart[s] < SETTLE) {
+          if (++this.apart[s] >= SETTLE) this.charged[s] = this.touching[s] = 0;
+          else if (this.touching[s] < SETTLE) this.touching[s]++;
+        }
         continue;
       }
       this.apart[s] = 0;
