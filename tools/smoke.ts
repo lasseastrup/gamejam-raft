@@ -127,6 +127,14 @@ async function plainChecks(page: Page, device: Device, spec: PageSpec, problems:
   await page.waitForFunction((sel) => document.querySelectorAll(sel).length > 0, expect.selector, { timeout: 20000 }).catch(() => {});
   const found = await page.evaluate((sel) => document.querySelectorAll(sel).length, expect.selector);
   check(d, name, expect.what, found >= expect.count, `${found} × ${expect.selector}`);
+  if (spec.parity) {
+    // The water parity check (docs/LOOK.md §2): the water the GPU draws against the sim's river at 64 points.
+    type Lab = { ready: boolean; parity(): { pass: boolean; maxHeightError: number; maxWaveError: number; onWaves: number; maxFlowError: number; rough: number; missing: number } | null };
+    await page.waitForFunction(() => (window as unknown as { __lab?: Lab }).__lab?.ready === true, undefined, { timeout: 60000 }).catch(() => {});
+    const r = await page.evaluate(() => (window as unknown as { __lab?: Lab }).__lab?.parity() ?? null);
+    check(d, name, 'water parity: GPU surface and flow match the sim', r?.pass === true,
+      r ? `height ±${r.maxHeightError} m, waves ±${r.maxWaveError} m on ${r.onWaves}, flow ±${r.maxFlowError} m/s (${r.rough} rough), ${r.missing} missing` : 'no lab');
+  }
   // A page that draws on a 2D canvas (the river map) must draw something with detail, not a flat fill.
   const colours = await page.evaluate(() => {
     const canvas = document.querySelector('canvas');

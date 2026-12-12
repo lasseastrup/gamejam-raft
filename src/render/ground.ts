@@ -18,6 +18,10 @@ export const GROUND_LAYERS = ['grass', 'earth', 'gravel', 'sand', 'rock'] as con
 const TILE = [2.6, 2.2, 1.6, 2.4, 5.5];
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const smooth01 = (x: number) => {
+  const t = clamp01(x);
+  return t * t * (3 - 2 * t);
+};
 const toByte = (x: number) => Math.round(clamp01(x) * 255);
 
 /** Fractal value noise that tiles every `period` cells at the first octave. */
@@ -93,8 +97,8 @@ function gravelLayer(rng: Rng): Layer {
   const big = 9, small = 23;
   const pb = Float32Array.from({ length: big * big * 2 }, () => rng.range(0.15, 0.85));
   const ps = Float32Array.from({ length: small * small * 2 }, () => rng.range(0.1, 0.9));
-  const tints = [rgb(122, 118, 108), rgb(98, 90, 80), rgb(140, 130, 112), rgb(84, 86, 88), rgb(150, 142, 128), rgb(110, 96, 78)];
-  const sand = rgb(118, 104, 82);
+  const tints = [rgb(108, 104, 96), rgb(86, 80, 72), rgb(124, 116, 100), rgb(76, 78, 80), rgb(134, 126, 112), rgb(98, 86, 70)];
+  const sand = rgb(104, 92, 74);
   const cellTint = (cx: number, cy: number, n: number) => tints[Math.floor(Math.abs(Math.sin(cx * 12.9898 + cy * 78.233 + n) * 43758.5453) % 1 * tints.length)];
   return (u, v, out) => {
     const [b1, b2, bx, by] = worleyCell(u * big, v * big, big, pb);
@@ -120,7 +124,7 @@ function gravelLayer(rng: Rng): Layer {
 }
 
 function sandLayer(): Layer {
-  const base = rgb(160, 144, 112), dark = rgb(128, 112, 86);
+  const base = rgb(146, 132, 104), dark = rgb(116, 102, 80);
   return (u, v, out) => {
     const warp = tfbm(u * 3, v * 3, 3, 3, 41);
     const ripple = Math.sin((v * 14 + warp * 3) * Math.PI * 2) * 0.5 + 0.5;
@@ -140,7 +144,8 @@ function rockLayer(rng: Rng): Layer {
     const band = Math.sin((v * 6 + warp * 1.6) * Math.PI * 2) * 0.5 + 0.5;
     const fine = Math.sin((v * 23 + warp * 4) * Math.PI * 2) * 0.5 + 0.5;
     const [d1, d2] = worley(u * 4, v * 4 * 0.5, 4, pts);
-    const crack = 1 - clamp01((d2 - d1) * 14);
+    // Only the few long boundaries between big cells crack, and only where the noise lets them.
+    const crack = (1 - clamp01((d2 - d1) * 28)) * smooth01((tfbm(u * 3, v * 3, 3, 2, 54) - 0.45) * 4);
     const spots = clamp01((tfbm(u * 9, v * 9, 9, 3, 53) - 0.6) * 5);
     for (let c = 0; c < 3; c++) {
       let col = grey[c] + (warm[c] - grey[c]) * clamp01((n - 0.45) * 2);

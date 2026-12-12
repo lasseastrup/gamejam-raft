@@ -194,7 +194,7 @@ export class SprayView {
       river.sample(x + f.tx * 2, z + f.tz * 2, q, -1);
       this.emitters.push({
         kind: 'foot', x, z, tx: f.tx, tz: f.tz, half: f.halfWidth * 0.95, y: f.bottom, fx: q.flowX, fz: q.flowZ,
-        rate: 70 * f.halfWidth / 9, amp: f.drop, owed: 0,
+        rate: 90 * f.halfWidth / 9, amp: f.drop, owed: 0,
       });
     }
     // Standing waves throw spray off their crests: one emitter for every 4 m of wavy river.
@@ -345,7 +345,7 @@ export class SprayView {
       pos[o] = this.p[k]; pos[o + 1] = this.p[k + 1]; pos[o + 2] = this.p[k + 2];
       pos[o + 3] = this.size[i];
       // Mist fades in and out; droplets are there at once and gone at the end.
-      info[o] = this.kind[i] === MIST ? Math.min(1, t * 5) * (1 - t) * (1 - t) * 0.32 : (1 - t * t) * 0.9;
+      info[o] = this.kind[i] === MIST ? Math.min(1, t * 5) * (1 - t) * (1 - t) * 0.5 : (1 - t * t) * 0.9;
       info[o + 1] = this.kind[i];
       info[o + 2] = this.spin[i] + this.age[i] * (this.kind[i] === MIST ? 0.2 : 0);
       info[o + 3] = this.floor[i];

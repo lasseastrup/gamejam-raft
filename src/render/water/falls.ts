@@ -71,9 +71,10 @@ varying float vViewZ;
 ${SHADOW_AT}
 
 void main() {
-  // vCurtain: how far down the fall (0 at the lip, 1 at the pool), across it (-1 to 1), m of arc from the lip, and the
-  // water's speed there.
-  float down = vCurtain.x, across = vCurtain.y, arc = vCurtain.z, speed = vCurtain.w;
+  // vCurtain: how far down the fall (0 at the lip, 1 at the pool), across it (-1 to 1), m of arc from the lip, and
+  // seconds since the water there left the lip. Patterns ride on that time, so they fall with the water and stretch
+  // as it speeds up, as streaks do.
+  float down = vCurtain.x, across = vCurtain.y, arc = vCurtain.z, tau = vCurtain.w;
   vec3 V = normalize(cameraPosition - vWorld);
   vec3 N = normalize(vNormal);
   if (dot(N, V) < 0.0) N = -N;
@@ -81,8 +82,8 @@ void main() {
   // Streaks: the foam's lace drawn out down the fall, sliding at the water's speed, two layers at two scales, with
   // their contrast raised so the sheet reads as ropes of white water with darker glassy gaps between them.
   vec2 p = vec2(across * 9.0, arc);
-  float s1 = texture2D(uFoamTex, vec2(p.x / 2.6, (p.y - uTime * speed) / 10.0)).r;
-  float s2 = texture2D(uFoamTex, vec2(p.x / 1.2 + 0.37, (p.y - uTime * speed * 1.15) / 5.0)).r;
+  float s1 = texture2D(uFoamTex, vec2(p.x / 2.6, (tau - uTime) * 0.45)).r;
+  float s2 = texture2D(uFoamTex, vec2(p.x / 1.2 + 0.37, (tau - uTime * 1.1) * 0.9)).r;
   float streak = clamp((s1 * 0.6 + s2 * 0.4 - 0.45) * 2.2 + 0.5, 0.0, 1.0);
   // Columns that break up sooner than their neighbours, so the white does not start on a ruled line.
   float column = texture2D(uFoamTex, vec2(across * 2.3, 0.37)).r;
@@ -95,7 +96,7 @@ void main() {
 
   // The glassy water: what is behind it, bent a little and tinted by the thin sheet, plus the sky's reflection.
   vec2 uv = gl_FragCoord.xy / uResolution;
-  vec2 bend = (texture2D(uNormals, vec2(across * 3.0, (arc - uTime * speed) / 3.0)).xy - 0.5) * 0.04;
+  vec2 bend = (texture2D(uNormals, vec2(across * 3.0, (tau - uTime) * 1.4)).xy - 0.5) * 0.04;
   vec3 behind = texture2D(uScene, uv + bend).rgb;
   vec3 T = exp(-uAbsorb * 0.6);
   float shadow = sunShadowAt(vWorld, vViewZ);
@@ -210,7 +211,7 @@ function curtainGeometry(x: number, z: number, tx: number, tz: number, halfWidth
       curtain[v * 4] = f;
       curtain[v * 4 + 1] = u;
       curtain[v * 4 + 2] = arc;
-      curtain[v * 4 + 3] = len;
+      curtain[v * 4 + 3] = t;
     }
   }
   const index: number[] = [];

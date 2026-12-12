@@ -44,6 +44,7 @@ export function bakeField(river: RiverField, layout: RibbonLayout, opts: FieldOp
   const W = layout.halfSpan;
   const dd = (2 * W) / (cols - 1);
   const sample = emptySample();
+  const underFall = (s: number) => river.falls.some((f) => s >= f.s && s < f.s + 18);
   // The whole river first, row by row downstream (the foam needs the row above), then cut into layers.
   const grid = new Float32Array(totalRows * cols * 4);
   let foamPrev = new Float32Array(cols);
@@ -72,7 +73,9 @@ export function bakeField(river: RiverField, layout: RibbonLayout, opts: FieldOp
       // runs thin. Plain fast water stays mostly clear: rapids whiten on their waves' crests (the shader's), not all over.
       const speed = Math.hypot(fx, fz);
       // On standing waves the shader whitens the crests itself (the troughs stay green), so the field adds less there.
-      const churn = smooth(0.55, 1, sample.turbulence) * 0.8 * (sample.waveAmp > 0.05 ? 0.3 : 1);
+      let churn = smooth(0.55, 1, sample.turbulence) * 0.8 * (sample.waveAmp > 0.05 ? 0.3 : 1);
+      // Below a fall the water boils white all the way out to where the boil dies away.
+      if (wet && underFall(sample.s)) churn = Math.max(churn, smooth(0.05, 0.6, sample.turbulence));
       const thin = wet ? (1 - smooth(0.05, 0.35, sample.depth)) * smooth(0.6, 2.2, speed) * 0.5 : 0;
       grid[o + 3] = wet ? Math.max(churn, thin) : 0;
     }

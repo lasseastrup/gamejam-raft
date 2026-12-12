@@ -65,7 +65,7 @@ function pineGeometry(rng: Rng): BufferGeometry {
   for (let t = 0; t < count; t++) {
     const f = t / (count - 1);
     const r = 0.27 - f * 0.17, h = 0.36 - f * 0.12, y = 0.2 + f * 0.62;
-    const g = new ConeGeometry(r, h, 10, 2, true);
+    const g = new ConeGeometry(r, h, 10, 1, true);
     const pos = g.getAttribute('position');
     const twist = rng.range(0, Math.PI);
     for (let i = 0; i < pos.count; i++) {
@@ -91,9 +91,9 @@ function pineGeometry(rng: Rng): BufferGeometry {
   return mergeGeometries([trunk.toNonIndexed(), foliage]);
 }
 
-/** A lumpy blob of leaves, `r` across, for birches and bushes. */
-function blob(rng: Rng, r: number, x: number, y: number, z: number): BufferGeometry {
-  const g = mergeVertices(new IcosahedronGeometry(r, 1));
+/** A lumpy blob of leaves, `r` across, for birches and bushes: 80 triangles, or 20 when `coarse`. */
+function blob(rng: Rng, r: number, x: number, y: number, z: number, coarse = false): BufferGeometry {
+  const g = mergeVertices(new IcosahedronGeometry(r, coarse ? 0 : 1));
   const pos = g.getAttribute('position');
   const v = new Vector3();
   const seed = rng.int(0, 1000);
@@ -110,14 +110,13 @@ function blob(rng: Rng, r: number, x: number, y: number, z: number): BufferGeome
 
 /** A birch 1 m tall at scale 1: a slim pale trunk and a loose crown of a few leafy blobs. */
 function birchGeometry(rng: Rng): BufferGeometry {
-  const trunk = paint(new CylinderGeometry(0.014, 0.024, 0.8, 6, 4, true).translate(0, 0.4, 0), (p, _n, c) => {
+  const trunk = paint(new CylinderGeometry(0.014, 0.024, 0.8, 6, 3, true).translate(0, 0.4, 0), (p, _n, c) => {
     // White bark with dark bands.
     const band = Math.sin(p.y * 70 + Math.sin(p.y * 13) * 3) > 0.75 ? 0.35 : 1;
     c.setRGB(0.78, 0.76, 0.7).multiplyScalar(band * (0.75 + p.y * 0.3));
   });
   const parts = [
-    blob(rng, 0.17, 0, 0.78, 0), blob(rng, 0.13, 0.09, 0.62, 0.05), blob(rng, 0.12, -0.08, 0.66, -0.06),
-    blob(rng, 0.1, 0.02, 0.92, -0.03),
+    blob(rng, 0.17, 0, 0.78, 0), blob(rng, 0.13, 0.09, 0.62, 0.05, true), blob(rng, 0.12, -0.08, 0.66, -0.06, true),
   ];
   const crown = mergeGeometries(parts.map((g) => g.toNonIndexed()));
   softenNormals(crown, new Vector3(0, 0.75, 0), 0.5);
@@ -128,7 +127,7 @@ function birchGeometry(rng: Rng): BufferGeometry {
 
 /** A bush about 1 m tall at scale 1. */
 function bushGeometry(rng: Rng): BufferGeometry {
-  const parts = [blob(rng, 0.45, 0, 0.42, 0), blob(rng, 0.34, 0.32, 0.3, 0.12), blob(rng, 0.3, -0.28, 0.28, -0.1)];
+  const parts = [blob(rng, 0.45, 0, 0.42, 0, true), blob(rng, 0.34, 0.32, 0.3, 0.12, true), blob(rng, 0.3, -0.28, 0.28, -0.1, true)];
   const g = mergeGeometries(parts.map((p) => p.toNonIndexed()));
   softenNormals(g, new Vector3(0, 0.3, 0), 0.5);
   const dark = new Color(0.04, 0.09, 0.035), light = new Color(0.12, 0.19, 0.06);
@@ -300,8 +299,8 @@ export class PropsView {
     const leafy = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
     windy(leafy, this.wind, 0.025);
     const pines = this.instanced(pineGeo, leafy, counts.trees, true);
-    const birches = this.instanced(birchGeo, leafy, Math.ceil(counts.trees * 0.3), true);
-    const bushes = this.instanced(bushGeo, leafy, Math.ceil(counts.trees * 0.45), true);
+    const birches = this.instanced(birchGeo, leafy, Math.ceil(counts.trees * 0.25), true);
+    const bushes = this.instanced(bushGeo, leafy, Math.ceil(counts.trees * 0.4), true);
     const tint = new Color();
     for (let tries = 0; tries < counts.trees * 10 && pines.count < pines.instanceMatrix.count; tries++) {
       const s = rng.range(-100, river.length + 380);
@@ -372,7 +371,24 @@ export class PropsView {
     // Rocks on the shore and up the bank, wet where the water reaches.
     const rockMat = rockMaterial(textures);
     const shapes = [rockGeometry(rng), rockGeometry(rng), rockGeometry(rng)];
-    const rocks = shapes.map((g) => this.instanced(g, rockMat, Math.ceil(counts.rocks / shapes.length), true, true));
+    const extra = river.falls.length * 8;
+    const rocks = shapes.map((g) => this.instanced(g, rockMat, Math.ceil(counts.rocks / shapes.length) + extra, true, true));
+    // Each waterfall's ledge: broken rock heaped at both ends of the lip and along the plunge pool's sides.
+    for (const f of river.falls) {
+      for (let k = 0; k < 20; k++) {
+        const mesh = rocks[k % rocks.length];
+        const atFoot = k >= 8;
+        const s = atFoot ? f.s + rng.range(1, 12) : f.s + rng.range(-4, 1.5);
+        const hw = river.halfWidth(s);
+        const side = k % 2 === 0 ? 1 : -1;
+        const c = river.centre(s);
+        const d = side * (hw + rng.range(-1.2, 2.5));
+        const x = c.x - c.tz * d, z = c.z + c.tx * d;
+        river.sample(x, z, probe, probe.segment);
+        const size = rng.range(1, 2.8);
+        this.placeRock(mesh, x, ground.height(x, z) - size * 0.2, z, size, rng, probe.surfaceY, atFoot ? 0.8 : 0.3);
+      }
+    }
     for (let tries = 0; tries < counts.rocks * 8; tries++) {
       const mesh = rocks[tries % rocks.length];
       if (mesh.count >= mesh.instanceMatrix.count) continue;

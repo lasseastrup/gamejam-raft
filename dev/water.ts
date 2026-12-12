@@ -210,6 +210,16 @@ const PLACES: Record<string, { note: string; place: () => Place }> = {
       return { pos: at(r, first - 18, -3, 5.5), target: at(r, mid + 8, 2, 0), fov: 50 };
     },
   },
+  dock: {
+    note: 'On the water upstream of the first jetty, looking at it and the eddy behind it',
+    place: () => {
+      const r = sim.river;
+      const dock = r.docks[0];
+      if (!dock) return PLACES.bank.place();
+      const d = dock.side * (dock.edge - dock.reach * 0.5);
+      return { pos: at(r, dock.s - 16, d - dock.side * 6, 3.4), target: at(r, dock.s + 4, d, 0), fov: 50 };
+    },
+  },
   island: {
     note: 'Above a fork, looking down the island between its two channels',
     place: () => {
@@ -476,6 +486,9 @@ export interface LabApi {
   resetMetrics(): void;
   parity(): ParityResult | null;
   errors(): string[];
+  /** The river's falls, forks and docks, and a point at s (d across, h above the surface): for placing cameras. */
+  river(): { name: string; length: number; falls: unknown[]; forks: unknown[]; docks: unknown[] };
+  at(s: number, d: number, h: number): [number, number, number];
 }
 
 const api: LabApi = {
@@ -507,6 +520,8 @@ const api: LabApi = {
   resetMetrics: () => view.resetMetrics(),
   parity: () => view.parity(),
   errors: () => capturedErrors(),
+  river: () => ({ name: sim.river.name, length: sim.river.length, falls: [...sim.river.falls], forks: [...sim.river.forks], docks: [...sim.river.docks] }),
+  at: (s, d, h) => at(sim.river, s, d, h).toArray() as [number, number, number],
 };
 (window as unknown as { __lab: LabApi }).__lab = api;
 

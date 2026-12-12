@@ -145,7 +145,7 @@ function paint(p: Spot, out: Float32Array, o: number): void {
     tr = 1 - algae * 0.35; tg = 1 - algae * 0.12; tb = 1 - algae * 0.45;
   } else {
     // The shore: a ragged band of gravel and sand the water covers when it rises, then earth, then grass.
-    const band = 0.7 + valueNoise(p.x / 3.2, p.z / 3.2, 13) * 2.4;
+    const band = 0.5 + valueNoise(p.x / 3.2, p.z / 3.2, 13) * 1.8;
     const t = smooth(band * 0.35, band, p.land);
     gravel = (1 - t) * (0.45 + n1 * 0.7);
     sand = (1 - t) * (0.25 + (1 - n1) * 0.6) * (1 - smooth(2, 4, p.speed));

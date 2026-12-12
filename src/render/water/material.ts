@@ -271,8 +271,16 @@ void main() {
   // How much white water there is here: the field's (rocks, rapids, the boil), at the shore where fast water runs
   // over the edge, on the crests of the waves, and in the wakes.
   float shoreFoam = (1.0 - smoothstep(0.0, 0.35, path)) * smoothstep(0.4, 1.8, speed) * 0.7;
-  // Rapids: white water breaks on the waves' crests and the troughs between stay clear.
-  float crestFoam = turb * smoothstep(0.05, 0.25, amp) * (0.1 + 0.9 * smoothstep(0.3, 0.95, crest));
+  // Rapids: white water breaks just upstream of each wave's crest and trails off downstream through the trough (the
+  // phase grows downstream), strongest mid-channel where the waves stand highest; the troughs beyond stay clear.
+  float crestFoam = 0.0;
+  if (amp > 0.02) {
+    float u = clamp(vWave.z, -1.0, 1.0);
+    float e = 1.0 - u * u;
+    float past = fract((vWave.y + WAVE_BOW * u * u - 1.2) / 6.2831853);
+    float trail = exp(-past * 9.0) + 0.3 * exp(-past * 3.0);
+    crestFoam = turb * smoothstep(0.05, 0.25, amp) * e * clamp(trail, 0.0, 1.0);
+  }
   // Even the whitest water keeps some darker lanes: coverage stops short of a sheet.
   float amount = clamp(max(max(field.w * uFoamAmount, shoreFoam), max(wakeFoam, crestFoam * uFoamAmount)), 0.0, 0.88);
 
@@ -342,8 +350,8 @@ void main() {
     float l = (lace * 0.62 + lace2 * 0.38) * mix(0.75, 1.15, patches);
     // The lace's values centre near 0.45: an edge there covers about half the water, so the amount reads as coverage.
     float edge = mix(0.72, 0.2, amount);
-    // A trace of foam shows as faint flecks, not white ones.
-    foam = smoothstep(edge, edge + 0.1, l) * smoothstep(0.0, 0.2, amount);
+    // A trace of foam shows as faint, soft flecks; thick foam has crisp edges.
+    foam = smoothstep(edge, edge + mix(0.3, 0.08, amount), l) * smoothstep(0.0, 0.35, amount);
     // Thick foam is brighter where it piles up and greyer in its hollows.
     foam *= mix(0.6, 1.0, smoothstep(edge, edge + 0.4, l));
   }
