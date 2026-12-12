@@ -9,7 +9,7 @@ import {
 } from 'three';
 import { Rng } from '../sim/core/rng.ts';
 import { NET } from '../sim/rules/cargo.ts';
-import { PIECES, type PieceName } from '../sim/rules/pieces.ts';
+import { type BuildPiece, PIECES, type PieceName } from '../sim/rules/pieces.ts';
 import { BALLAST, CELL, TILLER } from '../sim/rules/raft.ts';
 import type { Snapshot } from '../sim/sim.ts';
 import { BuildView } from './build.ts';
@@ -44,6 +44,10 @@ const POST_HEIGHT = 0.78;
 const PIVOT_HEIGHT = 0.72;
 const INBOARD = 0.95;
 const BLADE_LENGTH = 0.9;
+/** Where the bear's paws hold the shaft, as shares of its length inboard of the pivot (M2 fitted them on the rigged
+ * bear standing at its grip). */
+const GRIP_L = 0.98;
+const GRIP_R = 0.74;
 /** Sculling, the oar wags this far (rad) at full stick, this often (Hz). */
 const SCULL_SWING = 0.22;
 const SCULL_RATE = 1.3;
@@ -158,6 +162,19 @@ export class RaftView {
     const scull = Math.abs(a.scull + (b.scull - a.scull) * alpha);
     const swing = a.swing + (b.swing - a.swing) * alpha + scull * SCULL_SWING * Math.sin(2 * Math.PI * SCULL_RATE * time);
     this.oar.rotation.set(this.oarPitch, swing, 0);
+  }
+
+  /** The tiller's two grips in the world, where the bear's paws hold the drawn oar (BearView.gripsAt). */
+  grips(out: { L: Vector3; R: Vector3 }): boolean {
+    this.oar.updateWorldMatrix(true, false);
+    out.L.set(0, 0, -INBOARD * GRIP_L).applyMatrix4(this.oar.matrixWorld);
+    out.R.set(0, 0, -INBOARD * GRIP_R).applyMatrix4(this.oar.matrixWorld);
+    return true;
+  }
+
+  /** The piece in the bear's paws (null: none), where BearView.carryPlace puts it (render/build.ts draws it). */
+  setCarried(piece: string | null, hp: number, at: Vector3, q: Quaternion): void {
+    this.extras.setCarried(piece as BuildPiece | null, hp, at, q);
   }
 
   /** Where the oar's blade is in the world (after the raft's group has its matrix for the frame), for the wakes. */

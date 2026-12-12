@@ -82,6 +82,7 @@ async function boot(): Promise<void> {
     if (!replay) throw new Error(`${params.replay} holds no replay${res.ok ? '' : ` (HTTP ${res.status})`}: is the path right?`);
   }
   await game.reset({ seed: restartSeed(), scenario: params.scenario, bot: params.bot, replay, ghost: params.ghost });
+  await view.ready;
   game.loop.paused = params.paused;
   game.loop.speed = params.speed;
   game.loop.start();

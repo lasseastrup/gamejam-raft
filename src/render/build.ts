@@ -43,6 +43,9 @@ export class BuildView {
   private slipwayKey = '';
   private readonly pile = new Group();
   private pileKey = '';
+  /** In the world: the piece in the bear's paws. */
+  private readonly carried = new Group();
+  private carriedKey = '';
   private lever: Group | null = null;
   /** Instanced meshes RaftView built for this view: they share its geometry, so only they are disposed. */
   private readonly borrowed = new Map<Object3D, InstancedMesh[]>();
@@ -74,7 +77,22 @@ export class BuildView {
     this.cells = cells;
     this.ghost.visible = false;
     this.onRaft.add(this.ghost, this.fittings);
-    this.world.add(this.pile);
+    this.carried.visible = false;
+    this.world.add(this.pile, this.carried);
+  }
+
+  /** The piece in the bear's paws (null: none), resting on them as it would lie on the jetty, at `at` turned `q`. */
+  setCarried(piece: BuildPiece | null, hp: number, at: Vector3, q: Quaternion): void {
+    this.carried.visible = piece !== null;
+    if (!piece) return;
+    const key = `${piece}:${Math.round(hp * 10)}`;
+    if (key !== this.carriedKey) {
+      this.carriedKey = key;
+      this.empty(this.carried);
+      this.carried.add(this.lying(piece, hp, 0));
+    }
+    this.carried.position.copy(at);
+    this.carried.quaternion.copy(q);
   }
 
   /** Brings what it draws up to date with a snapshot: rebuilt only when it changes, placed every frame. */
@@ -299,7 +317,7 @@ export class BuildView {
   }
 
   dispose(): void {
-    for (const g of [this.ghost, this.fittings, this.pile]) this.empty(g);
+    for (const g of [this.ghost, this.fittings, this.pile, this.carried]) this.empty(g);
     if (this.slipway) this.empty(this.slipway);
     for (const g of Object.values(this.geometries)) g.dispose();
     for (const m of Object.values(this.materials)) m.dispose();
