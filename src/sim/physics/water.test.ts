@@ -121,8 +121,8 @@ describe('the bear aboard', () => {
   });
 
   it('pushes the raft back as it sets off: the raft and the bear keep their shared centre of mass', async () => {
-    const walker = await Sim.create({ seed: 1 });
-    const stander = await Sim.create({ seed: 1 });
+    const walker = await Sim.create({ seed: 1, scenario: 'drift' });
+    const stander = await Sim.create({ seed: 1, scenario: 'drift' });
     // Once the raft moves with the water (a raft pushed back against a current it has not caught is dragged on harder,
     // which is real but not what this checks), one bear walks toward the bow and stops; the other stands still.
     run(walker, NEUTRAL, 25);

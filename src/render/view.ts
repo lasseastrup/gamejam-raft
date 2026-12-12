@@ -3,11 +3,12 @@
 // The frame itself goes through the post pipeline (src/render/post/pipeline.ts): the world, then the water over a
 // copy of it, then the air, bloom, tone mapping and the grade.
 import {
-  Color, LinearSRGBColorSpace, MathUtils, NoToneMapping, PCFShadowMap, Quaternion, Scene, Vector2, Vector3,
+  Color, LinearSRGBColorSpace, MathUtils, Matrix4, NoToneMapping, PCFShadowMap, Quaternion, Scene, Vector2, Vector3,
   WebGLRenderer,
 } from 'three';
 import { emptySample, type RiverField } from '../sim/river/field.ts';
 import type { Snapshot } from '../sim/sim.ts';
+import { BearView } from './bear/bearView.ts';
 import { BiomeLooks } from './biomes.ts';
 import { CameraRig } from './camera.ts';
 import { CargoView } from './cargo.ts';
@@ -18,7 +19,6 @@ import { PropsView } from './props.ts';
 import type { Quality } from './quality.ts';
 import { RaftView } from './raft.ts';
 import { SkyRig } from './sky.ts';
-import { StandIn } from './standin.ts';
 import { TerrainView } from './terrain.ts';
 import { WaterTextures, WaterView } from './water/index.ts';
 import type { WaterDebug } from './water/material.ts';
@@ -69,7 +69,21 @@ export class View {
   private biomeLooks: BiomeLooks | null = null;
   private readonly raft = new RaftView();
   private readonly cargo = new CargoView();
-  private readonly standIn = new StandIn();
+  /** The rigged bear (src/render/bear), once its model has loaded. */
+  private bear: BearView | null = null;
+  /** Resolves once the bear is loaded and in the scene: pages wait for it before they call themselves ready. */
+  readonly ready: Promise<void>;
+  private disposed = false;
+  private readonly groundMatrix = new Matrix4();
+  private readonly groundP = new Vector3();
+  private readonly groundQ = new Quaternion();
+  private readonly groundQ2 = new Quaternion();
+  private readonly unit = new Vector3(1, 1, 1);
+  /** The bear stands on the raft this frame: its feet plant on the drawn deck. */
+  private onDeck = false;
+  private readonly deckUp = new Vector3();
+  private readonly carryP = new Vector3();
+  private readonly carryQ = new Quaternion();
   private readonly waterTextures: WaterTextures;
   private readonly ripples: RippleSim | null;
   private readonly wakes = new Wakes();
@@ -95,7 +109,8 @@ export class View {
    */
   freeFocus: Vector3 | null = null;
 
-  constructor(canvas: HTMLCanvasElement, quality: Quality, gpu: string) {
+  /** `bearModel` is the bear's glTF, relative to the page (dev pages: '../models/bear.glb'). */
+  constructor(canvas: HTMLCanvasElement, quality: Quality, gpu: string, bearModel = './models/bear.glb') {
     this.quality = quality;
     this.gpu = gpu;
     // No MSAA: the pipeline draws into its own targets and anti-aliases at the end.
@@ -110,7 +125,18 @@ export class View {
     this.sky = new SkyRig(this.renderer, this.scene, quality);
     this.waterTextures = new WaterTextures(quality);
     this.ripples = quality.ripples > 0 ? new RippleSim(quality.ripples) : null;
-    this.scene.add(this.raft.group, this.raft.loose, this.cargo.group, this.standIn.group);
+    this.scene.add(this.raft.group, this.raft.loose, this.cargo.group);
+    this.ready = BearView.load(bearModel).then((bear) => {
+      if (this.disposed) {
+        bear.dispose();
+        return;
+      }
+      // Its feet plant on the drawn deck as the raft rocks, and its paws on the drawn oar.
+      bear.groundAt = (x, z) => this.deckAt(x, z);
+      bear.gripsAt = (out) => this.raft.grips(out);
+      this.bear = bear;
+      this.scene.add(bear.object);
+    });
     this.post = {
       exposure: 0.1, toneMap: 0, bloom: 0, bloomThreshold: 1, ao: 0, vignette: 0, fogColor: new Color(),
       sunColor: new Color(), sunDir: new Vector3(0, 1, 0), fogNear: 70, fogFar: 950, mist: 0, mistHeight: 9,
@@ -119,7 +145,10 @@ export class View {
     this.resize();
   }
 
-  /** Builds the water, ground and props for a river; nothing happens if it is the river already shown. */
+  /**
+   * Builds the water, ground and props for a river, the whole of it at once; nothing happens if it is the river
+   * already shown. Streaming chunks round the raft would start here (docs/ARCHITECTURE.md §6 says why not yet).
+   */
   setRiver(river: RiverField): void {
     if (river === this.river) return;
     this.clearRiver();
@@ -130,6 +159,7 @@ export class View {
     this.terrain = new TerrainView(river, this.quality.terrainStep, this.quality.tier === 'phone' ? 128 : 256);
     const q = this.quality;
     this.props = new PropsView(river, this.terrain.ground, { trees: q.trees, rocks: q.rocks, grass: q.grass }, this.terrain.textures);
+    this.rig.setWorld(river, this.terrain.ground);
     this.spray = new SprayView(river, this.quality.spray, this.quality.spray / 900, this.waterTextures.foam);
     this.scene.add(this.water.group, this.terrain.group, this.props.group, this.spray.mesh);
     this.rig.snap();
@@ -182,6 +212,11 @@ export class View {
   }
 
   /** GPU timing per pass, for ?debug=render and the perf runs. */
+  /** The rigged bear once its model has loaded: the bear playground's animation viewer and emotes reach it here. */
+  get bearView(): BearView | null {
+    return this.bear;
+  }
+
   setTiming(on: boolean): void {
     this.pipeline.timer.enabled = on;
   }
@@ -201,8 +236,7 @@ export class View {
     this.raft.group.position.copy(this.p);
     this.raft.group.quaternion.copy(this.q);
     this.raft.group.updateMatrixWorld();
-    // The stand-in where the sim's bear is: riding the raft, on the drawn raft.
-    this.standIn.follow(prev.bear, next.bear, a, this.raft.group, next.raft.handle);
+    this.drawBear(prev, next, a, dt);
 
     let dy = next.viewYaw - prev.viewYaw;
     if (dy > Math.PI) dy -= 2 * Math.PI;
@@ -225,7 +259,7 @@ export class View {
       }
       this.rig.focus.copy(this.freeFocus);
     } else {
-      this.rig.update(this.target, yaw, dt, aspect);
+      this.rig.update(this.target, yaw, aspect, prev, next, a);
     }
     // The wakes step on game time, so a paused game holds them still and a sped-up one runs them faster.
     const gameDt = MathUtils.clamp(time - this.lastTime, 0, 0.1);
@@ -248,6 +282,54 @@ export class View {
     }
   }
 
+  /**
+   * The bear between the two ticks: on what it stands on as that is drawn (so it rides the raft without a wobble of
+   * its own), and what it carries in its paws.
+   */
+  private drawBear(prev: Snapshot, next: Snapshot, a: number, dt: number): void {
+    const bear = this.bear;
+    const b = next.bear;
+    if (!bear) {
+      this.raft.setCarried(null, 0, this.carryP, this.carryQ);
+      return;
+    }
+    this.onDeck = b.groundBody === next.raft.handle;
+    bear.update(prev.bear, b, a, dt, this.groundOf(prev, next, a));
+    if (b.carriedPiece) {
+      bear.carryPlace(b.carry, this.carryP, this.carryQ);
+      this.raft.setCarried(b.carriedPiece.piece, b.carriedPiece.hp, this.carryP, this.carryQ);
+    } else {
+      this.raft.setCarried(null, 0, this.carryP, this.carryQ);
+      if (b.carried >= 0) {
+        bear.carryPlace(b.carry, this.carryP, this.carryQ);
+        this.cargo.place(b.carried, this.carryP, this.carryQ);
+      }
+    }
+  }
+
+  /** The drawn world matrix of the body the bear stands on: the raft or a loose piece (null: fixed ground or none). */
+  private groundOf(prev: Snapshot, next: Snapshot, a: number): Matrix4 | null {
+    const handle = next.bear.groundBody;
+    if (handle < 0) return null;
+    if (handle === next.raft.handle) return this.raft.group.matrixWorld;
+    const nb = next.loose.find((l) => l.handle === handle);
+    if (!nb) return null;
+    const pb = prev.loose.find((l) => l.id === nb.id) ?? nb;
+    this.groundP.set(pb.p[0] + (nb.p[0] - pb.p[0]) * a, pb.p[1] + (nb.p[1] - pb.p[1]) * a, pb.p[2] + (nb.p[2] - pb.p[2]) * a);
+    this.groundQ.fromArray(pb.q).slerp(this.groundQ2.fromArray(nb.q), a);
+    return this.groundMatrix.compose(this.groundP, this.groundQ, this.unit);
+  }
+
+  /** The drawn deck's height under a world point, for the bear's feet while it stands on the raft; else null. */
+  private deckAt(x: number, z: number): number | null {
+    if (!this.onDeck) return null;
+    // The deck's top is the raft frame's y = 0 plane.
+    const m = this.raft.group.matrixWorld.elements;
+    const up = this.deckUp.set(m[4], m[5], m[6]).normalize();
+    if (up.y < 0.2) return null;
+    return m[13] - (up.x * (x - m[12]) + up.z * (z - m[14])) / up.y;
+  }
+
   /** One frame through the pipeline, from wherever the camera rig is. */
   draw(time: number, surface: number): void {
     const camera = this.rig.camera;
@@ -258,6 +340,8 @@ export class View {
     const water = this.water;
     water?.update(time, this.sky);
     this.props?.update(time);
+    this.props?.setFade(this.freeFocus ? 0 : this.rig.fadeDistance);
+    this.props?.setSight(this.freeFocus ? null : this.rig.sight);
     const post = this.post;
     post.exposure = this.sky.exposure;
     post.toneMap = LOOK.toneMap;
@@ -329,7 +413,9 @@ export class View {
     this.clearRiver();
     this.raft.dispose();
     this.cargo.dispose();
-    this.standIn.dispose();
+    this.disposed = true;
+    this.bear?.dispose();
+    this.bear = null;
     this.sky.dispose();
     this.waterTextures.dispose();
     this.ripples?.dispose();

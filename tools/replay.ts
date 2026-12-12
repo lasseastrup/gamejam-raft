@@ -33,6 +33,10 @@ const problems: string[] = [];
 if (replay.simVersion !== SIM_VERSION) {
   console.log(`note: recorded with sim version ${replay.simVersion}, this build is ${SIM_VERSION}: it may play out differently`);
 }
+if (replay.tuned) {
+  // The debug menu changed its rules mid-run; this plays it on the code's, so it may part from its hashes.
+  console.log(`note: a tuned run (rules changed with the debug menu): ${JSON.stringify(replay.tuned)}`);
+}
 
 // Node first: the reference.
 const sim = await Sim.create({ seed: replay.seed, scenario: replay.scenario, unlocks: replay.unlocks, weather: replay.weather });

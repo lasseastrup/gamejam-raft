@@ -1,6 +1,6 @@
 // A whole run in the browser with a bot, for an agent to look at (docs/PLAYTESTING.md §4).
 //
-//   npm run playtest -- --seed 7 --bot helmsman            the drift scenario, a shot every 10 s of game time
+//   npm run playtest -- --seed 7 --bot helmsman            the run from the post office, a shot every 10 s of game time
 //   npm run playtest -- --seed 7 --scenario narrows --every 5
 //   npm run playtest -- --phone | --quality medium | --dist | --software | --headed
 //   npm run playtest -- --perf               frame times against the tier's budget, at 1080p in a headed window placed
@@ -19,6 +19,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runHeadless } from '../src/sim/run.ts';
+import { DEFAULT_SCENARIO } from '../src/sim/scenarios/index.ts';
 import { args, ROOT } from './lib/args.ts';
 import { QUALITY_BUDGETS, isQualityTier } from '../src/render/quality.ts';
 import { DESKTOP, decodePng, launchBrowser, looksAlive, openPage, PHONE, pictureStats, waitForGame } from './lib/browser.ts';
@@ -28,7 +29,7 @@ import { serve } from './lib/server.ts';
 const opts = args(process.argv.slice(2));
 const seed = opts.number('seed', 1);
 const bot = opts.string('bot', 'helmsman');
-const scenario = opts.string('scenario', 'drift');
+const scenario = opts.string('scenario', DEFAULT_SCENARIO);
 const every = opts.number('every', 10);
 const quality = opts.optional('quality');
 const perf = opts.flag('perf');

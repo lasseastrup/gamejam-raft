@@ -62,7 +62,8 @@ async function gameChecks(page: Page, device: Device, problems: string[]): Promi
   const inRiver = Math.abs(after.raft.d) < after.raft.halfWidth;
   check(d, 'game', 'steps 150 ticks and stays in the river', after.tick === 150 && after.outcome === null && inRiver,
     `tick ${after.tick}, d ${after.raft.d.toFixed(2)} of ±${after.raft.halfWidth.toFixed(1)}, outcome ${after.outcome}`);
-  check(d, 'game', 'drifts downstream', after.raft.s > before.raft.s + 1, `s ${before.raft.s.toFixed(1)} → ${after.raft.s.toFixed(1)}`);
+  // A run starts at the post office (scenario run): the raft lies in the slip until the bear pulls the lever.
+  check(d, 'game', 'lies in the slip', Math.abs(after.raft.s - before.raft.s) < 0.5, `s ${before.raft.s.toFixed(1)} → ${after.raft.s.toFixed(1)}`);
   // Let a few real frames draw, so the screenshot shows a settled picture and metrics have frames to count.
   await page.evaluate(() => new Promise((r) => setTimeout(r, 600)));
   const metrics = await page.evaluate(() => window.__game!.metrics());
@@ -80,6 +81,10 @@ async function gameChecks(page: Page, device: Device, problems: string[]): Promi
   await page.evaluate(() => window.__game!.step(1));
   await screenshot(page, `${d}-game-wide.png`);
   await page.evaluate(() => window.__game!.camera('follow'));
+  // A free raft goes with the water: the drift scenario, from rest at the top of the river.
+  const rest = await page.evaluate(() => window.__game!.reset({ seed: 1, scenario: 'drift' }));
+  const drifted = await page.evaluate(() => window.__game!.step(150));
+  check(d, 'game', 'drifts downstream', drifted.raft.s > rest.raft.s + 1, `s ${rest.raft.s.toFixed(1)} → ${drifted.raft.s.toFixed(1)}`);
 
   if (d === 'desktop') {
     // Determinism across engines: a run recorded in Node replays in Chrome to the same hash.

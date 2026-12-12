@@ -1,20 +1,21 @@
 // Headless runs: a bot plays whole runs in Node, far faster than real time.
 //
-//   npm run sim -- --seed 7 --bot helmsman      one run: a summary line and tmp/runs/7-helmsman-drift.json
+//   npm run sim -- --seed 7 --bot helmsman      one run from the post office: a summary line and tmp/runs/7-helmsman-run.json
 //   npm run sim -- --seeds 1-200 --bot idle     a batch, with a table of outcomes
 //   npm run sim -- --seed 7 --twice             runs it twice and fails unless every hash matches
-//   npm run sim -- --scenario narrows           start from a named scenario (src/sim/scenarios)
+//   npm run sim -- --scenario narrows           start from a named scenario (src/sim/scenarios; drift skips the building)
 //   npm run sim -- --weather storm              fixed weather (rules/weather.ts WEATHER_PRESETS) instead of the seed's
 //
 // Fails (exit 1) on a broken invariant: a NaN, a raft outside the river, or a determinism mismatch.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runHeadless, type RunResult } from '../src/sim/run.ts';
+import { DEFAULT_SCENARIO } from '../src/sim/scenarios/index.ts';
 import { args, ROOT } from './lib/args.ts';
 
 const opts = args(process.argv.slice(2));
 const bot = opts.string('bot', 'helmsman');
-const scenario = opts.string('scenario', 'drift');
+const scenario = opts.string('scenario', DEFAULT_SCENARIO);
 const weather = opts.optional('weather') ?? null;
 const twice = opts.flag('twice');
 const quiet = opts.flag('quiet');

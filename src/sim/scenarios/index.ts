@@ -3,13 +3,17 @@
 // pieces do on the water: logs float low and steady, barrels lift a light raft high, and a plank deck only weighs.
 // Most start at the top of the run's own river, generated from its seed; the few set at a place of a hand-made river
 // (the sample river's first bend and narrows, the rock river's boulder, the falls river's waterfall, the lab river,
-// the slipway river's post office) run on that river whatever the seed. The slipway scenarios start in the post
-// office's slipway (structures/slipway.ts) with the raft held in its slip and the starter pile on its jetty.
+// the slipway river's post office) run on that river whatever the seed. The run itself (`run`, the default) and the
+// slipway scenarios start in the post office's slipway (structures/slipway.ts) with the raft held in its slip and a
+// pile on its jetty; `drift` starts the finished starter raft adrift at the top of the river instead.
 import type { Load } from '../cargo/cargo.ts';
+import { PI } from '../core/dmath.ts';
+import type { Block } from '../physics/blocks.ts';
 import type { PostStart } from '../post/post.ts';
 import type { Side } from '../raft/build.ts';
 import type { Ballast } from '../raft/raft.ts';
 import type { HandMadeRiver } from '../river/sample.ts';
+import { POST_OFFICE } from '../rules/build.ts';
 import type { BuildPiece, PieceName } from '../rules/pieces.ts';
 import { STARTER } from '../rules/raft.ts';
 import type { WeatherName } from '../rules/weather.ts';
@@ -23,9 +27,14 @@ export interface ScenarioStart {
   ballast?: readonly Ballast[];
   /**
    * Where the bear starts, in the raft's frame (x right, z toward the stern): on the deck there, or swimming in the
-   * water there. The tiller's grip by default.
+   * water there. By default at the tiller's grip, or, with a slipway, on its jetty by the pile.
    */
   bear?: { x: number; z: number; swimming?: boolean };
+  /**
+   * Or the bear starts ashore, on fixed ground: along (s) and across (d) the river, on a top `top` m above the surface
+   * there, facing `yaw` rad from the river's heading (0: downstream). It wins over `bear` and the slipway's jetty.
+   */
+  ashore?: YardSpot;
   /** The raft's speed as a fraction of the water's at the start. */
   carried: number;
   /** rad/s the raft turns at the start (positive turns the bow left). */
@@ -77,12 +86,71 @@ export interface Scenario {
    */
   slipway?: { s: number; side: -1 | 1; pile: readonly { piece: BuildPiece; hp?: number }[] };
   script?: readonly ScriptStep[];
+  /** Fixed blocks stood in the river (physics/blocks.ts): the bear's yard. */
+  blocks?: readonly Block[];
+  /** A place to play rather than a run: it never ends by itself (no stuck, no timeout). */
+  endless?: boolean;
   /**
    * Fixed weather for the run (WEATHER_PRESETS in rules/weather.ts) in place of its seed's (SimOptions.weather wins
    * over it). A generated river has its seed's weather; a hand-made one is calm.
    */
   weather?: WeatherName;
 }
+
+/** Where the bear stands ashore: along (s) and across (d) the river, on a top `top` m above the surface, facing `yaw`. */
+export interface YardSpot {
+  s: number;
+  d: number;
+  top: number;
+  yaw: number;
+}
+
+/** The yard's quay: m above the water. */
+const QUAY = 0.2;
+
+/**
+ * The bear's yard on the still yard river: a quay 0.2 m above the water, 50 m along and 26 m out from the left bank,
+ * with a runway down its left side; a 2.2 m wall to jump at and hang from (the paws reach 1.5 m over the feet, so a
+ * lower one is caught only as the bear lands); a 1.15 m box; four 0.15 m steps; a
+ * 15° ramp up onto a 1.2 m platform; a 2 m box to walk off; and off the quay's right edge, a shelf under 0.6 m of water
+ * to wade on, then open water. The course's blocks stand in a lane 4 m left of mid-river.
+ */
+const YARD_BLOCKS: readonly Block[] = [
+  { s: 45, d: -9, top: QUAY, w: 26, l: 50 },
+  { s: 30, d: -4, top: QUAY + 2.2, w: 6, l: 2 },
+  { s: 40, d: -4, top: QUAY + 1.15, w: 3, l: 2 },
+  // The ramp: 4.64 m of slab rising 1.2 m, its foot flush with the quay and its head 0.1 m into the platform.
+  { s: 46.86, d: -4, top: QUAY + 0.6, w: 2.5, l: 4.64, h: 0.3, pitch: PI / 12 },
+  { s: 52, d: -4, top: QUAY + 1.2, w: 6, l: 6 },
+  { s: 62, d: -4, top: QUAY + 2, w: 4, l: 4 },
+  { s: 32, d: -10, top: QUAY + 0.15, w: 2.5, l: 4 },
+  { s: 32.2, d: -10, top: QUAY + 0.3, w: 2.5, l: 3.6 },
+  { s: 32.4, d: -10, top: QUAY + 0.45, w: 2.5, l: 3.2 },
+  { s: 32.6, d: -10, top: QUAY + 0.6, w: 2.5, l: 2.8 },
+  { s: 30, d: 8, top: -0.6, w: 8, l: 10 },
+];
+
+/**
+ * Where the bear starts in the yard, by name (the bear playground's spots and its films): each a little way short of
+ * what it is for, facing it.
+ */
+export const YARD_SPOTS: Record<string, YardSpot> = {
+  start: { s: 24, d: -8, top: QUAY, yaw: 0 },
+  /** The runway: 45 m of open quay ahead, downstream. */
+  runway: { s: 23, d: -16, top: QUAY, yaw: 0 },
+  hang: { s: 28.3, d: -4, top: QUAY, yaw: 0 },
+  boxes: { s: 37.7, d: -4, top: QUAY, yaw: 0 },
+  steps: { s: 28.8, d: -10, top: QUAY, yaw: 0 },
+  ramp: { s: 43, d: -4, top: QUAY, yaw: 0 },
+  /** On the platform, 1.4 m short of its 1.2 m drop. */
+  ledge: { s: 53.6, d: -4, top: QUAY + 1.2, yaw: 0 },
+  /** On the 2 m box, 1.6 m short of its edge. */
+  box2m: { s: 62.4, d: -4, top: QUAY + 2, yaw: 0 },
+  /** At the quay's right edge, facing the open water. */
+  pool: { s: 45, d: 2.4, top: QUAY, yaw: -PI / 2 },
+  /** On the shelf, in 0.6 m of water. */
+  shallows: { s: 26, d: 6.5, top: -0.6, yaw: 0 },
+};
 
 const at = (s: number, d = 0, yawOffset = 0) => ({ s, d, yawOffset });
 
@@ -107,9 +175,15 @@ const PILE = [
 const SLIPWAY_AT = { s: 12, side: -1, pile: PILE } as const;
 
 export const SCENARIOS: Record<string, Scenario> = {
+  run: {
+    name: 'run',
+    description: 'The whole run: the post office\'s slipway in the head pool of the run\'s river, a 3 × 2 log raft held in its slip and six log bundles on its jetty. The bear builds the starter raft, pulls the lever, and the river takes it.',
+    slipway: { s: POST_OFFICE.s, side: POST_OFFICE.side, pile: POST_OFFICE.pile.map((piece) => ({ piece })) },
+    start: { raft: at(14), layout: POST_OFFICE.raft, carried: 0 },
+  },
   drift: {
     name: 'drift',
-    description: 'The starter log raft at the top of the run\'s river, at rest: the whole run.',
+    description: 'The starter log raft at the top of the run\'s river, at rest, the bear at its tiller: the run without the building.',
     start: { raft: at(14), layout: STARTER, carried: 0 },
   },
   bend: {
@@ -165,7 +239,9 @@ export const SCENARIOS: Record<string, Scenario> = {
     name: 'knock',
     description: 'The laden raft moving with 3.5 m/s water straight at the rock river\'s boulder: the loose cargo slides on and the chickens go over the bow, while the netted jam jars take the jolt and break.',
     river: 'rock',
-    start: { raft: at(40), layout: STARTER, carried: 1, nets: [[1, 1]], cargo: LOAD },
+    // The bear stands where it stood when this was tuned (on the stern's middle): pinned on the rock, which cells give
+    // way, and when, turns on where its weight is.
+    start: { raft: at(40), layout: STARTER, carried: 1, nets: [[1, 1]], cargo: LOAD, bear: { x: 0, z: 1.35 } },
   },
   falls: {
     name: 'falls',
@@ -271,16 +347,17 @@ export const SCENARIOS: Record<string, Scenario> = {
     river: 'slipway',
     slipway: SLIPWAY_AT,
     start: { raft: at(14), layout: ['LL', 'LL'], carried: 0, bear: { x: 0, z: -0.4 } },
+    // The jetty is on the raft's left: it grows to the right, toward the channel, and forward.
     script: [
       { t: 2, build: 'log', at: [2, 0] },
       { t: 4, build: 'log', at: [2, 1] },
-      { t: 6, build: 'barrel', at: [-1, 0] },
-      { t: 8, build: 'barrel', at: [-1, 1] },
+      { t: 6, build: 'barrel', at: [3, 0] },
+      { t: 8, build: 'barrel', at: [3, 1] },
       { t: 10, build: 'deck', at: [0, -1] },
       { t: 12, build: 'log', at: [1, -1] },
       { t: 14, build: 'net', at: [1, 0] },
-      { t: 16, build: 'bumper', at: [2, 0], side: 'right' },
-      { t: 18, build: 'lantern', at: [-1, 0] },
+      { t: 16, build: 'bumper', at: [3, 0], side: 'right' },
+      { t: 18, build: 'lantern', at: [3, 1] },
       { t: 21, launch: true },
     ],
   },
@@ -355,9 +432,17 @@ export const SCENARIOS: Record<string, Scenario> = {
     description: 'The barrel raft with more stones than its floats can hold: it goes under within seconds.',
     start: { raft: at(14), layout: ['BDB', 'DDD', 'DDD', 'BDB'], ballast: [{ x: 0, z: -0.5, kg: 1300 }], carried: 0 },
   },
+  yard: {
+    name: 'yard',
+    description: 'The bear\'s yard on a still pond, for playing and filming the bear: a quay with a runway, a 2.2 m wall to hang from, boxes, steps, a ramp up onto a platform, a 2 m box, a shelf to wade on and open water, where a 4 × 6 log raft lies still. It never ends.',
+    river: 'yard',
+    blocks: YARD_BLOCKS,
+    endless: true,
+    start: { raft: at(60, 12), layout: ['LLLL', 'LLLL', 'LLLL', 'LLLL', 'LLLL', 'LLLL'], carried: 0, ashore: YARD_SPOTS.start },
+  },
 };
 
-export const DEFAULT_SCENARIO = 'drift';
+export const DEFAULT_SCENARIO = 'run';
 
 export function scenario(name: string): Scenario {
   const s = SCENARIOS[name];

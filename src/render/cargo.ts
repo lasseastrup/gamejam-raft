@@ -196,6 +196,14 @@ export class CargoView {
     for (const [id, look] of this.looks) if (!seen.has(id)) this.drop(id, look);
   }
 
+  /** Puts a package elsewhere this frame (after set): in the bear's paws, where BearView draws them. */
+  place(id: number, at: Vector3, q: Quaternion): void {
+    const look = this.looks.get(id);
+    if (!look) return;
+    look.group.position.copy(at);
+    look.group.quaternion.copy(q);
+  }
+
   private build(b: CargoSnapshot, key: string): PackageLook {
     const group = new Group();
     const byPaint = new Map<Paint, BufferGeometry[]>();

@@ -175,8 +175,9 @@ describe('the bear (docs/BEAR.md §4)', () => {
   });
 
   it('ground-pounds: a tuck in the air, then down at the pound speed, popping the packages near it off the deck', async () => {
-    // The carry scenario's three packages all lie within the pound's reach of the bear at the tiller.
+    // The carry scenario's three packages all lie within the pound's reach of the bear just forward of the tiller's post.
     const sim = await Sim.create({ seed: 1, scenario: 'carry' });
+    walkTo(sim, 0, 1.35);
     steps(sim, NEUTRAL, ticksFor(1));
     // Heights over the raft's middle, since the pound dunks the raft too.
     const above = () => {
@@ -258,7 +259,7 @@ describe('the bear (docs/BEAR.md §4)', () => {
   });
 
   it('walking slowly to the deck\'s edge it stops and teeters, and goes over only when it pushes on', async () => {
-    const sim = await Sim.create({ seed: 1 });
+    const sim = await Sim.create({ seed: 1, scenario: 'drift' });
     steps(sim, NEUTRAL, ticksFor(0.5));
     const slow = stick(0.3, 0);
     for (let i = 0; i < ticksFor(3) && sim.observe().bear.state !== 'teeter'; i++) sim.step(slow);
@@ -322,7 +323,7 @@ describe('the bear (docs/BEAR.md §4)', () => {
 
   it('climbs out onto a dock from the water as onto the raft', async () => {
     // The first dock of seed 1's river, with the raft 5.6 m off its tip and the bear swimming 0.6 m from it.
-    const probe = await Sim.create({ seed: 1 });
+    const probe = await Sim.create({ seed: 1, scenario: 'drift' });
     const dock = probe.river.docks.find((k) => k.kind === 'dock')!;
     probe.dispose();
     const tip = dock.edge - dock.reach;
@@ -386,7 +387,7 @@ describe('the bear (docs/BEAR.md §4)', () => {
   });
 
   it('the tiller is a station: Use steps it to the grip, the stick then works the oar, and Use or Jump lets go', async () => {
-    const sim = await Sim.create({ seed: 1 });
+    const sim = await Sim.create({ seed: 1, scenario: 'drift' });
     steps(sim, NEUTRAL, ticksFor(0.5));
     press(sim, BTN.USE);
     expect(sim.observe().bear.steering).toBe(true);
@@ -513,22 +514,74 @@ describe('the bear (docs/BEAR.md §4)', () => {
     expect(full.letters.where).not.toBe('aboard');
   });
 
-  it('Grab at the deck\'s edge picks up a piece afloat within reach, and with nowhere to fit it, sets it down', async () => {
-    // The carry scenario's log floats 0.85 m off the raft's right side, by its stern.
+  /** Takes the carry scenario's log, afloat 0.85 m off the raft's right side by its stern, from the deck's edge. */
+  const takeLog = async () => {
     const sim = await Sim.create({ seed: 1, scenario: 'carry' });
     walkTo(sim, 1.1, 1.45);
     face(sim, 1, 0);
     const grabbable = sim.observe().bear.grabbables.find((g) => g.kind === 'piece');
     expect(grabbable?.inReach).toBe(true);
     press(sim, BTN.GRAB);
+    return sim;
+  };
+
+  it('Grab at the deck\'s edge picks up a piece afloat within reach, and Grab again builds it in where the ghost shows', async () => {
+    const sim = await takeLog();
     const b = sim.observe().bear;
     expect(b.carrying?.kind).toBe('piece');
     expect(b.carry).toBe('high');
-    expect(sim.snapshot().loose.find((l) => l.held)).toBeDefined();
-    face(sim, -1, 0);
+    // In its paws the log is no longer adrift.
+    expect(sim.snapshot().bear.carriedPiece?.piece).toBe('log');
+    expect(sim.snapshot().loose).toHaveLength(0);
+    // Facing the water off the right side, the ghost shows the cell there, green.
+    const ghost = sim.snapshot().ghost;
+    expect(ghost?.valid).toBe(true);
+    expect(ghost!.x).toBeGreaterThan(1.5);
+    const cells = sim.observe().raft.cells;
     press(sim, BTN.GRAB);
     expect(sim.observe().bear.carrying).toBeNull();
-    expect(sim.snapshot().loose.some((l) => l.held)).toBe(false);
+    expect(sim.observe().raft.cells).toBe(cells + 1);
+    expect(sim.observe().build.cells.some((c) => c.i === ghost!.i && c.j === ghost!.j)).toBe(true);
+    sim.dispose();
+  });
+
+  it('with nowhere in reach to fit it, Grab sets the piece down on the deck in front of it', async () => {
+    const sim = await takeLog();
+    // From the deck's middle every free cell is out of reach: the ghost shows only taken ones, red.
+    walkTo(sim, -0.3, -0.6);
+    face(sim, -1, 0);
+    expect(sim.snapshot().ghost?.valid ?? false).toBe(false);
+    press(sim, BTN.GRAB);
+    expect(sim.observe().bear.carrying).toBeNull();
+    expect(sim.snapshot().bear.carriedPiece).toBeNull();
+    steps(sim, NEUTRAL, ticksFor(1));
+    const down = sim.observe().afloat.find((a) => a.from === 'bear');
+    expect(down?.kind).toBe('log');
+    sim.dispose();
+  });
+
+  it('cannot lift the piece it stands on: Grab on a log afloat leaves the log underfoot', async () => {
+    const sim = await Sim.create({ seed: 1, scenario: 'carry' });
+    // Set down on the log from above. A person gets there by climbing out of the water onto it: a chaos run did, took
+    // it from under its feet, and the next touch of the body it rode trapped in Rapier.
+    type Inner = {
+      bear: { body: { place(x: number, y: number, z: number): void; ride(b: null): void } };
+      loose: { body: { translation(): { x: number; y: number; z: number } } }[];
+    };
+    const inner = sim as unknown as Inner;
+    const t = inner.loose[0].body.translation();
+    inner.bear.body.ride(null);
+    inner.bear.body.place(t.x, t.y + 0.02, t.z);
+    // A one-cell log does not hold a bear up for long (half a second): Grab comes while it still stands on it.
+    steps(sim, NEUTRAL, 3);
+    const b = sim.observe().bear;
+    expect(b.state).toBe('ground');
+    expect(b.onRaft).toBe(false);
+    expect(b.grabbables.find((g) => g.kind === 'piece')).toBeUndefined();
+    press(sim, BTN.GRAB);
+    steps(sim, NEUTRAL, ticksFor(1));
+    expect(sim.observe().bear.carrying).toBeNull();
+    expect(sim.observe().afloat).toHaveLength(1);
     sim.dispose();
   });
 });
