@@ -16,7 +16,7 @@ Follow it, or change it in the same commit.
 | Browser automation | playwright-core 1.66 with the installed Chrome or Edge | No browser download. What Shred Planet uses. |
 | Assets | Blender 5.1 (background Python), glTF/GLB, gltf-transform | Scripted builds an agent can rerun and change |
 | UI | DOM and CSS over the canvas | Agents can query and assert the text |
-| Audio | WebAudio through three's `AudioListener` | |
+| Audio | Web Audio directly (no three.js `AudioListener`), every sound synthesized in code | Phones keep sound locked until the first touch, and three's listener makes its context when built; a plain `AudioContext` made on the first input, stereo panning by the camera, costs little on a phone. |
 
 **Why WebGL2 and not WebGPU.** The game runs on phones from day one, and `WebGLRenderer` is three's most mature path
 there. Everything in [LOOK §2](LOOK.md#2-water-comes-first) has a WebGL route (three's examples and Triband-gamejam
@@ -58,9 +58,12 @@ src/sim/                        pure TypeScript: no DOM, no three.js; runs in No
   sim.ts, input.ts, observe.ts, replay.ts
 src/render/                     three.js: view, quality, look, sky, camera, layers, terrain and ground, props and
                                 docks, raft, cargo; water/, post/, fx/; bear/ (M2)
-src/game/                       the browser: the loop, input (keyboard, gamepad, touch), the window.__game test
-                                API, URL parameters
-src/ui/, src/audio/             HUD, menus and the debug menu (DOM), sound
+src/game/                       the browser: the loop, input (keyboard, gamepad, touch) and its bindings, the
+                                window.__game test API, URL parameters, the save, the app (title, menus, records,
+                                sound around the run), installing
+src/ui/                         HUD, title, Settings, loading screen, menu navigation and the debug menu (DOM),
+                                style.css, art.ts (the interface's SVG drawings)
+src/audio/                      the sound engine, the made sounds, the river's layers, the cues from the run
 dev/                            a page per part: water, bear, raft, river, hud
 tools/                          sim, balance, playtest, perf, session and rp, shots, smoke, checks, check
 ```
@@ -396,10 +399,43 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
 
 ## 7. Save data, UI and audio
 
-- **Save data.** Meta progression is versioned JSON in `localStorage`, with a migration function. It can be
-  exported and imported, which tests use.
-- **UI.** The HUD and menus are DOM. Every HUD state has a page in `dev/hud.html`.
-- **Audio.** WebAudio, with positional water layers following the field's turbulence.
+- **Save data** (`src/game/save.ts`). One versioned JSON object in `localStorage` (`rapid-post.save`): settings
+  (quality, volumes, mute, key and gamepad bindings, hints), records (best distance, best haul, runs, runs to the
+  harbour), stamps and unlocks. `migrate()` reads any save (older versions step through `MIGRATIONS`, damaged
+  fields fall back to defaults, a newer version is read as far as understood), and `SaveStore` keeps it:
+  `update(change)` writes and tells listeners, `recordRun()`, `exportText()` and `importText()` (which tests use).
+  A browser that will not keep it (a private window) plays on with defaults. To add a field: give it a default in
+  `defaultSave()`, sanitize it in `migrate()`, and if an old field changes meaning, bump `SAVE_VERSION` and add a
+  step to `MIGRATIONS`.
+- **UI** (`src/ui/`). The HUD and menus are DOM over the canvas, styled by `src/ui/style.css` (the look: LOOK §9).
+  A menu is a *screen*: a full-screen element (class `screen`, `dim` to shade the game) holding a card, opened and
+  closed through `MenuNav` (`nav.open(screen)`, `nav.close(screen)`), which moves a visible focus by keyboard
+  (arrows and the bound movement keys), gamepad (d-pad and stick, A, B, LB and RB for tabs) and pointer, plays the
+  click sounds, hides the touch controls, and on closing the last screen swallows whatever is still held so the
+  press that closed it does not reach the bear. Every button, input, link or `[data-nav]` in an open screen is
+  reachable; `nav.adjustable(el, fn)` gives left and right to a slider. `src/game/app.ts` decides when screens open:
+  the title (skipped when the address drives the page), pause, the end of a run, Settings. Every HUD state has a
+  page in `dev/hud.html` (`?state=`).
+- **Audio** (`src/audio/`). One `AudioContext`, made on the first touch, click or key (and resumed after the phone
+  takes it away), through a compressor; three buses (water, effects, menus) with the player's volumes (each the square
+  of its slider), the water and effects ducked by the scene (quiet on the title, under the pause card). Every sound is
+  synthesized into a buffer at unlock (`synth.ts`): the menu sounds a first press may make within that press (4 ms on
+  a desktop), then the rest one variant per timer between frames (about 90 ms in all on a desktop, 320 ms on a CPU
+  slowed four times, the longest job 20 ms there). One-shots play with a little random pitch, a cap on voices (10 on
+  the phone tier, 24 elsewhere) and a minimum gap per sound. The river (`river.ts`) is three looping noises through
+  filters in layers (calm, current, rapids, falls) whose levels follow the field ten times a second: the water's speed
+  at the raft, the roughest water within a few tens of metres up and down stream, the nearest fall's drop and
+  distance, panned. The cues (`cues.ts`) read each tick's sim and bear events and the snapshots (footsteps from the
+  bear's stride, creaks from the raft rocking under load, splashdowns from falls) through `Game.onTick`; ticks in a
+  burst (a tool stepping) make no sound. The sim never makes a sound.
+- **Loading** (`src/ui/loading.ts`). `#loading` in `index.html` shows before any script; the boot names its
+  stages on it and waits for whatever the first frame needs: wrap such a promise (a model) in `track()`. It
+  returns as a veil while a new river is carved. A failed boot writes "Something went wrong: ..." into it.
+- **Installing** (`src/game/install.ts`, `public/manifest.webmanifest`, `vite.config.ts`). The manifest and icons
+  (drawn by `node tools/icons.ts`) make the game installable; the build writes `sw.js`, which caches the game
+  page's files (its bundle graph and `public/`) under a version made from their contents, serves them cache first
+  and the page network first, so the game opens offline and a new build replaces the cache. It registers only in a
+  build, after load; the dev server never has one. The title shows Install where the browser offers it.
 
 ## 8. The browser loop
 

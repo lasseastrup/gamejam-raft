@@ -48,6 +48,8 @@ const BANK = {
 } satisfies Record<string, BankEntry>;
 const ENTRIES: Record<string, BankEntry> = BANK;
 const UI_SOUNDS: readonly UiSound[] = ['move', 'select', 'back', 'toggle', 'adjust', 'start', 'coin', 'stamp', 'fanfare', 'sad'];
+/** The menu sounds a first press can make, made in that press. */
+const FIRST_UI_SOUNDS: readonly UiSound[] = ['move', 'select', 'back', 'start'];
 
 export type SoundName = keyof typeof BANK | `ui.${UiSound}`;
 
@@ -87,6 +89,8 @@ export class AudioEngine {
   private volumes: Volumes = { master: 0.8, water: 0.8, effects: 0.9, ui: 0.7 };
   private muted = false;
   private duck = { water: 1, effects: 1 };
+  /** What making the sounds cost on this device, in ms: the menus' (in the unlocking press), all, the longest job. */
+  readonly synthMs = { ui: 0, total: 0, longest: 0, longestName: '', done: false };
 
   constructor(light: boolean) {
     this.light = light;
@@ -136,22 +140,47 @@ export class AudioEngine {
       this.ducks.set(bus, duck);
     }
     this.applyLevels(true);
-    // The menus' sounds now (about 3 ms on a desktop), since the press that unlocked sound is probably on a menu; then
-    // the river's noise and the rest one at a time between frames (about 90 ms in all), so none holds a frame up long.
-    for (const kind of UI_SOUNDS) this.bank.set(`ui.${kind}`, [this.toBuffer(ui(SYNTH_RATE, kind))]);
+    // The sounds the unlocking press itself may make (a menu's), now; then the other menu sounds, the river's noise
+    // and every variant of the rest, one per timer between frames (about 90 ms in all on a desktop, 320 ms on a CPU
+    // four times slower), so no job holds a frame up for long.
+    const cost = this.synthMs;
+    const t0 = performance.now();
+    for (const kind of FIRST_UI_SOUNDS) this.bank.set(`ui.${kind}`, [this.toBuffer(ui(SYNTH_RATE, kind))]);
+    cost.ui = cost.total = cost.longest = performance.now() - t0;
+    cost.longestName = 'ui';
     void ctx.resume().catch(() => {});
     this.onReady();
-    const jobs: (() => void)[] = [];
+    const jobs: [string, () => void][] = [];
+    for (const kind of UI_SOUNDS) {
+      if (!FIRST_UI_SOUNDS.includes(kind)) jobs.push([`ui.${kind}`, () => this.bank.set(`ui.${kind}`, [this.toBuffer(ui(SYNTH_RATE, kind))])]);
+    }
     for (const colour of ['white', 'pink', 'brown'] as const) {
-      jobs.push(() => this.noises.set(colour, this.toBuffer(noiseLoop(SYNTH_RATE, this.light ? 3 : 4.5, colour, colour.length * 31))));
+      jobs.push([`noise.${colour}`, () => this.noises.set(colour, this.toBuffer(noiseLoop(SYNTH_RATE, this.light ? 3 : 4.5, colour, colour.length * 31)))]);
     }
     for (const [name, spec] of Object.entries(ENTRIES)) {
-      jobs.push(() => this.bank.set(name, Array.from({ length: spec.variants }, (_, k) => this.toBuffer(spec.make(SYNTH_RATE, k)))));
+      // A sound plays as soon as its first variant exists; the rest join it.
+      const variants: AudioBuffer[] = [];
+      for (let k = 0; k < spec.variants; k++) {
+        jobs.push([name, () => {
+          variants.push(this.toBuffer(spec.make(SYNTH_RATE, k)));
+          this.bank.set(name, variants);
+        }]);
+      }
     }
     const next = () => {
       const job = jobs.shift();
-      if (!job) return;
-      job();
+      if (!job) {
+        cost.done = true;
+        return;
+      }
+      const t = performance.now();
+      job[1]();
+      const ms = performance.now() - t;
+      cost.total += ms;
+      if (ms > cost.longest) {
+        cost.longest = ms;
+        cost.longestName = job[0];
+      }
       setTimeout(next, 0);
     };
     setTimeout(next, 0);

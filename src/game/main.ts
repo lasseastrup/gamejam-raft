@@ -64,6 +64,8 @@ async function boot(loading: Loading): Promise<void> {
   let resolveReady!: () => void;
   const ready = new Promise<void>((r) => (resolveReady = r));
   const api = installTestApi(game, restartSeed, ready);
+  // `rp eval` reaches the app (sound, save, menus) beside the game and the view.
+  (api as unknown as { internals: Record<string, unknown> }).internals.app = app;
   for (const name of TOOL_CALLS) {
     const call = api[name] as (...args: unknown[]) => unknown;
     (api as unknown as Record<string, unknown>)[name] = (...args: unknown[]) => {

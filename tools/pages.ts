@@ -14,6 +14,8 @@ export interface PageSpec {
 
 export const PAGES: PageSpec[] = [
   { name: 'game', path: '?seed=1&paused', game: true },
+  // A player's address: the title waits over the river (any of ?seed, ?scenario, ?bot, ?paused... skips it).
+  { name: 'title', path: '', game: false, expect: { what: 'waits on the title with Play', selector: 'body.on-title .title .btn.primary', count: 1 } },
   { name: 'dev', path: 'dev/', game: false, expect: { what: 'renders its links', selector: 'a', count: 5 } },
   { name: 'river', path: 'dev/river.html?seed=1', game: false, expect: { what: 'lists its segments', selector: '#segments tr', count: 6 } },
   { name: 'bear', path: 'dev/bear.html', game: false, expect: { what: 'runs the bear and lists its tunables', selector: '#menu .row', count: 20 } },

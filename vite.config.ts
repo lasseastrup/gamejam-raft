@@ -45,21 +45,24 @@ function offlineCache(): Plugin {
       };
       visit(entry.fileName);
       const pub = fileURLToPath(new URL('public', import.meta.url));
+      const publicFiles = new Map<string, string>();
       const walk = (dir: string) => {
         for (const e of readdirSync(dir, { withFileTypes: true })) {
           const p = join(dir, e.name);
           if (e.isDirectory()) walk(p);
-          else files.add(relative(pub, p).split('\\').join('/'));
+          else publicFiles.set(relative(pub, p).split('\\').join('/'), p);
         }
       };
       if (existsSync(pub)) walk(pub);
+      for (const name of publicFiles.keys()) files.add(name);
       const list = [...files].sort();
       const hash = createHash('sha256');
       for (const name of list) {
         hash.update(name);
         const out = bundle[name];
+        const file = publicFiles.get(name);
         if (out) hash.update(out.type === 'chunk' ? out.code : out.source);
-        else if (existsSync(join(pub, name))) hash.update(readFileSync(join(pub, name)));
+        else if (file) hash.update(readFileSync(file));
       }
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: serviceWorker(hash.digest('hex').slice(0, 12), list) });
     },
@@ -95,13 +98,15 @@ self.addEventListener('fetch', (event) => {
     // The network first, so a new build arrives as soon as there is a connection; the kept page when there is none.
     event.respondWith(fetch(request).catch(async () => {
       const cache = await caches.open(CACHE);
-      return (await cache.match(request, { ignoreSearch: true })) ?? Response.error();
+      return (await cache.match(request, { ignoreSearch: true, ignoreVary: true })) ?? Response.error();
     }));
     return;
   }
+  // Ignoring Vary: a module script asks with an Origin header the install's requests lacked, and a server that
+  // varies by Origin (Vite's preview does) would otherwise miss every file offline. The files never differ by it.
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    return (await cache.match(request)) ?? fetch(request);
+    return (await cache.match(request, { ignoreVary: true })) ?? fetch(request);
   })());
 });
 `;

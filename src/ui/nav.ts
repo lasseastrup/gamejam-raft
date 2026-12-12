@@ -171,28 +171,40 @@ export class MenuNav {
       }
     }
     const a = cur.getBoundingClientRect();
-    let best: HTMLElement | null = null, bestScore = Infinity;
+    // Up and down go to the nearest row of controls that way, to the one in it most nearly in line, so a list moves
+    // row by row whatever side its controls sit on. Left and right stay within the row: a d-pad press sideways
+    // never jumps to another line.
+    const cands: { el: HTMLElement; along: number; off: number }[] = [];
     for (const el of this.controls(top.root)) {
       if (el === cur) continue;
       const b = el.getBoundingClientRect();
-      // How far it lies that way (edge to edge, so a wide row below still counts as below), and how far off to the side.
-      let along: number, across: number;
+      const ax = a.left + a.width / 2, ay = a.top + a.height / 2, bx = b.left + b.width / 2, by = b.top + b.height / 2;
+      let along: number, off: number;
       if (dir === 'down' || dir === 'up') {
+        if (dir === 'down' ? by <= ay + 1 || b.top < ay : by >= ay - 1 || b.bottom > ay) continue;
         along = dir === 'down' ? b.top - a.bottom : a.top - b.bottom;
-        const centre = dir === 'down' ? b.top + b.height / 2 > a.top + a.height / 2 + 1 : b.top + b.height / 2 < a.top + a.height / 2 - 1;
-        if (!centre) continue;
-        across = Math.max(0, Math.max(a.left, b.left) - Math.min(a.right, b.right));
+        off = Math.abs(bx - ax);
       } else {
+        if (dir === 'right' ? bx <= ax + 1 : bx >= ax - 1) continue;
+        if (b.top >= a.bottom - 2 || b.bottom <= a.top + 2) continue;
         along = dir === 'right' ? b.left - a.right : a.left - b.right;
-        const centre = dir === 'right' ? b.left + b.width / 2 > a.left + a.width / 2 + 1 : b.left + b.width / 2 < a.left + a.width / 2 - 1;
-        if (!centre) continue;
-        across = Math.max(0, Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom));
+        off = Math.abs(by - ay);
       }
-      const score = Math.max(-20, along) + across * 3;
-      if (score < bestScore) {
-        bestScore = score;
-        best = el;
+      cands.push({ el, along: Math.max(0, along), off });
+    }
+    if (cands.length === 0) return;
+    const nearest = Math.min(...cands.map((c) => c.along));
+    let best: HTMLElement | null = null, bestOff = Infinity;
+    for (const c of cands) {
+      if (c.along <= nearest + 12 && c.off < bestOff) {
+        best = c.el;
+        bestOff = c.off;
       }
+    }
+    // Into a row of tabs from outside it: the open tab, not whichever is nearest.
+    if (best?.getAttribute('role') === 'tab' && cur.getAttribute('role') !== 'tab') {
+      const open = best.parentElement?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      if (open && this.usable(open)) best = open;
     }
     if (best) {
       this.setFocus(best, true);
@@ -234,11 +246,11 @@ export class MenuNav {
         this.move('down');
         break;
       case 'ArrowLeft':
-        if (typing) handled = false;
+        if (typing && !caretAt(e.target, 'start')) handled = false;
         else this.move('left');
         break;
       case 'ArrowRight':
-        if (typing) handled = false;
+        if (typing && !caretAt(e.target, 'end')) handled = false;
         else this.move('right');
         break;
       case 'Enter': case 'NumpadEnter':
@@ -322,4 +334,12 @@ export class MenuNav {
     else if (tap(PAD.lb)) this.top?.tab?.(-1);
     else if (tap(PAD.rb)) this.top?.tab?.(1);
   }
+}
+
+/** The caret sits at that end of a text field with nothing selected: an arrow key that way leaves the field. */
+function caretAt(target: EventTarget | null, end: 'start' | 'end'): boolean {
+  if (!(target instanceof HTMLInputElement)) return false;
+  const { selectionStart: from, selectionEnd: to } = target;
+  if (from === null || to === null || from !== to) return false;
+  return end === 'start' ? from === 0 : from === target.value.length;
 }
