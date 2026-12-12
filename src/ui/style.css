@@ -29,6 +29,8 @@
 }
 
 #ui { font-family: var(--font); }
+/* Hidden means hidden, whatever display a class gives (a .btn is inline-flex). */
+#ui [hidden] { display: none !important; }
 #ui svg { display: block; }
 /* #ui lets touches through to the canvas; its controls take them. */
 #ui button, #ui a, #ui input, #ui select, .touch-zone { pointer-events: auto; }
@@ -112,6 +114,8 @@ body.on-title .hud { visibility: hidden; }
 }
 .strip-mark { position: absolute; top: -4px; width: 16px; height: 16px; margin-left: -8px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45)); }
 .strip-mark.falls { top: 12px; width: 13px; height: 13px; margin-left: -6.5px; }
+/* The post office stands just before the river's start, clear of the bear's marker that sits on 0 m. */
+.strip-mark.office { top: 9px; margin-left: -34px; }
 .strip-raft {
   position: absolute; top: 4px; width: 28px; height: 28px; margin-left: -14px; border-radius: 50%;
   background: var(--paper); box-shadow: 0 0 0 2px var(--amber-deep), 0 3px 8px rgba(0, 0, 0, 0.35);
@@ -162,7 +166,11 @@ body.menu-open .hud-hint { visibility: hidden; }
 
 .pause-card { width: min(86vw, 340px); box-sizing: border-box; }
 .pause-card .menu { width: 100%; }
-.end-card { position: relative; width: min(88vw, 400px); box-sizing: border-box; padding-top: 30px; }
+.end-card {
+  position: relative; width: min(88vw, 400px); box-sizing: border-box; padding-top: 30px;
+  display: flex; flex-direction: column; max-height: calc(100dvh - 64px - var(--safe-t) - var(--safe-b));
+}
+.end-card > * { flex: none; }
 .postmark {
   position: absolute; top: -34px; right: -10px; width: 104px; height: 104px; transform: rotate(-12deg);
   display: grid; place-items: center; color: var(--red); opacity: 0.92;
@@ -236,6 +244,13 @@ body.menu-open .hud-hint { visibility: hidden; }
 }
 .seed:focus { outline: 3px solid var(--amber); outline-offset: 1px; border-color: transparent; }
 .seed-row .btn.icon { width: 40px; min-height: 40px; box-shadow: 0 2px 0 #c9ad7b, inset 0 1px 0 #fff; }
+.menu-pair { display: flex; gap: 12px; }
+.menu-pair .btn { flex: 1 1 0; width: auto; min-width: 0; gap: 7px; padding: 0 12px; }
+.btn .count {
+  min-width: 24px; padding: 4px 7px; box-sizing: border-box; border-radius: 999px; font: 900 13px/1 var(--font);
+  color: var(--paper); background: var(--red); box-shadow: 0 1px 0 #8a3020; font-variant-numeric: tabular-nums;
+}
+.btn .count:empty { display: none; }
 .records { margin: 14px 0 0; font-size: 14px; font-weight: 700; color: rgba(251, 243, 226, 0.88); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); text-align: center; }
 .records:empty { display: none; }
 
@@ -339,6 +354,8 @@ body.menu-open .touch { visibility: hidden; }
   .end-card h1 { font-size: 28px; }
   .postmark { width: 88px; height: 88px; top: -28px; right: -6px; }
   .postmark span { font-size: 13px; }
+  /* Under the distance sits the ledger's line (the run's screens, below), so the hint goes under that. */
+  .hud-hint { top: calc(116px + var(--safe-t)); }
 }
 /* A phone on its side: little height, so things sit side by side and tighter. */
 @media (max-height: 500px) and (orientation: landscape) {
@@ -370,61 +387,291 @@ body.menu-open .touch { visibility: hidden; }
   .tabs { margin-bottom: 6px; }
   .set-row { min-height: 44px; }
   .touch-buttons { transform: scale(0.86); transform-origin: right bottom; }
+  .menu-pair { gap: 8px; }
+  .menu-pair .btn { font-size: 15px; padding: 0 10px; gap: 6px; }
+  .menu-pair .btn svg { width: 19px; height: 19px; }
+  .end-card:has(> .run-summary) .stats div { padding: 6px 8px; }
+  .end-card:has(> .run-summary) .stats dt { font-size: 10.5px; }
+  .end-card:has(> .run-summary) h1 { font-size: 26px; }
 }
 
-/* ---- The run's boards, ledger and summary (src/ui/screens.ts, board.ts, shop.ts, boons.ts, summary.ts) ---------- */
-/* Plain for now: the ui agent restyles them. */
+/* ---- The run's boards, the ledger, the summary and the stamp book ------------------------------------------------- */
+/* (src/ui/screens.ts, board.ts, shop.ts, boons.ts, summary.ts, stampbook.ts) */
 
-.run-card { width: min(92vw, 460px); max-height: calc(100vh - 32px - var(--safe-t) - var(--safe-b)); overflow-y: auto; box-sizing: border-box; text-align: left; }
-.run-card h1 { text-align: center; }
-.run-section h2, .run-summary h2 { margin: 14px 0 4px; font-size: 15px; font-weight: 800; color: var(--teal); text-transform: uppercase; letter-spacing: 0.06em; }
-.run-note { font-size: 14px !important; margin: 0 0 6px !important; }
+/* A board: a head with what it is, the clock and the coins; a body that scrolls on its own; Done always in reach. */
+.run-card {
+  width: min(94vw, 480px); max-height: calc(100dvh - 32px - var(--safe-t) - var(--safe-b)); box-sizing: border-box;
+  display: flex; flex-direction: column; padding: 18px 18px 0; text-align: left;
+}
+.run-card.wide { width: min(94vw, 860px); }
+.run-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; flex: none; }
+.run-head h1 { margin: 0; font-size: 26px; line-height: 1.1; text-align: left; }
+.run-head-icon {
+  flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; transform: rotate(-4deg);
+  color: var(--paper); background: radial-gradient(ellipse 120% 80% at 50% 120%, #46a3a0, var(--teal-2) 45%, var(--teal) 100%);
+  box-shadow: inset 0 0 0 2px rgba(251, 243, 226, 0.5), 0 3px 0 #164447, 0 5px 10px rgba(6, 24, 28, 0.2);
+}
+.run-head-icon svg { width: 30px; height: 30px; }
+.run-card .run-sub { display: flex; flex-wrap: wrap; gap: 6px; margin: 5px 0 0; }
+.run-chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 7px; border-radius: 999px;
+  font: 800 14px/1.2 var(--font); color: var(--ink); background: rgba(29, 92, 94, 0.1); font-variant-numeric: tabular-nums;
+}
+.run-chip svg { width: 16px; height: 16px; }
+.run-chip.coins { color: #7a3f08; background: rgba(244, 166, 58, 0.24); }
+.run-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -18px; padding: 2px 18px 8px; }
+@media (min-width: 640px) {
+  /* A landing's counter side by side: the boon and the shop, then what to carry. */
+  .run-body.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 22px; align-items: start; }
+}
+.run-foot {
+  flex: none; display: flex; justify-content: center; margin: 0 -18px; padding: 12px 18px 16px; border-radius: 0 0 24px 24px;
+  border-top: 1px solid rgba(160, 120, 60, 0.22); background: linear-gradient(180deg, rgba(241, 226, 195, 0.5), var(--paper-2));
+}
+.run-done { min-width: min(100%, 300px); }
+.run-section h2 {
+  display: flex; align-items: center; gap: 6px; margin: 10px 2px 2px; font-size: 12.5px; font-weight: 800;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft);
+}
+.run-section h2 svg { width: 18px; height: 18px; }
+.run-card .run-note { margin: 0 2px 8px; font-size: 13.5px; font-weight: 600; }
+
+/* A pick: a paper button with the thing's icon, what it is, and its price or state on the right. */
 .run-row {
-  display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; margin: 5px 0; padding: 9px 12px;
-  font: inherit; font-size: 15px; text-align: left; color: var(--ink); background: rgba(29, 92, 94, 0.08);
-  border: 2px solid transparent; border-radius: 14px; cursor: pointer;
+  display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 9px; padding: 9px 12px 9px 9px; box-sizing: border-box;
+  border: 0; border-radius: 16px; cursor: pointer; font: inherit; text-align: left; color: var(--ink);
+  background: linear-gradient(180deg, #fffdf7, #f5e8cb);
+  box-shadow: 0 3px 0 #d3b985, 0 5px 12px rgba(6, 24, 28, 0.1), inset 0 1px 0 #fff;
+  transition: transform 0.08s ease-out, box-shadow 0.08s ease-out; -webkit-tap-highlight-color: transparent;
 }
-.run-row small { display: block; margin-top: 1px; font-size: 12.5px; color: var(--ink-soft); }
-.run-row em { font-style: normal; font-size: 12px; font-weight: 800; color: var(--green); text-transform: uppercase; margin-right: 6px; }
-.run-row-right { white-space: nowrap; }
-.run-pay { font-weight: 900; color: var(--amber-deep); font-variant-numeric: tabular-nums; }
-.run-row.chosen { background: rgba(58, 138, 88, 0.16); }
-.run-row.off { opacity: 0.5; }
-.run-row:disabled { cursor: default; }
-.run-row.nav-focus { border-color: var(--amber); outline: none; }
-.run-done { display: flex; margin: 16px auto 2px; }
+.run-row:active:not(:disabled):not([aria-disabled]) {
+  transform: translateY(2px); box-shadow: 0 1px 0 #d3b985, 0 2px 5px rgba(6, 24, 28, 0.1), inset 0 1px 0 #fff;
+}
+.run-row-icon {
+  flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px;
+  color: var(--teal); background: rgba(29, 92, 94, 0.1);
+}
+.run-row-icon svg { width: 26px; height: 26px; }
+.run-row-main { flex: 1; min-width: 0; }
+.run-row-main b { display: block; font-size: 16px; font-weight: 800; line-height: 1.2; }
+.run-row-main small { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--ink-soft); }
+.run-row-right { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.run-row-right:empty { display: none; }
+.run-pay {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 42px; padding: 5px 9px; box-sizing: border-box;
+  border-radius: 999px; font: 900 15px/1 var(--font); color: #3b2004; font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, #ffd27a, var(--amber)); box-shadow: 0 2px 0 #b4621d, inset 0 1px 0 #ffe4ad;
+}
+.run-pay.stamps { color: var(--paper); background: linear-gradient(180deg, #e2775e, var(--red)); box-shadow: 0 2px 0 #8a3020, inset 0 1px 0 #f2a58f; }
+.run-row em, .run-next-text em {
+  display: inline-flex; align-items: center; gap: 3px; padding: 3px 8px 3px 5px; border-radius: 999px;
+  font: 800 11px/1.2 var(--font); letter-spacing: 0.06em; text-transform: uppercase; color: #fff; background: var(--green);
+}
+.run-row em svg { width: 13px; height: 13px; stroke-width: 3; }
+.run-cost { display: inline-flex; align-items: center; gap: 4px; font: 800 14px/1 var(--font); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.run-cost svg { width: 15px; height: 15px; }
+.run-row.chosen {
+  background: linear-gradient(180deg, #f3fbf0, #d8ecd3);
+  box-shadow: 0 3px 0 #94c09a, 0 5px 12px rgba(6, 24, 28, 0.1), inset 0 0 0 2px rgba(58, 138, 88, 0.5);
+}
+.run-row.chosen .run-row-icon { color: #fff; background: var(--green); }
+.run-row.off { opacity: 0.55; filter: saturate(0.5); }
+.run-row.chosen.off { opacity: 0.85; filter: none; }
+.run-row.off.nav-focus { opacity: 0.85; }
+.run-row:disabled, .run-row[aria-disabled] { cursor: default; }
+.run-row.off .run-pay { color: var(--ink-soft); background: rgba(29, 92, 94, 0.14); box-shadow: none; }
+body.input-keyboard .run-row.nav-focus, body.input-gamepad .run-row.nav-focus { outline-offset: 2px; }
+.run-row.nope { animation: nope 0.32s ease-in-out; }
+@keyframes nope { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+.run-row.stamped .run-row-icon { animation: stamped 0.42s ease-out; }
+@keyframes stamped { from { transform: scale(1.7) rotate(-14deg); opacity: 0; } 60% { transform: scale(0.92); opacity: 1; } to { transform: none; } }
 
+/* The ledger: the clock, the coins and what is owed where, in the corner (one line on a phone, style above). */
 .run-ledger {
-  position: absolute; left: calc(10px + var(--safe-l)); top: calc(10px + var(--safe-t)); max-width: 42vw;
-  padding: 6px 11px; border-radius: 14px; background: var(--glass); box-shadow: 0 0 0 1px var(--glass-edge);
+  /* As wide as the room left of the strip and its post office mark (which stands 34 px before the strip). */
+  position: absolute; left: calc(10px + var(--safe-l)); top: calc(10px + var(--safe-t)); box-sizing: border-box;
+  width: max-content; max-width: min(260px, calc(50vw - min(26vw, 240px) - 52px)); padding: 7px 11px 8px; border-radius: 16px;
+  background: var(--glass); box-shadow: 0 0 0 1px var(--glass-edge), 0 4px 14px rgba(0, 0, 0, 0.2);
   font-size: 13px; font-weight: 700; color: var(--cream); pointer-events: none;
 }
-.run-ledger-top { display: flex; gap: 10px; align-items: baseline; font-size: 15px; font-variant-numeric: tabular-nums; }
+.run-ledger svg { flex: none; width: 16px; height: 16px; }
+.run-ledger-top { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.run-ledger-top > span { display: inline-flex; align-items: center; gap: 4px; }
 .run-clock.dusk { color: var(--amber-light); }
 .run-clock.dark { color: #9fc3ff; }
 .run-coins { color: var(--amber-light); }
-.run-tied { font-size: 12px; color: var(--cream); opacity: 0.8; }
-.run-ledger ul { margin: 4px 0 0; padding: 0; list-style: none; font-weight: 600; font-size: 12px; }
-.run-ledger li small { margin-left: 6px; opacity: 0.75; }
-body.on-title .run-ledger { visibility: hidden; }
+.run-tied { padding: 1px 7px; border-radius: 999px; font-size: 11px; background: rgba(251, 243, 226, 0.16); }
+.run-ledger-top > .run-ledger-next { display: none; }
+.run-ledger ul {
+  margin: 6px 0 0; padding: 6px 0 0; list-style: none; border-top: 1px solid rgba(251, 243, 226, 0.16);
+  font-size: 12.5px; font-weight: 600;
+}
+.run-ledger li { display: flex; align-items: center; gap: 6px; line-height: 1.55; }
+.run-ledger li svg { width: 14px; height: 14px; opacity: 0.85; }
+.run-ledger li .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-ledger li small { font-size: 12px; font-weight: 800; opacity: 0.8; font-variant-numeric: tabular-nums; }
+.run-ledger li.passed { opacity: 0.5; }
+body.on-title .run-ledger, body.menu-open .run-ledger { visibility: hidden; }
 
-.run-summary { text-align: left; margin-top: 10px; }
-.run-strip { position: relative; height: 18px; margin: 4px 0 8px; border-radius: 9px; overflow: hidden; background: rgba(29, 92, 94, 0.12); }
-.run-strip span { position: absolute; top: 0; bottom: 0; }
-.run-strip-office { background: #8fb39a; }
-.run-strip-stretch { background: #5d97a8; }
-.run-strip-landing { background: #d9c08a; }
-.run-strip-harbour { background: #9a8fc0; }
-.run-strip-dock { width: 3px; margin-left: -1px; background: var(--paper); opacity: 0.8; }
-.run-strip-dock.done { background: var(--amber-deep); opacity: 1; }
-.run-strip-dock.post { background: #7b4f2e; }
-.run-strip-end { width: 4px; margin-left: -2px; background: var(--red); }
-.run-lines table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.run-lines td { padding: 3px 0; vertical-align: top; }
-.run-lines td small { display: block; font-size: 12px; color: var(--ink-soft); }
-.run-lines td:last-child { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
-.run-lines tr.lost td { color: var(--ink-soft); }
-.run-total { font-size: 14px !important; }
-.run-stamps h2 b { color: var(--amber-deep); }
-.run-stamps h2 small { margin-left: 6px; text-transform: none; letter-spacing: 0; font-weight: 700; color: var(--ink-soft); }
-.run-stamps ul { margin: 2px 0 0; padding-left: 18px; font-size: 14px; }
+/*
+ * The summary on the end card: the stamps with the next unlock (first, where they land in view), the river strip and
+ * what was delivered. In a narrow card it scrolls between the stats and the buttons.
+ */
+.end-card > .run-summary {
+  flex: 0 1 auto; min-height: min(150px, 24dvh); overflow-y: auto; overscroll-behavior: contain; text-align: left;
+  display: flex; flex-direction: column; margin: 14px -10px 0; padding: 10px 10px 6px;
+  border-top: 1px solid rgba(160, 120, 60, 0.22); border-bottom: 1px solid rgba(160, 120, 60, 0.22);
+}
+.end-card > .run-summary > * { flex: none; }
+.end-card > .run-summary > .run-stamps { order: -1; margin: 0 0 6px; }
+.run-strip { position: relative; height: 54px; margin: 4px 8px 2px; }
+.run-strip-track {
+  position: absolute; left: 0; right: 0; top: 20px; height: 10px; border-radius: 5px; overflow: hidden;
+  background: rgba(29, 92, 94, 0.12); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.run-strip-track span { position: absolute; top: 0; bottom: 0; }
+.run-strip-office, .run-strip-harbour { background: rgba(58, 138, 88, 0.3); }
+.run-strip-stretch { background: rgba(47, 133, 132, 0.3); }
+.run-strip-landing { background: rgba(201, 160, 90, 0.55); }
+.run-strip-track .run-strip-travelled { left: 0; background: linear-gradient(90deg, #f7b955, var(--amber)); opacity: 0.8; }
+.run-strip-dock { position: absolute; top: 1px; width: 16px; height: 16px; margin-left: -8px; }
+.run-strip-dock svg { width: 16px; height: 16px; }
+.run-strip-dock i {
+  position: absolute; right: -6px; top: -5px; display: grid; place-items: center; width: 13px; height: 13px;
+  border-radius: 50%; color: #fff; background: var(--green); box-shadow: 0 0 0 1.5px var(--paper);
+}
+.run-strip-dock i svg { width: 9px; height: 9px; stroke-width: 3.5; }
+.run-strip-end {
+  position: absolute; top: 12px; width: 26px; height: 26px; margin-left: -13px; border-radius: 50%;
+  background: var(--paper); box-shadow: 0 0 0 2px var(--amber-deep), 0 2px 5px rgba(0, 0, 0, 0.25);
+}
+.run-strip-end svg { width: 24px; height: 24px; margin: 1px; }
+.run-strip-labels {
+  position: absolute; left: -4px; right: -4px; top: 40px; display: flex; justify-content: space-between;
+  font-size: 10.5px; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-soft);
+}
+.run-lines { margin-top: 4px; }
+.run-line { display: flex; align-items: center; gap: 10px; padding: 7px 2px; border-bottom: 1px dashed rgba(160, 120, 60, 0.32); }
+.run-line > svg { flex: none; width: 22px; height: 22px; color: var(--teal); }
+.run-line-main { flex: 1; min-width: 0; }
+.run-line-main b { display: block; font-size: 15px; font-weight: 800; line-height: 1.2; }
+.run-line-main small { display: block; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); }
+.run-line.lost, .run-line.none { color: var(--ink-soft); }
+.run-line.lost > svg { color: var(--red); opacity: 0.75; }
+.run-why {
+  flex: none; padding: 3px 8px; border-radius: 999px; font: 800 11px/1.2 var(--font); letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--red); background: rgba(201, 80, 58, 0.12);
+}
+.run-summary .run-total { margin: 8px 2px 0; font-size: 14px; font-weight: 700; text-align: right; }
+.run-total b { color: var(--ink); }
+.run-stamps {
+  margin-top: 12px; padding: 12px; border-radius: 16px; text-align: left;
+  background: rgba(201, 80, 58, 0.07); box-shadow: inset 0 0 0 1.5px rgba(201, 80, 58, 0.16);
+}
+.run-stamps-head { display: flex; align-items: center; gap: 12px; }
+.run-stamps-head > span:last-child b { display: block; font-size: 17px; font-weight: 900; }
+.run-stamps-head > span:last-child small { display: block; margin-top: 1px; font-size: 13px; font-weight: 700; line-height: 1.3; color: var(--ink-soft); }
+.run-stamps ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.run-stamps li {
+  padding: 4px 9px; border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--ink-soft);
+  background: rgba(255, 253, 247, 0.85); box-shadow: 0 1px 0 rgba(160, 120, 60, 0.3);
+}
+.run-stamps li b { margin-left: 2px; color: var(--red); }
+.run-next { margin-top: 10px; }
+.run-next .run-next-text { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 13.5px; font-weight: 700; text-align: left; }
+.run-next-text b { color: var(--ink); }
+.run-next-text svg { width: 16px; height: 16px; color: var(--green); }
+.bar { height: 10px; border-radius: 5px; overflow: hidden; background: rgba(29, 92, 94, 0.14); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12); }
+.bar i { display: block; height: 100%; border-radius: 5px; background: linear-gradient(90deg, #f7b955, var(--amber)); box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.7); }
+.bar.full i { background: linear-gradient(90deg, #5cb377, var(--green)); }
+.run-spend { width: 100%; margin-top: 12px; }
+
+/* A little stamp: a perforated paper edge round a red face with a number. */
+.stamp-badge { flex: none; display: block; width: 54px; height: 54px; transform: rotate(-6deg); filter: drop-shadow(0 3px 4px rgba(6, 24, 28, 0.25)); }
+.stamp-badge i {
+  display: block; width: 100%; height: 100%; padding: 4px; box-sizing: border-box; background: var(--paper);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, radial-gradient(circle 2.6px, #0000 96%, #000) 0 0 / 8px 8px round;
+  mask: linear-gradient(#000 0 0) content-box, radial-gradient(circle 2.6px, #0000 96%, #000) 0 0 / 8px 8px round;
+}
+.stamp-badge i > span {
+  display: grid; place-items: center; width: 100%; height: 100%; border-radius: 2px; font: 900 19px/1 var(--font); font-style: normal;
+  color: var(--paper); background: radial-gradient(ellipse 120% 80% at 50% 120%, #e0765c, var(--red) 55%, #a63c29);
+  box-shadow: inset 0 0 0 1.5px rgba(251, 243, 226, 0.55); font-variant-numeric: tabular-nums;
+}
+.stamp-badge.big { width: 68px; height: 68px; }
+.stamp-badge.big i > span { font-size: 24px; }
+/* On the postcard the run's stamps land a moment after it shows, with the coin's ring (app.ts STAMPS_LAND_MS). */
+.end-card .stamp-badge { animation: stamp-land 0.3s 0.45s cubic-bezier(0.3, 1.5, 0.6, 1) both; }
+@keyframes stamp-land { from { transform: scale(2.1) rotate(-22deg); opacity: 0; } 50% { opacity: 1; } to { transform: rotate(-6deg); opacity: 1; } }
+
+@media (min-width: 640px) {
+  /*
+   * A wide postcard: the title, the stats and the buttons down the left, the summary down the right. The card is as
+   * tall as the taller side, up to the screen; then the summary scrolls. The buttons sit in the row after the stretchy
+   * one, so they keep to the bottom whatever else the left side holds.
+   */
+  .end-card:has(> .run-summary) {
+    display: grid; width: min(94vw, 840px); column-gap: 26px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); grid-template-rows: repeat(6, auto) minmax(0, 1fr) auto auto;
+  }
+  .end-card:has(> .run-summary) > * { grid-column: 1; }
+  .end-card:has(> .run-summary) > .row { grid-row: 8; }
+  .end-card:has(> .run-summary) > .replay-link { grid-row: 9; justify-self: center; }
+  .end-card:has(> .run-summary) h1, .end-card:has(> .run-summary) .line { padding-right: 0; }
+  .end-card:has(> .run-summary) .stats { grid-template-columns: 1fr 1fr; }
+  .end-card:has(> .run-summary) > .run-summary { grid-column: 2; grid-row: 1 / -1; min-height: 0; margin: 0 -8px; padding: 0 8px 2px; border: 0; }
+  /* The stamps open the right side without their box, so the postmark in the corner overlaps nothing but paper. */
+  .end-card > .run-summary > .run-stamps { margin: 0 0 8px; padding: 2px 0 10px; border-radius: 0; background: none; box-shadow: none; border-bottom: 1px dashed rgba(160, 120, 60, 0.32); }
+  .end-card > .run-summary > .run-lines { margin-bottom: 12px; }
+}
+
+/* The stamp book: the stamps to spend, the next unlock, and every unlock to buy. */
+.stamp-card { width: min(94vw, 520px); padding-bottom: 12px; }
+.stamp-card .run-head { margin-bottom: 10px; }
+.stamp-hero { margin: 2px 0 4px; }
+.stamp-hero .run-stamps-head small { font-size: 12.5px; font-weight: 600; }
+.stamp-card .subhead { margin-top: 16px; margin-bottom: 8px; }
+.run-card .stamp-records { display: flex; align-items: center; gap: 8px; margin: 10px 2px 2px; font-size: 13.5px; font-weight: 700; }
+.stamp-records svg { flex: none; width: 18px; height: 18px; color: var(--teal); }
+
+/* The run's screens on phones (after their own rules, so these win). */
+@media (max-width: 560px) {
+  /* The ledger as one line under the distance: the clock, the coins, how many to deliver and the next one's way. */
+  .run-ledger {
+    left: 50%; top: calc(84px + var(--safe-t)); transform: translateX(-50%); max-width: calc(100vw - 20px);
+    padding: 4px 12px; border-radius: 999px; white-space: nowrap;
+  }
+  .run-ledger-top { gap: 12px; font-size: 14px; }
+  .run-ledger ul { display: none; }
+  .run-ledger-top > .run-ledger-next { display: inline-flex; }
+  .run-head-icon { width: 44px; height: 44px; border-radius: 14px; }
+  .run-head-icon svg { width: 26px; height: 26px; }
+  .run-head h1 { font-size: 23px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .run-card { max-height: calc(100dvh - 20px - var(--safe-t) - var(--safe-b)); padding: 12px 14px 0; }
+  .run-head { margin-bottom: 4px; }
+  .run-head-icon { width: 38px; height: 38px; border-radius: 12px; }
+  .run-head-icon svg { width: 23px; height: 23px; }
+  .run-head h1 { font-size: 21px; }
+  .run-card .run-sub { margin-top: 3px; }
+  .run-body { margin: 0 -14px; padding: 2px 14px 6px; }
+  .run-foot { margin: 0 -14px; padding: 8px 14px 10px; }
+  .stamp-card { padding-bottom: 8px; }
+  .run-row { padding-top: 7px; padding-bottom: 7px; margin-bottom: 7px; }
+  .run-row-icon { width: 36px; height: 36px; }
+  .run-row-icon svg { width: 22px; height: 22px; }
+  /* The ledger keeps to the corner, its list folded to one line so it stays clear of the hint. */
+  .run-ledger ul { display: none; }
+  .run-ledger-top { flex-wrap: wrap; row-gap: 3px; }
+  .run-ledger-top > .run-ledger-next { display: inline-flex; flex-basis: 100%; font-size: 12.5px; font-weight: 700; }
+}
+@media (max-width: 560px) {
+  /* Narrow rows: a state chip shows only its tick (the row's green says the rest), and the stats sit tighter. */
+  .run-row em { padding: 4px; }
+  .run-row em span { display: none; }
+  .run-row { gap: 10px; }
+  .end-card .stats { gap: 6px; margin-top: 12px; }
+  .end-card .stats div { padding: 6px 10px; }
+  .end-card .stats dd { font-size: 18px; }
+}

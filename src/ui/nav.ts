@@ -15,9 +15,11 @@ export interface Screen {
   initial?: () => HTMLElement | null;
   /** LB and RB: the previous or next tab. */
   tab?: (dir: -1 | 1) => void;
+  /** Start and Esc pause the game here rather than go back: a screen over the running clock (a run's board). */
+  startPauses?: boolean;
 }
 
-export type NavSound = 'move' | 'select' | 'back' | 'adjust' | 'start' | 'toggle';
+export type NavSound = 'move' | 'select' | 'back' | 'adjust' | 'start' | 'toggle' | 'coin' | 'stamp';
 type Dir = 'up' | 'down' | 'left' | 'right';
 
 const FOCUSABLE = 'button, input, select, a[href], [data-nav]';
@@ -85,13 +87,17 @@ export class MenuNav {
       // One place for the click sound, whatever pressed the control: a finger, the mouse, Enter or A.
       screen.root.addEventListener('click', (e) => {
         const el = (e.target as Element | null)?.closest?.(FOCUSABLE);
-        if (el instanceof HTMLElement && !(el instanceof HTMLInputElement && el.type === 'range')) {
+        // data-sound="none": the control makes its own sound once it has done its job (a purchase that may fail).
+        if (el instanceof HTMLElement && !(el instanceof HTMLInputElement && el.type === 'range') && el.dataset.sound !== 'none') {
           this.onSound((el.dataset.sound as NavSound | undefined) ?? 'select');
         }
       });
     }
     document.body.classList.add('menu-open');
     this.input.touch?.reset();
+    // A button held as a screen opens (the Start that paused) is not a press on it.
+    const pad = firstPad();
+    this.padPrev = pad ? padMask(pad) : 0;
     this.focusFirst(screen);
     this.startPolling();
   }
@@ -272,7 +278,9 @@ export class MenuNav {
         else if (!e.repeat) this.activate();
         break;
       case 'Escape':
-        this.back();
+        // Left to the game's own Esc (pause) where the screen asks for it.
+        if (this.top.startPauses) handled = false;
+        else this.back();
         break;
       default: {
         // The keys the player walks with move the focus too (WASD unless rebound).
@@ -340,7 +348,7 @@ export class MenuNav {
     }
     const tap = (i: number) => ((pressed >> i) & 1) === 1;
     if (tap(PAD.a)) this.activate();
-    else if (tap(PAD.b) || tap(PAD.start)) this.back();
+    else if (tap(PAD.b) || (tap(PAD.start) && !this.top?.startPauses)) this.back();
     else if (tap(PAD.lb)) this.top?.tab?.(-1);
     else if (tap(PAD.rb)) this.top?.tab?.(1);
   }
