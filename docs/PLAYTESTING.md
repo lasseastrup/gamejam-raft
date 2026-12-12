@@ -30,38 +30,42 @@ the most important document after the architecture. Commands marked with a miles
 | `npm run session` + `npm run rp -- <cmd>` | An interactive session an agent drives ([§5](#5-sessions-an-agent-plays)) |
 | `npm run smoke` | Every page in Chrome, on a desktop viewport and an emulated phone: it loads, draws a frame that is not blank, logs no errors, replays a Node run to the same hash, and five restarts leak nothing. `--dist` checks the build, `--software` uses SwiftShader. |
 | `npm run replay -- <run.json>` | Plays a recorded run (a replay, a `tmp/runs` file or a playtest's `replay.json`) in Node and says where it diverges from its recorded hashes. `--browser`: Chrome must agree. `--headed`: watch it. |
-| `npm run check` | What every agent runs before calling work done: typecheck, checks, tests, a headless batch (helmsman twice, chaos), build, smoke on the build. About 20 s. `--software` for SwiftShader, `--no-smoke` without a browser (say so). |
+| `npm run check` | What every agent runs before calling work done: typecheck, checks, tests, `npm run balance -- --quick`, build, smoke on the build. About 50 s. `--software` for SwiftShader, `--no-smoke` without a browser (say so). |
 | `npm run shots [-- --compare]` | From M1: the look gallery, and before/after diffs against the approved shots |
-| `npm run balance -- --seeds 1-300` | From M3a: outcome tables per bot against the targets in [GAME-DESIGN §10](GAME-DESIGN.md#10-first-version-numbers) (`--quick`: 40 seeds) |
+| `npm run balance` | The bots on 1,000 generated rivers, spread over worker threads (about 4 minutes on 24 cores), and the river invariants on every one. It reports outcomes and where on the river failures happened, writes `tmp/balance/report.md`, and fails on a broken invariant or a missed done line. `--quick` (24 seeds, the helmsman twice for determinism, idle and chaos, invariants over 200 seeds, about 20 s) is what `npm run check` runs. `--seeds 1-200 --bots helmsman,chaos --scenario barrels` picks. |
 | `npm run art:bear` / `npm run verify:bear` | From M2: build and check the bear (needs Blender 5.1 and the Featherless folder) |
 
 ## 3. Headless runs and bots
 
 - **`npm run sim`** prints a line such as
-  `seed 1 helmsman drift: finished at 169.6 s, 510/525 m, 0 hits, hash 6960b188cbda9ed8 (650 ms)` and writes the
+  `seed 1 helmsman drift: finished at 458.0 s, 1038/1053 m, 3 hits, hash f255a3ae24455a3e (1500 ms)` and writes the
   run, with its events, its hashes every 50 ticks and its replay, as JSON. From M3a the line grows the run's story:
   `seed 7 courier: harbour 19:12, 9/11 delivered, 3 pieces lost, 412 coins, hash 9f3c…`.
-- **A run is about 0.05 ms per tick in Node**, so a whole run takes half a second and a batch of 200 a couple of
-  minutes. The physical hull (about 300 buoyancy columns on the starter raft) costs little of that.
+- **A run is about 0.07 ms per tick in Node**, so a whole run down a 1 km river takes about 1.5 s, and
+  `npm run balance` spreads batches over worker threads. The physical hull (about 300 buoyancy columns on the starter raft) costs little of that.
 - **Bots press the same `InputFrame` a player does**: move vector, jump, crouch, grab, throw (with an aim), use.
   They see the world through the typed `Observation` API: bear, raft and cells, the hazards in the next 80 m,
   packages, docks, clock and events. Today `raft` also says how it floats: `heel` and `trim` (degrees, right side
   and bow down positive), `freeboard` (m, the lowest deck above the water; below zero it is awash), `mass`,
-  `displacement` and `load` (kg aboard, kg the hull could hold up fully under, and the share in use), and
-  `yawRate` (rad/s, positive turning left, as yaw does). `rider` says where the bear's stand-in stands on the deck,
+  `displacement` and `load` (kg aboard, kg the hull could hold up fully under, and the share in use),
+  `yawRate` (rad/s, positive turning left, as yaw does), and `beam` and `length` (m, the hull's size). The river
+  itself is in the observation: its `boulders`, and `sample`, `centre` and `heading` anywhere, as a player sees the
+  water ahead. `rider` says where the bear's stand-in stands on the deck,
   whether it is `steering` (at the tiller or stepping to it), `atTiller` (holding the oar) and `nearTiller` (Use
   would take it). `tiller` gives the grip's place on the deck and the water's push on the blade last tick.
 - **The bots:**
 
   | Bot | What it does |
   |---|---|
-  | idle | Does nothing: the baseline. Once the river has hazards (M3a) it should fail on its own, which proves they bite. Today the river is harmless and it drifts to the end. |
-  | helmsman | Walks to the tiller and takes it (Use), then works the oar as a player would. It points the bow down the river, angled back toward the centreline by how far off it the raft will be in 6 s, and rows harder the further off it is. Everything goes through the oar's blade. |
+  | idle | Does nothing: the baseline, which proves the hazards bite. On generated rivers it drifts into rock gardens and rapids and is pinned between boulders on about 60 % of seeds. |
+  | helmsman | Walks to the tiller and takes it (Use), then works the oar as a player would. It plans a line 50 m ahead through the boulders, wide enough for its raft (`river/lines.ts`), and steers for where that line will be a few seconds on. Among rocks it back-ferries, the stern angled toward the line and the oar pulling back, which crosses fastest and slows the raft. In open water it rows ahead. Pinned on a rock, it back-rows and swings the stern toward the middle of the river. Everything goes through the oar's blade. |
   | courier | From M3a. The helmsman, plus it leaves the tiller in safe moments to throw at docks, net cargo, catch driftwood and patch holes. It builds from a template at landings. |
   | chaos | Random inputs from its own seeded stream, to find crashes and stuck states. |
 
-- **`npm run balance`** compares the outcomes with the targets in [GAME-DESIGN §10](GAME-DESIGN.md#10-first-version-numbers) and fails if a
-  rules change moves them out of range.
+- **`npm run balance`** checks the M3a done line today: the helmsman gets through on at least 80 % of seeds and
+  the idle bot does not. With stretches, damage and deliveries (M4) it takes on the targets in
+  [GAME-DESIGN §10](GAME-DESIGN.md#10-first-version-numbers). It fails if a rules change moves the outcomes out of
+  range. Its report says which segment kinds the failures ended in, which is where to tune.
 
 ## 4. Browser playtests
 
@@ -129,24 +133,29 @@ yet built.
 
 ## 7. Dev pages and scenarios
 
-- **`dev/index.html`** (today's only dev page) links into the game for every scenario, bot and quality tier, two times
+- **`dev/index.html`** links into the game for every scenario, bot and quality tier, a few seeds' rivers, two times
   of day, touch controls, the debug panel and recording.
+- **`dev/river.html?seed=7`** is a top-down map of the river a seed generates, as the sim sees it: the water coloured
+  by speed, the segments named at the bank, the boulders, and the line a starter raft can take through each boulder
+  field. Beside it, a table of the segments (where, how long, wide, deep and fast, how far each turns) and a link to
+  play the river. Forks and docks join it when they exist. Arrows step through seeds.
+
   The pages below arrive with their milestones.
 - **`dev/water.html`** (M1) is the water lab: the sample river with sliders for every water value, the times of day
   and the quality tiers.
 - **`dev/bear.html`** is the bear's playground: steps, boxes and docks at several heights, a pool to swim in,
   packages to catch, a drifting, turning, rocking platform that stands in for the raft, and an animation viewer.
 - **`dev/raft.html`** is a pool with a raft, cargo and the builder.
-- **`dev/river.html`** is a top-down map of a seed: segments, forks, docks and flow arrows.
 - **`dev/hud.html`** shows every HUD state.
 - **Scenarios** (`src/sim/scenarios/index.ts`) are named, hand-made starting situations: a place on the river, a
   raft layout (rows of piece letters, bow first: `L` log, `B` barrel, `D` plank deck, `.` none), optional ballast and
-  where the bear stands. Today:
+  where the bear stands. Most start at the top of the seed's generated river; `bend` and `narrows` are places on
+  the hand-made sample river and run there whatever the seed. Today:
 
   | Scenario | What it shows |
   |---|---|
   | `drift` | The starter log raft at the top of the river, at rest: the whole run |
-  | `bend`, `narrows` | The starter raft moving with the water into the first bend, and just above the fast narrows |
+  | `bend`, `narrows` | The starter raft moving with the water into the sample river's first bend, and just above its fast narrows |
   | `barrels` | Corner barrels under a plank deck: rides high, lists about 5.6° with the bear at a side |
   | `lopsided` | Logs left, planks right: lists toward the planks on its own |
   | `planks` | Planks and no floats: the deck rides 2 cm up and goes awash where the bear stands |
@@ -198,7 +207,7 @@ yet built.
 
 | Kind | What it checks |
 |---|---|
-| Unit (Node) | Today: the deterministic maths against `Math` (within 2 ulps), the RNG, input quantising and replays, the river field (spacing, flow along the channel, constant discharge, fast narrows), the sim (floating, drifting, the tiller: turning each way, a big raft turning slower, rowing and back-rowing, the held oar damping a spin, Use only within reach; walking, sinking, scenarios, restarts, the helmsman finishing), the hull and the water (`physics/water.test.ts`: masses and volumes, the textbook draft, lift equal to weight, barrels above logs above planks, listing toward planks, the bear's list and its push keeping the shared centre of mass). To come: river generator invariants (width, curvature, every dock reachable); raft load, connectivity and breaking; cargo; economy; boons |
+| Unit (Node) | Today: the deterministic maths against `Math` (within 2 ulps), the RNG, input quantising and replays, the river field (spacing, flow along the channel, constant discharge, fast narrows), the river generator (`river/generate.test.ts`: every invariant of `river/invariants.ts` over 100 seeds, the same river from the same seed, every segment kind showing up, fast narrows and slow glides, a line steering round a boulder within its slope, and a boulder in a straight test channel parting the flow, idling it in its wake and churning it white), the sim (floating, drifting, the tiller: turning each way, a big raft turning slower, rowing and back-rowing, the held oar damping a spin, Use only within reach; walking, sinking, scenarios, restarts, the helmsman finishing), the hull and the water (`physics/water.test.ts`: masses and volumes, the textbook draft, lift equal to weight, barrels above logs above planks, listing toward planks, the bear's list and its push keeping the shared centre of mass). To come: docks reachable, forks and waterfalls in the generator; raft load, connectivity and breaking; cargo; economy; boons |
 | Determinism | The same seed and inputs give the same hashes twice in Node (`npm test`, `npm run sim -- --twice`), and the same in Node as in Chrome (smoke, playtest, `npm run replay -- --browser`) |
 | Controller | The numbers in [BEAR §4](BEAR.md#4-the-controller), within tolerance: reaching run speed, stopping, turning, jump heights and airtimes, the long jump's distance, the coyote and buffer windows. A bear standing on a drifting, turning, rocking raft moves less than 1 cm across it in 10 s. A bear jumping straight up from a raft in a steady current lands within 0.1 m of where it took off. Scripted inputs make the long jump from raft to dock and the dive catch. |
 | Animation | The `bear.glb` contract, foot sliding per locomotion clip at its speed, soles on the ground at rest |

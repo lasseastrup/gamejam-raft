@@ -1,6 +1,8 @@
 // Named starting situations. Tests, bots, playtests, `rp reset --scenario`, `?scenario=` and the dev pages all start
 // from these, so "the raft just before the narrows" means the same thing everywhere. The layouts show what the
 // pieces do on the water: logs float low and steady, barrels lift a light raft high, and a plank deck only weighs.
+// Most start at the top of the run's own river, generated from its seed; the few set at a place of the hand-made
+// sample river (its first bend, its narrows) run on that river whatever the seed.
 import type { Ballast } from '../raft/raft.ts';
 import { STARTER } from '../rules/raft.ts';
 
@@ -20,6 +22,8 @@ export interface ScenarioStart {
 export interface Scenario {
   name: string;
   description: string;
+  /** 'sample' runs on the hand-made sample river; by default the run's river is generated from its seed. */
+  river?: 'sample';
   start: ScenarioStart;
 }
 
@@ -28,17 +32,19 @@ const at = (s: number, d = 0, yawOffset = 0) => ({ s, d, yawOffset });
 export const SCENARIOS: Record<string, Scenario> = {
   drift: {
     name: 'drift',
-    description: 'The starter log raft at the top of the river, at rest: the whole run.',
+    description: 'The starter log raft at the top of the run\'s river, at rest: the whole run.',
     start: { raft: at(14), layout: STARTER, carried: 0 },
   },
   bend: {
     name: 'bend',
-    description: 'Moving with the water into the first bend, near the left bank.',
+    description: 'Moving with the water into the sample river\'s first bend, near the left bank.',
+    river: 'sample',
     start: { raft: at(95, -6, 0.3), layout: STARTER, carried: 0.9 },
   },
   narrows: {
     name: 'narrows',
-    description: 'Moving with the water just above the narrows, where the river runs fastest.',
+    description: 'Moving with the water just above the sample river\'s narrows, where it runs fastest.',
+    river: 'sample',
     start: { raft: at(270, 4), layout: STARTER, carried: 1 },
   },
   barrels: {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptySample } from './field.ts';
+import { PolylineRiver, type RiverSpec } from './polyline.ts';
 import { SAMPLE_RIVER, sampleRiver } from './sample.ts';
 
 const river = sampleRiver();
@@ -88,5 +89,39 @@ describe('the sample river', () => {
     const c = river.centre(400);
     river.sample(c.x, c.z, s, 10);
     expect(Math.abs(s.s - 400)).toBeLessThan(0.6);
+  });
+});
+
+describe('a boulder in the river', () => {
+  // A straight 20 m wide channel running toward -z at 1.5 m/s on average, with and without one boulder in its middle.
+  const straight: RiverSpec = {
+    name: 'straight', points: [[0, 0], [0, -200]], width: [[0, 20]], depth: [[0, 2]], discharge: 40, slope: 0.004,
+    surfaceY: 0,
+  };
+  const r = 1;
+  const rocky = new PolylineRiver({ ...straight, boulders: [{ x: 0, z: -100, r, s: 100, d: 0 }] });
+  const open = new PolylineRiver(straight);
+  const s = emptySample();
+  // The water's speed `along` m downstream of the boulder's centre and `across` m to the right of it (+x here).
+  const speed = (river: PolylineRiver, along: number, across: number) => {
+    river.sample(across, -100 - along, s);
+    return Math.hypot(s.flowX, s.flowZ);
+  };
+
+  it('parts the water: it squeezes past faster beside the boulder, stops at it, and idles in its wake', () => {
+    const free = speed(open, 0, 0);
+    expect(speed(rocky, -20, 0)).toBeCloseTo(free, 1);
+    expect(speed(rocky, 0, r * 1.1)).toBeGreaterThan(free * 1.5);
+    expect(speed(rocky, 0, 0)).toBe(0);
+    expect(speed(rocky, -r * 1.05, 0)).toBeLessThan(free * 0.2);
+    expect(speed(rocky, r * 2, 0)).toBeLessThan(free * 0.6);
+    expect(speed(rocky, r * 12, 0)).toBeGreaterThan(free * 0.9);
+  });
+
+  it('churns the water white beside it', () => {
+    rocky.sample(r * 1.2, -100, s);
+    const beside = s.turbulence;
+    open.sample(r * 1.2, -100, s);
+    expect(beside).toBeGreaterThan(s.turbulence + 0.2);
   });
 });

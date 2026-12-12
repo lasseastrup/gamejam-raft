@@ -161,17 +161,42 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   waves. It is one function written twice, in TypeScript and in GLSL, from one parameter table, and a parity test
   guards it.
 - **World to river coordinates** by projecting onto the centreline, with a cached segment search.
-- **Today (M0)** the field is `river/polyline.ts`: a Catmull-Rom centreline resampled every metre, width and depth
-  eased between control points, and a parabolic bed. The flow across the channel is v = v̄·(35/32)·(1 − u⁴) for
-  u = d / half-width, the profile whose speed times depth integrates to the discharge, so the water speeds up where
-  the river narrows or shallows (a test holds it to ±7 %). There are no baked grids, waves or GLSL twin yet; they
-  come with M1 (the water) and M3a (the generator).
+- **Today (M3a)** every run plays the river its seed generates (`river/generate.ts`, numbers in `rules/river.ts`):
+  - it chains segments (glide, bend, rock garden, rapids, narrows, and a landing at the end) as `FOLLOWS` allows,
+    for about 1 km;
+  - it picks one discharge for the river, a width and a speed for each segment, and the depth follows;
+  - it turns the centreline through arcs, never more than `maxHeading` from the start's heading (so it cannot loop
+    back over itself) and never tighter than `minRadius`;
+  - it scatters boulders through rock gardens and rapids, keeping clear a corridor (`BOULDERS.corridor`) round a
+    line that weaves across the channel no faster than a raft can ferry there.
+
+  The result is a `RiverSpec` for `river/polyline.ts`, which builds the field:
+  - a Catmull-Rom centreline resampled every metre;
+  - width and depth eased along it, and a parabolic bed;
+  - a flow across the channel of v = v̄·(35/32)·(1 − u⁴) for u = d / half-width. That is the profile whose speed
+    times depth integrates to the discharge, so the water speeds up where the river narrows or shallows (a test
+    holds it to ±7 %);
+  - flow parting round each boulder as potential flow round a cylinder, slowing in its wake, and churning white
+    near it.
+
+  The boulders are also static cylinders in Rapier (`physics/banks.ts`), from the bed to above any deck.
+  `river/lines.ts` finds the clear line a raft of a given width can take down a stretch: a grid search along and
+  across the river with a limit on how fast the line crosses. `river/invariants.ts` lists what every river must
+  keep, and it holds that such a line runs through every boulder field. The unit tests check those rules over
+  100 seeds, and `npm run balance` over 1,000. `generatedRiver(seed)` keeps the last few rivers, so a restart does
+  not rebuild the view. The hand-made sample river (`river/sample.ts`) remains for the `bend` and `narrows`
+  scenarios.
+
+  Not yet:
+  - baked grids, waves and the GLSL twin (M1);
+  - waterfalls and forks (later in M3a);
+  - streaming chunks (M3b).
 
 ## 6. Rendering structure
 
 `src/render/` mirrors the sim: views for river chunks, terrain, raft, bear, packages and effects. It reads a
 snapshot each frame and interpolates, and it never writes to the sim. River and terrain meshes for chunks ahead of
-the raft are built in a Web Worker and thrown away behind it (from M3a; the 525 m sample river is built whole at
+the raft are built in a Web Worker and thrown away behind it (from M3b; today's 1 km river is built whole at
 load).
 
 What M0 settled ([LOOK.md](LOOK.md) has the reasons):

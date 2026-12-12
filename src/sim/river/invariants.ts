@@ -1,0 +1,98 @@
+// What every generated river must be, whatever its seed: the unit tests check these over a hundred seeds and
+// `npm run balance` over a thousand (the M3a done line). Each check returns what is wrong, so a report can say which
+// seed broke which rule.
+import { hypot } from '../core/dmath.ts';
+import { BOULDERS, FOLLOWS, RIVER, SEGMENTS } from '../rules/river.ts';
+import { emptySample } from './field.ts';
+import type { GeneratedRiver } from './generate.ts';
+import { findLine } from './lines.ts';
+
+/** The starter raft's half width (m), with a margin: every boulder field must have a line this clear. */
+const STARTER_CLEARANCE = 1.5 + 0.4;
+
+export function riverProblems(g: GeneratedRiver): string[] {
+  const problems: string[] = [];
+  const { river, segments } = g;
+  const say = (what: string) => problems.push(`seed ${g.seed}: ${what}`);
+
+  // The chain: a glide first, a landing last, and every step one FOLLOWS allows.
+  if (segments[0].kind !== 'glide') say(`starts with ${segments[0].kind}`);
+  if (segments[segments.length - 1].kind !== 'landing') say(`ends with ${segments[segments.length - 1].kind}`);
+  for (let i = 1; i < segments.length - 1; i++) {
+    const allowed = FOLLOWS[segments[i - 1].kind].some(([kind]) => kind === segments[i].kind);
+    if (!allowed) say(`${segments[i].kind} after ${segments[i - 1].kind}`);
+  }
+  if (river.length < RIVER.length * 0.95 || river.length > RIVER.length + 200) say(`${Math.round(river.length)} m long`);
+
+  // Each segment carries the run's discharge at a depth within bounds, and the field runs at its speed.
+  const probe = emptySample();
+  for (const seg of segments) {
+    const rule = SEGMENTS[seg.kind];
+    if (seg.width < rule.width[0] - 1e-9 || seg.width > rule.width[1] + 1e-9) say(`${seg.kind} ${seg.width.toFixed(1)} m wide`);
+    if (seg.depth < RIVER.depth[0] - 1e-9 || seg.depth > RIVER.depth[1] + 1e-9) say(`${seg.kind} ${seg.depth.toFixed(2)} m deep`);
+    const q = (2 / 3) * seg.width * seg.depth * seg.speed;
+    if (Math.abs(q / g.discharge - 1) > 1e-6) say(`${seg.kind} carries ${q.toFixed(1)} of ${g.discharge.toFixed(1)} m³/s`);
+    if (seg.length < 2 * RIVER.blend + 10) continue;
+    const mid = seg.s + seg.length / 2;
+    const c = river.centre(mid);
+    // Mid-channel the water runs 35/32 of the section's mean speed (the profile in polyline.ts), unless a boulder is near.
+    river.sample(c.x, c.z, probe);
+    const nearRock = river.boulders.some((b) => Math.abs(b.s - mid) < 12);
+    const speed = hypot(probe.flowX, probe.flowZ) / (35 / 32);
+    if (!nearRock && Math.abs(speed / seg.speed - 1) > 0.12) say(`${seg.kind} at ${Math.round(mid)} m runs ${speed.toFixed(2)} m/s, not ${seg.speed.toFixed(2)}`);
+  }
+
+  // The centreline: evenly spaced, never heading back upstream, and never so close to itself that banks overlap.
+  const { x, z, step } = river.points();
+  for (let i = 1; i < x.length; i++) {
+    const d = hypot(x[i] - x[i - 1], z[i] - z[i - 1]);
+    if (d < 0.95 * step || d > 1.05 * step) {
+      say(`centreline step ${d.toFixed(2)} m at ${i * step} m`);
+      break;
+    }
+  }
+  for (let s = 0; s <= river.length; s += 5) {
+    if (Math.abs(river.heading(s)) > RIVER.maxHeading + 0.12) {
+      say(`heads ${river.heading(s).toFixed(2)} rad at ${s} m`);
+      break;
+    }
+  }
+  overlap: for (let i = 0; i < x.length; i += 4) {
+    for (let j = i + 80; j < x.length; j += 4) {
+      const gap = hypot(x[j] - x[i], z[j] - z[i]) - river.halfWidth(i * step) - river.halfWidth(j * step);
+      if (gap < 10) {
+        say(`banks at ${i * step} m and ${j * step} m are ${gap.toFixed(1)} m apart`);
+        break overlap;
+      }
+    }
+  }
+
+  // Boulders: in order, in fields that have them, off the banks, apart, and with a line through every field.
+  const fields = segments.filter((seg) => SEGMENTS[seg.kind].boulders > 0);
+  for (let k = 0; k < river.boulders.length; k++) {
+    const b = river.boulders[k];
+    if (k > 0 && b.s < river.boulders[k - 1].s) say('boulders out of order');
+    if (!fields.some((seg) => b.s >= seg.s && b.s <= seg.s + seg.length)) say(`a boulder at ${b.s.toFixed(0)} m outside any boulder field`);
+    if (Math.abs(b.d) + b.r > river.halfWidth(b.s) - BOULDERS.bankClear + 1e-6) say(`a boulder at ${b.s.toFixed(0)} m touches the bank`);
+    for (let m = k + 1; m < river.boulders.length && river.boulders[m].s < b.s + 6; m++) {
+      const o = river.boulders[m];
+      if (hypot(o.s - b.s, o.d - b.d) < b.r + o.r + BOULDERS.spacing - 1e-6) say(`boulders at ${b.s.toFixed(0)} m crowd`);
+    }
+  }
+  for (const seg of fields) {
+    // From above the field to its end: past it the channel may narrow into the next segment, where the banks guide.
+    if (!hasLine(g, seg.s - 10, seg.s + seg.length, seg.speed)) say(`no clear line through the ${seg.kind} at ${Math.round(seg.s)} m`);
+  }
+  return problems;
+}
+
+/** Whether a starter raft has a clear line from somewhere across the top of a stretch to its bottom. */
+function hasLine(g: GeneratedRiver, from: number, to: number, speed: number): boolean {
+  const hw = g.river.halfWidth(Math.max(0, from));
+  // The generator's line crosses at most 1.5 times its waypoints' slope (smoothstep), so allow that and a little more.
+  const maxSlope = (1.6 * BOULDERS.lineCross) / speed;
+  for (let d = -hw + STARTER_CLEARANCE; d <= hw - STARTER_CLEARANCE; d += 0.5) {
+    if (findLine(g.river, { from, d, to, clearance: STARTER_CLEARANCE, maxSlope }).clear) return true;
+  }
+  return false;
+}

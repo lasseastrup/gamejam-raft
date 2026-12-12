@@ -19,6 +19,9 @@ export interface RaftObservation {
   /** The water's speed at the raft. */
   flowSpeed: number;
   cells: number;
+  /** m: the hull's width and length. */
+  beam: number;
+  length: number;
   /** Degrees: the right side down (+) or up (-), and the bow down (+) or up (-). */
   heel: number;
   trim: number;

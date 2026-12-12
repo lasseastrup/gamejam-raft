@@ -4,7 +4,7 @@ import { cos, sin, wrapAngle } from '../core/dmath.ts';
 import { worldToStick } from '../core/frames.ts';
 import { Rng } from '../core/rng.ts';
 import { BTN, type InputFrame, NEUTRAL } from '../input.ts';
-import { emptySample } from '../river/field.ts';
+import { boulderWindow, findLine, type Line, lineAt } from '../river/lines.ts';
 import type { Observation } from '../observe.ts';
 
 export interface Bot {
@@ -18,13 +18,19 @@ function idle(): Bot {
 }
 
 /**
- * Steers as a person would: walks to the tiller and takes it (Use), then keeps the bow pointed down the river ahead,
- * angled back toward the centreline the further off it the raft will be a few seconds from now, and rows: a raft
- * crosses the current only by rowing at an angle, as real rafts ferry, and slowly, so it has to look ahead. It never
- * pushes the raft itself: everything goes through the oar (raft/tiller.ts).
+ * Steers as a person would: walks to the tiller and takes it (Use), then reads the boulders ahead and picks a line
+ * through them wide enough for its raft (river/lines.ts), which keeps to the middle where nothing is in the way. A raft
+ * crosses the current only by rowing at an angle to it, so the bot ferries: with boulders ahead it back-ferries, the
+ * stern angled toward where the line will be and the oar pulling back, which crosses faster than rowing ahead and
+ * slows the raft, buying time, as rafters do among rocks. In open water it rows ahead, the bow angled toward the line.
+ * Pinned on a rock, it back-rows and swings the stern toward the middle of the river. It never pushes the raft
+ * itself: everything goes through the oar (raft/tiller.ts).
  */
 function helmsman(): Bot {
-  const ahead = emptySample();
+  let line: Line | null = null;
+  let planned = -Infinity;
+  let slowSince = -1;
+  let freeing = 0;
   return {
     name: 'helmsman',
     next(obs) {
@@ -33,28 +39,64 @@ function helmsman(): Bot {
         if (rider.nearTiller) return { ...NEUTRAL, buttons: BTN.USE };
         return walkTo(obs, obs.tiller.x, obs.tiller.z);
       }
-      // Where the raft will be, and how far off the centreline that is as a share of the channel's half width. d is
-      // positive to the right and a positive yaw turns left, so heading for the right angles the bow left.
-      obs.river.sample(r.x + r.vx * HELM.ahead, r.z + r.vz * HELM.ahead, ahead);
-      const off = (r.d + ahead.d) / 2 / Math.max(1, Math.min(r.halfWidth, ahead.halfWidth));
-      const cross = Math.max(-HELM.maxCross, Math.min(HELM.maxCross, HELM.cross * off));
-      const want = obs.river.heading(r.s + HELM.look + r.speed * HELM.lookPerSpeed) + cross;
+      const river = obs.river;
+      // The steepest line it trusts itself to follow: what back-ferrying crosses, over how fast the water carries it.
+      const slope = Math.max(HELM.minSlope, Math.min(HELM.maxSlope, HELM.ferrySpeed / Math.max(1, r.flowSpeed - HELM.backSpeed)));
+      if (!line || obs.tick - planned >= HELM.replan) {
+        line = findLine(river, { from: r.s, d: r.d, to: r.s + HELM.plan, clearance: r.beam / 2 + HELM.margin, maxSlope: slope });
+        planned = obs.tick;
+      }
+      const c = river.centre(r.s);
+      // Pinned: slow in fast water for a while. Back-row and swing the stern toward mid-river for a few seconds.
+      if (r.speed < HELM.pinnedSpeed && r.flowSpeed > 1) {
+        if (slowSince < 0) slowSince = obs.tick;
+        else if (obs.tick - slowSince > HELM.pinnedTicks) {
+          freeing = HELM.freeTicks;
+          slowSince = -1;
+        }
+      } else slowSince = -1;
+      if (freeing > 0) {
+        freeing--;
+        const towardLeft = r.d > 0;
+        // Stern toward the left means the bow swings right, which is right on the stick.
+        return { mx: towardLeft ? 1 : -1, my: -1, buttons: 0, aim: 0 };
+      }
+      // How far (m) the raft is right of where the line will be a little ahead, and how fast it slides to the right.
+      const off = r.d - lineAt(line, r.s + Math.max(HELM.leadMin, r.speed * HELM.leadTime));
+      const slide = -r.vx * c.tz + r.vz * c.tx;
+      const angle = Math.max(-HELM.maxCross, Math.min(HELM.maxCross, HELM.cross * off + HELM.crossDamp * slide));
+      const rocks = boulderWindow(river.boulders, r.s - r.length, r.s + HELM.rocksAhead).length > 0;
+      // A positive yaw turns the bow left. Rowing ahead, being right of the line angles the bow left; back-ferrying,
+      // it angles the stern left, so the bow right.
+      const back = rocks || Math.abs(off) > HELM.backOff;
+      const want = river.heading(r.s + HELM.look + r.speed * HELM.lookPerSpeed) + (back ? -angle : angle);
       // Right on the stick turns the raft right (its yaw falls), so it steers by -err, easing off as it already turns.
       const err = wrapAngle(want - r.yaw);
       const turn = clamp1(-(HELM.turn * err - HELM.damp * r.yawRate));
-      const row = Math.abs(err) < HELM.rowWithin ? Math.min(1, HELM.row + Math.abs(off) * HELM.rowOffLine) : 0;
+      if (Math.abs(err) > HELM.rowWithin) return { mx: turn, my: 0, buttons: 0, aim: 0 };
+      const row = back ? -Math.min(1, HELM.backRow + Math.abs(off) * HELM.rowOffLine) : Math.min(1, HELM.row + Math.abs(off) * HELM.rowOffLine);
       return { mx: turn, my: row, buttons: 0, aim: 0 };
     },
   };
 }
 
 /**
- * The helmsman's gains: how far ahead it predicts (s), where it looks for the heading (m ahead, plus m per m/s), the angle it takes back toward the centreline (rad
- * per share of the half width off it, and the most), stick per radian of heading error and per rad/s of turning, and
- * how hard it rows (within this heading error; more the further off the line).
+ * The helmsman's gains. It plans a line `plan` m ahead every `replan` ticks, keeping `margin` m beyond its raft's
+ * half width from boulders and banks. The line crosses at most what back-ferrying gains across (`ferrySpeed`, m/s)
+ * over how fast the raft still drifts down (the water's speed less `backSpeed`), between `minSlope` and `maxSlope`
+ * m per m. It aims for the line `leadTime` s ahead (at least `leadMin` m), and looks for the river's heading
+ * `look` m ahead plus `lookPerSpeed` m per m/s. It angles `cross` rad per m off the line and `crossDamp` rad per
+ * m/s it slides across, at most `maxCross`; it puts `turn` stick on per radian of heading error and takes `damp`
+ * off per rad/s of turning, and rows only within `rowWithin` rad of its heading. It back-ferries with boulders
+ * within `rocksAhead` m or when more than `backOff` m off the line, pulling `backRow`, and otherwise rows `row`
+ * ahead, both `rowOffLine` harder per m off the line. Slower than `pinnedSpeed` m/s for `pinnedTicks` ticks in
+ * moving water, it is pinned, and works free for `freeTicks` ticks.
  */
 const HELM = {
-  ahead: 6, look: 6, lookPerSpeed: 2, cross: 1.2, maxCross: 0.8, turn: 2.5, damp: 4, rowWithin: 0.6, row: 0.4, rowOffLine: 1.5,
+  plan: 50, replan: 10, margin: 0.8, ferrySpeed: 0.35, backSpeed: 0.8, minSlope: 0.06, maxSlope: 0.35,
+  leadTime: 3, leadMin: 8, look: 4, lookPerSpeed: 1, cross: 0.5, crossDamp: 0.8, maxCross: 1, turn: 2.5, damp: 4,
+  rowWithin: 0.5, rocksAhead: 40, backOff: 2, backRow: 0.6, row: 0.4, rowOffLine: 0.25,
+  pinnedSpeed: 0.4, pinnedTicks: 75, freeTicks: 150,
 } as const;
 
 /** Walks the bear toward a spot on the deck (raft frame), with the stick relative to the view as a person's is. */

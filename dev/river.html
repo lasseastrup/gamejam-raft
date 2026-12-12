@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rapid Post · river map</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: #10262a; color: #f1ecdf; }
+    main { display: flex; gap: 20px; padding: 18px; align-items: flex-start; }
+    #map { flex: 0 0 auto; background: #1a3a2c; border-radius: 10px; }
+    aside { flex: 1 1 320px; min-width: 280px; max-width: 520px; position: sticky; top: 18px; }
+    h1 { margin: 0 0 4px; font-size: 20px; }
+    p { margin: 0 0 10px; color: #b9c9c4; }
+    .seed { display: flex; gap: 6px; align-items: center; margin: 10px 0 14px; }
+    .seed input { width: 90px; padding: 5px 8px; border-radius: 6px; border: 1px solid #36585c; background: #0c1d20; color: #f1ecdf; font: inherit; }
+    button, a.button { padding: 5px 12px; border-radius: 6px; border: 0; background: #1d3d42; color: #f2b544; font: inherit; cursor: pointer; text-decoration: none; }
+    button:hover, a.button:hover { background: #26525a; }
+    table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+    th, td { padding: 3px 6px; text-align: right; border-bottom: 1px solid #22413f; }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: #b9c9c4; font-weight: 600; }
+    .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0; color: #b9c9c4; }
+    #stats { color: #e7dcc2; margin-bottom: 10px; }
+    code { font: 12px ui-monospace, Consolas, monospace; color: #e7dcc2; }
+    @media (max-width: 700px) { main { flex-direction: column-reverse; } aside { position: static; max-width: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <canvas id="map" width="600" height="900"></canvas>
+    <aside>
+      <h1>River map</h1>
+      <p>The river a seed generates (<code>src/sim/river/generate.ts</code>), from the start at the top to the landing at
+        the bottom, as the sim sees it: water coloured by its speed, the boulders, and in every boulder field the line
+        a starter raft can take.</p>
+      <div class="seed">
+        <button id="prev" aria-label="Previous seed">◀</button>
+        <input id="seed" type="number" min="0" step="1" aria-label="Seed">
+        <button id="next" aria-label="Next seed">▶</button>
+        <a id="play" class="button" href="../">Play this river</a>
+      </div>
+      <div id="stats"></div>
+      <div class="legend" id="legend"></div>
+      <table id="segments"></table>
+    </aside>
+  </main>
+  <script type="module" src="./river.ts"></script>
+</body>
+</html>

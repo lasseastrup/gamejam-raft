@@ -15,6 +15,7 @@
     "checks": "node tools/checks.ts",
     "test": "vitest run",
     "sim": "node tools/sim.ts",
+    "balance": "node tools/balance.ts",
     "playtest": "node tools/playtest.ts",
     "session": "node tools/session.ts",
     "rp": "node tools/rp.ts",

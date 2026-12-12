@@ -175,8 +175,8 @@ hand-set speed per segment. On top of that:
 | Glide | 60–120 m | 20–40 m | 1.2–2 m/s | Docks, driftwood, calm water to patch the raft in |
 | Bend | 50–100 m | 16–30 m | 2–3 m/s | A fast outside and an eddy inside |
 | Rock garden | 40–80 m | 18–30 m | 2.5–3.5 m/s | Boulders to weave through, pillows, eddies |
-| Rapids | 40–90 m | 10–18 m | 4–6 m/s | Standing waves that bounce the cargo, fallen trees (strainers) |
-| Narrows | 30–60 m | 8–12 m | 4–5 m/s | Rock walls. A big raft barely fits. |
+| Rapids | 40–90 m | 12–18 m | 4–5.5 m/s | Standing waves that bounce the cargo, fallen trees (strainers) |
+| Narrows | 30–60 m | 9–12 m | 4–5 m/s | Rock walls. A big raft barely fits. |
 | Waterfall | a 2–5 m drop | | | Airtime, cargo jumps, a plunge pool |
 | Fork | 100–250 m | two channels | | Choose fast and risky with better docks, or slow and safe |
 | Landing | a pool | 40–60 m | 0.5–1 m/s | Between stretches: moor, shop, boons, contracts |
@@ -184,6 +184,26 @@ hand-set speed per segment. On top of that:
 **Hazards** (the first three by M4, the rest in M5): boulders, strainers, low bridges (they knock off tall stacks
 and masts), whirlpools (they spin the raft), beaver dams (they close one channel of a fork), and otters (they steal
 packages that are not netted).
+
+**Built so far** (`src/sim/river/generate.ts`, numbers in `src/sim/rules/river.ts`; any seed's river drawn by
+`dev/river.html`):
+
+- **The chain.** A run's river is about 1 km. It starts with a glide and ends with a landing, and in between chains
+  glides, bends, rock gardens, rapids and narrows. Fast water always gives way to calmer water.
+- **The flow.** The discharge is 60–100 m³/s, the same for every segment, so each segment's depth follows from its
+  width and speed (0.9–4.5 m deep). The river turns through arcs, never tighter than 1.6 widths, and never heads
+  more than 66° from where it started, so it cannot loop back over itself.
+- **Boulders.** Rock gardens have 13 boulders per 100 m, rapids 5, each 0.6–1.5 m in radius. The water parts round
+  them, idles in their wake and churns white beside them, and the raft hits them.
+- **A line through every boulder field.** A 7 m way between boulders, enough for the 3 m starter raft, weaves across
+  the channel. It crosses no faster than a raft ferrying at 0.3 m/s can follow while the water carries it, so in
+  rapids it weaves gently. Off the line a raft can be pinned between two boulders, and the run is over (`stuck`)
+  until damage and breaking arrive.
+- **Ferrying.** Measured on the starter raft in a 1.5 m/s glide, held 45° to the current: rowing ahead crosses at
+  0.44 m/s, and back-rowing crosses at 0.53 m/s while drifting a quarter as far down the river. In fast water only
+  back-ferrying works, as rafters know: where the river speeds up into rapids the raft lags the water, and rowing
+  ahead barely crosses at all.
+- **Not yet:** waterfalls, forks, strainers, the faster outside of bends, eddies inside them, and docks.
 
 ## 6. Packages and deliveries
 

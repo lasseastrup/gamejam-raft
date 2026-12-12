@@ -8,17 +8,18 @@ import { Rng } from './core/rng.ts';
 import { DT, secondsFor, ticksFor } from './core/time.ts';
 import { type InputFrame, quantize } from './input.ts';
 import type { Observation } from './observe.ts';
-import { buildBanks } from './physics/banks.ts';
+import { buildBanks, buildBoulders } from './physics/banks.ts';
 import { initPhysics, RAPIER, type World } from './physics/rapier.ts';
 import { matrix, restDeckY } from './physics/water.ts';
 import { Raft } from './raft/raft.ts';
 import { Rider, riderStart } from './rider.ts';
 import { BEAR } from './rules/bear.ts';
-import { BODY, TILLER } from './rules/raft.ts';
+import { BODY, CELL, TILLER } from './rules/raft.ts';
 import { RUN } from './rules/run.ts';
 import { VIEW } from './rules/view.ts';
 import { GRAVITY, WATER_DENSITY } from './rules/world.ts';
 import { emptySample, type RiverField } from './river/field.ts';
+import { generatedRiver } from './river/generate.ts';
 import { sampleRiver } from './river/sample.ts';
 import { DEFAULT_SCENARIO, scenario as findScenario } from './scenarios/index.ts';
 
@@ -83,13 +84,15 @@ export class Sim {
   private constructor(options: SimOptions) {
     this.seed = options.seed >>> 0;
     this.scenario = options.scenario ?? DEFAULT_SCENARIO;
-    const start = findScenario(this.scenario).start;
+    const def = findScenario(this.scenario);
+    const start = def.start;
     this.rng = new Rng(this.seed, 'sim');
-    this.river = sampleRiver();
+    this.river = def.river === 'sample' ? sampleRiver() : generatedRiver(this.seed).river;
     this.world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
     this.world.timestep = DT;
     this.queue = new RAPIER.EventQueue(true);
     buildBanks(this.world, this.river);
+    buildBoulders(this.world, this.river);
     const c = this.river.centre(start.raft.s);
     const heading = this.river.heading(start.raft.s);
     const yaw = heading + start.raft.yawOffset;
@@ -236,6 +239,8 @@ export class Sim {
         halfWidth: sample.halfWidth,
         flowSpeed: Math.sqrt(sample.flowX * sample.flowX + sample.flowZ * sample.flowZ),
         cells: raft.hull.cells.length,
+        beam: raft.hull.cols * CELL.size,
+        length: raft.hull.rows * CELL.size,
         heel: asin(Math.max(-1, Math.min(1, -r[3]))) * DEGREES,
         trim: asin(Math.max(-1, Math.min(1, r[5]))) * DEGREES,
         freeboard,

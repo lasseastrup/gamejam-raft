@@ -1,12 +1,13 @@
 // Trees and rocks along the banks: chunky shapes that give the river its scale. Drawn instanced, placed by a seeded
-// render-only stream so a seed always looks the same, and never inside the channel.
+// render-only stream so a seed always looks the same, and never inside the channel. The boulders in the channel are
+// the sim's (RiverField.boulders): each is drawn where the raft would hit it, from the bed to above the surface.
 import {
   BufferGeometry, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Group, IcosahedronGeometry,
   InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Rng } from '../sim/core/rng.ts';
-import type { RiverField } from '../sim/river/field.ts';
+import { emptySample, type RiverField } from '../sim/river/field.ts';
 import type { Ground } from './terrain.ts';
 import { extendedCentre } from './water.ts';
 
@@ -131,6 +132,52 @@ export class PropsView {
     rockMesh.computeBoundingSphere();
     this.group.add(rockMesh);
     this.disposables.push(rockGeo, rockMat, rockMesh);
+
+    this.addBoulders(river, rockMat);
+  }
+
+  /**
+   * The channel's boulders: two lumpy shapes so neighbours differ, each as wide at the waterline as the sim's pillar
+   * and reaching from below the bed to a rounded top above the surface, wet and dark low down.
+   */
+  private addBoulders(river: RiverField, material: MeshStandardMaterial): void {
+    const list = river.boulders;
+    if (list.length === 0) return;
+    const rng = new Rng(1, 'render:boulders');
+    const shapes = [rockGeometry(rng), rockGeometry(rng)];
+    const meshes = shapes.map((g) => {
+      const mesh = new InstancedMesh(g, material, list.length);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.count = 0;
+      return mesh;
+    });
+    const m = new Matrix4(), q = new Quaternion(), scale = new Vector3(), at = new Vector3(), up = new Vector3(0, 1, 0);
+    const tint = new Color();
+    const probe = emptySample();
+    for (const b of list) {
+      river.sample(b.x, b.z, probe);
+      // The shape is 1 m across and 0.72 m tall at scale 1, its middle at the origin.
+      const above = b.r * rng.range(0.45, 0.75);
+      const depth = Math.max(0.5, probe.surfaceY - probe.groundY) + 0.4;
+      const height = above + depth;
+      at.set(b.x, probe.surfaceY + above - height / 2, b.z);
+      scale.set(2 * b.r * rng.range(1.02, 1.12), height / 0.72, 2 * b.r * rng.range(1.02, 1.12));
+      q.setFromAxisAngle(up, rng.range(0, Math.PI * 2));
+      m.compose(at, q, scale);
+      const mesh = meshes[rng.int(0, meshes.length)];
+      mesh.setMatrixAt(mesh.count, m);
+      const g = rng.range(0.6, 0.85);
+      tint.setRGB(g, g * rng.range(0.97, 1.02), g * rng.range(0.93, 1));
+      mesh.setColorAt(mesh.count, tint);
+      mesh.count++;
+    }
+    for (const mesh of meshes) {
+      mesh.computeBoundingSphere();
+      this.group.add(mesh);
+      this.disposables.push(mesh);
+    }
+    this.disposables.push(...shapes);
   }
 
   dispose(): void {

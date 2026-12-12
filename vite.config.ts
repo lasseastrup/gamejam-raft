@@ -7,6 +7,7 @@ const root = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const PAGES = {
   main: root('./index.html'),
   dev: root('./dev/index.html'),
+  river: root('./dev/river.html'),
 };
 
 export default defineConfig({

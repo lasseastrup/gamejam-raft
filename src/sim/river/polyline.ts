@@ -1,10 +1,12 @@
 // A river built from a centreline through control points and profiles of width and depth along it. The generator
-// (M3a) will make these from a seed; the M0 sample river is one written by hand (sample.ts).
+// makes these from a seed (generate.ts); the sample river is one written by hand (sample.ts).
 //
 // The flow follows from conservation of discharge: the same water passes every cross-section, so where the river is
-// narrow or shallow it runs fast, and where it is wide and deep it runs slow, without a speed set per stretch.
-import { atan2, PI } from '../core/dmath.ts';
-import type { CentrePoint, RiverField, RiverSample } from './field.ts';
+// narrow or shallow it runs fast, and where it is wide and deep it runs slow, without a speed set per stretch. Around
+// a boulder the water parts as potential flow round a cylinder, and idles in a wake behind it.
+import { atan2, exp, PI } from '../core/dmath.ts';
+import { BOULDERS } from '../rules/river.ts';
+import type { Boulder, CentrePoint, RiverField, RiverSample } from './field.ts';
 
 /** A value along the river: piecewise linear between keys at s (m), eased with smoothstep. */
 export type Profile = readonly (readonly [number, number])[];
@@ -23,12 +25,16 @@ export interface RiverSpec {
   slope: number;
   /** The surface's height (m) at s = 0. */
   surfaceY: number;
+  /** In the channel, in order along the river. */
+  boulders?: readonly Boulder[];
 }
 
 /** Spacing (m) of the dense centreline. */
 const STEP = 1;
 /** Segments searched either side of a hint. */
 const WINDOW = 24;
+/** m along the river within which a boulder can change the flow at a point. */
+const BOULDER_REACH = 14;
 
 function profileAt(profile: Profile, s: number): number {
   if (s <= profile[0][0]) return profile[0][1];
@@ -85,6 +91,7 @@ function buildCentreline(points: RiverSpec['points']): { x: number[]; z: number[
 export class PolylineRiver implements RiverField {
   readonly name: string;
   readonly length: number;
+  readonly boulders: readonly Boulder[];
   private readonly spec: RiverSpec;
   /** The dense centreline: point i is at s = i * STEP. */
   private readonly px: Float64Array;
@@ -98,6 +105,7 @@ export class PolylineRiver implements RiverField {
   constructor(spec: RiverSpec) {
     this.spec = spec;
     this.name = spec.name;
+    this.boulders = spec.boulders ?? [];
     const { x, z } = buildCentreline(spec.points);
     const n = x.length;
     this.px = Float64Array.from(x);
@@ -215,7 +223,8 @@ export class PolylineRiver implements RiverField {
       out.groundY = surfaceY - out.depth;
       out.flowX = ux * v;
       out.flowZ = uz * v;
-      const turb = (v - 2.6) / 2.4;
+      let turb = (v - 2.6) / 2.4;
+      if (this.boulders.length > 0) turb = Math.max(turb, this.partAroundBoulders(x, z, s, ux, uz, v, out));
       out.turbulence = turb < 0 ? 0 : turb > 1 ? 1 : turb;
     } else {
       out.inChannel = false;
@@ -228,6 +237,48 @@ export class PolylineRiver implements RiverField {
       out.turbulence = 0;
     }
     return out;
+  }
+
+  /**
+   * Bends the flow at (x, z) round the boulders near s: each adds its change to a uniform stream of speed v along
+   * (ux, uz), as potential flow round a cylinder, slowed in its lee. Returns how churned the water is there.
+   */
+  private partAroundBoulders(x: number, z: number, s: number, ux: number, uz: number, v: number, out: RiverSample): number {
+    const list = this.boulders;
+    let lo = 0, hi = list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (list[mid].s < s - BOULDER_REACH) lo = mid + 1;
+      else hi = mid;
+    }
+    let churn = 0;
+    for (let k = lo; k < list.length && list[k].s < s + BOULDER_REACH; k++) {
+      const b = list[k];
+      const px = x - b.x, pz = z - b.z;
+      const a = px * ux + pz * uz;
+      const c = -px * uz + pz * ux;
+      const r2 = a * a + c * c, rr = b.r * b.r;
+      const inWake = a > 0 && a < BOULDERS.wakeLength * b.r && c * c < 9 * rr;
+      if (r2 > 36 * rr && !inWake) continue;
+      if (r2 <= rr) {
+        out.flowX = 0;
+        out.flowZ = 0;
+        return 1;
+      }
+      const q = rr / (r2 * r2);
+      let along = v * (1 - q * (a * a - c * c));
+      let across = -v * 2 * q * a * c;
+      if (a > 0) {
+        const wake = BOULDERS.wakeStrength * exp(-(c * c) / (rr * (1 + a / (2 * b.r)))) * exp((-3 * a) / (BOULDERS.wakeLength * b.r));
+        along *= 1 - wake;
+        across *= 1 - wake;
+      }
+      out.flowX += (along - v) * ux - across * uz;
+      out.flowZ += (along - v) * uz + across * ux;
+      // White water piles up against the boulder's face and churns down its sides.
+      churn = Math.max(churn, (v / 3) * (rr / r2) * 2);
+    }
+    return churn;
   }
 
   /** The dense centreline, for the renderer and tests. */

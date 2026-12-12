@@ -15,6 +15,7 @@ export const SAMPLE_RIVER: RiverSpec = {
   discharge: 80,
   slope: 0.004,
   surfaceY: 0,
+  boulders: [],
 };
 
 let shared: PolylineRiver | null = null;

@@ -1,7 +1,7 @@
 // Everything an agent runs before calling work done (CLAUDE.md "Definition of done"), in order, stopping at nothing:
 // every step runs, so one report shows every failure.
 //
-//   npm run check                  typecheck, checks, tests, a headless batch, build, smoke on the build
+//   npm run check                  typecheck, checks, tests, a quick balance run, build, smoke on the build
 //   npm run check -- --software    smoke with SwiftShader (what CI has)
 //   npm run check -- --no-smoke    skip the browser (when there is none); say so when you report
 //
@@ -23,8 +23,8 @@ const steps: Step[] = [
   { name: 'typecheck src/sim (no DOM)', cmd: [node, bin('typescript', 'bin/tsc'), '--noEmit', '-p', 'src/sim/tsconfig.json'] },
   { name: 'checks', cmd: [node, 'tools/checks.ts'] },
   { name: 'tests', cmd: [node, bin('vitest', 'vitest.mjs'), 'run'] },
-  { name: 'headless batch: helmsman, twice each', cmd: [node, 'tools/sim.ts', '--seeds', '1-6', '--bot', 'helmsman', '--twice', '--quiet'] },
-  { name: 'headless batch: chaos', cmd: [node, 'tools/sim.ts', '--seeds', '1-4', '--bot', 'chaos', '--quiet'] },
+  // River invariants over 200 seeds, and the helmsman (twice: determinism), idle and chaos bots on generated rivers.
+  { name: 'balance (quick)', cmd: [node, 'tools/balance.ts', '--quick'] },
   { name: 'build', cmd: [node, bin('vite', 'bin/vite.js'), 'build', '--logLevel', 'warn'] },
 ];
 if (!opts.flag('no-smoke')) {

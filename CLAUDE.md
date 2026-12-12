@@ -20,8 +20,9 @@ river. TypeScript, three.js (WebGL2), Rapier, Vite. Desktop and phones.
 ```bash
 npm install
 npm run dev          # the game at http://localhost:5173 (?seed=, ?quality=, ?touch=1, ...)
-npm run check        # typecheck, checks, tests, a headless batch, build, smoke: run before calling work done
+npm run check        # typecheck, checks, tests, a quick balance run, build, smoke: run before calling work done
 npm run sim -- --seed 7 --bot helmsman      # one headless run (--seeds 1-200 for a batch)
+npm run balance      # bots over 1,000 generated rivers and the river invariants (--quick: what check runs)
 npm run playtest -- --seed 7 --bot helmsman # a browser run: screenshots, contact sheet, report in tmp/playtests/
 npm run session      # then: npm run rp -- state | act --move 0,1 --ticks 50 --shot | shot | reset --seed 3
 npm run smoke        # every page in Chrome, desktop and emulated phone; screenshots in tmp/smoke/

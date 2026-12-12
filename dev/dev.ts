@@ -23,6 +23,12 @@ function section(title: string, note: string, links: [string, string][]): void {
   root.append(h, p, ul);
 }
 
+section('Rivers', 'Every seed generates its own river. The map draws one from above; the game plays it.', [
+  ['river map', 'dev/river.html?seed=1'],
+  ['seed 1', '?seed=1'],
+  ['seed 2', '?seed=2'],
+  ['seed 3', '?seed=3'],
+]);
 section('Scenarios', 'Named starting situations (src/sim/scenarios), on seed 1.',
   Object.values(SCENARIOS).map((s) => [s.name, `?scenario=${s.name}&seed=1`]));
 section('Bots', 'A bot plays the drift scenario while you watch.',

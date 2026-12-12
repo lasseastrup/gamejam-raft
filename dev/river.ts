@@ -1,0 +1,133 @@
+// The river map: any seed's generated river drawn from above, so an agent or the owner can see what a seed builds
+// without playing it (`npm run dev`, then /dev/river.html?seed=7). It reads the same RiverField the sim does.
+import { SEGMENTS, type SegmentKind } from '../src/sim/rules/river.ts';
+import { emptySample } from '../src/sim/river/field.ts';
+import { generatedRiver, type GeneratedRiver } from '../src/sim/river/generate.ts';
+import { findLine } from '../src/sim/river/lines.ts';
+
+const COLOURS: Record<SegmentKind, string> = {
+  glide: '#5aa9c9', bend: '#7fc4a0', rocks: '#e0a458', rapids: '#e2655a', narrows: '#b07cd8', landing: '#f2d16b',
+};
+/** px kept right of the river for the segments' names. */
+const LABEL_ROOM = 64;
+const canvas = document.getElementById('map') as HTMLCanvasElement;
+const ctx = canvas.getContext('2d')!;
+const input = document.getElementById('seed') as HTMLInputElement;
+
+function show(seed: number): void {
+  input.value = String(seed);
+  history.replaceState(null, '', `?seed=${seed}`);
+  (document.getElementById('play') as HTMLAnchorElement).href = `../?seed=${seed}`;
+  const g = generatedRiver(seed);
+  draw(g);
+  describe(g);
+}
+
+function draw(g: GeneratedRiver): void {
+  const { river } = g;
+  const { x, z } = river.points();
+  // Fit the river and its banks; the start at the top, so the map is the world turned half a turn.
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < x.length; i++) {
+    const hw = river.halfWidth(i) + 8;
+    minX = Math.min(minX, x[i] - hw); maxX = Math.max(maxX, x[i] + hw);
+    minZ = Math.min(minZ, z[i] - hw); maxZ = Math.max(maxZ, z[i] + hw);
+  }
+  // At least 1.4 px a metre, so boulders show; taller than the window scrolls. Room on the right for the names.
+  const k = Math.max(1.4, (window.innerHeight - 36) / (maxZ - minZ));
+  const height = Math.round((maxZ - minZ) * k);
+  const width = Math.round((maxX - minX) * k) + LABEL_ROOM;
+  canvas.height = Math.round(height * devicePixelRatio);
+  canvas.width = Math.round(width * devicePixelRatio);
+  canvas.style.height = `${height}px`;
+  canvas.style.width = `${width}px`;
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  const px = (wx: number) => (maxX - wx) * k;
+  const py = (wz: number) => (maxZ - wz) * k;
+  ctx.fillStyle = '#1a3a2c';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // The water, cell by cell along and across, coloured by speed: deep blue still, white past 5 m/s.
+  const probe = emptySample();
+  const ds = 2, dd = 1;
+  for (let s = 0; s < river.length; s += ds) {
+    const c = river.centre(s);
+    const hw = river.halfWidth(s);
+    for (let d = -hw; d < hw; d += dd) {
+      const wx = c.x - c.tz * (d + dd / 2), wz = c.z + c.tx * (d + dd / 2);
+      river.sample(wx, wz, probe, probe.segment);
+      const v = Math.hypot(probe.flowX, probe.flowZ);
+      const t = Math.min(1, v / 5);
+      ctx.fillStyle = `rgb(${Math.round(30 + 215 * t * t)}, ${Math.round(80 + 165 * t)}, ${Math.round(140 + 105 * t)})`;
+      ctx.fillRect(px(wx) - (dd * k) / 2 - 0.5, py(wz) - (ds * k) / 2 - 0.5, dd * k + 1, ds * k + 1);
+    }
+  }
+
+  // Segment edges and names, at the left bank.
+  ctx.font = '11px system-ui, sans-serif';
+  for (const seg of g.segments) {
+    const c = river.centre(seg.s);
+    const hw = river.halfWidth(seg.s);
+    ctx.strokeStyle = COLOURS[seg.kind];
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(px(c.x + c.tz * (hw + 4)), py(c.z - c.tx * (hw + 4)));
+    ctx.lineTo(px(c.x - c.tz * (hw + 4)), py(c.z + c.tx * (hw + 4)));
+    ctx.stroke();
+    const m = river.centre(seg.s + seg.length / 2);
+    const mhw = river.halfWidth(seg.s + seg.length / 2);
+    ctx.fillStyle = COLOURS[seg.kind];
+    ctx.fillText(seg.kind, px(m.x + m.tz * (mhw + 6)) + 2, py(m.z - m.tx * (mhw + 6)));
+  }
+
+  // The line a starter raft can take through each boulder field.
+  ctx.strokeStyle = 'rgba(255, 236, 160, 0.85)';
+  ctx.setLineDash([4, 3]);
+  ctx.lineWidth = 1.5;
+  for (const seg of g.segments) {
+    if (SEGMENTS[seg.kind].boulders <= 0) continue;
+    const from = seg.s - 10, to = seg.s + seg.length + 10;
+    const line = findLine(river, { from, d: 0, to, clearance: 1.9, maxSlope: 0.6 });
+    ctx.beginPath();
+    for (let i = 0; i < line.s.length; i++) {
+      const c = river.centre(line.s[i]);
+      const wx = c.x - c.tz * line.d[i], wz = c.z + c.tx * line.d[i];
+      if (i === 0) ctx.moveTo(px(wx), py(wz));
+      else ctx.lineTo(px(wx), py(wz));
+    }
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  // Boulders.
+  for (const b of river.boulders) {
+    ctx.fillStyle = '#4a4540';
+    ctx.strokeStyle = '#1b1814';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(px(b.x), py(b.z), Math.max(1.5, b.r * k), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
+function describe(g: GeneratedRiver): void {
+  const fastest = Math.max(...g.segments.map((s) => s.speed));
+  document.getElementById('stats')!.textContent =
+    `${Math.round(g.river.length)} m, ${g.segments.length} segments, ${g.discharge.toFixed(0)} m³/s, ` +
+    `${g.river.boulders.length} boulders, fastest ${fastest.toFixed(1)} m/s`;
+  document.getElementById('legend')!.innerHTML = (Object.keys(COLOURS) as SegmentKind[])
+    .map((kind) => `<span><span class="swatch" style="background:${COLOURS[kind]}"></span>${kind}</span>`).join('');
+  const rows = g.segments.map((s) => `<tr><td><span class="swatch" style="background:${COLOURS[s.kind]}"></span>${s.kind}</td>` +
+    `<td>${Math.round(s.s)}</td><td>${Math.round(s.length)}</td><td>${s.width.toFixed(1)}</td><td>${s.depth.toFixed(1)}</td>` +
+    `<td>${s.speed.toFixed(1)}</td><td>${(s.turn * 180 / Math.PI).toFixed(0)}°</td></tr>`).join('');
+  document.getElementById('segments')!.innerHTML =
+    '<tr><th>Segment</th><th>at m</th><th>m</th><th>wide</th><th>deep</th><th>m/s</th><th>turns</th></tr>' + rows;
+}
+
+const start = Number(new URLSearchParams(location.search).get('seed') ?? 1);
+show(Number.isFinite(start) ? start >>> 0 : 1);
+document.getElementById('prev')!.addEventListener('click', () => show(Math.max(0, Number(input.value) - 1)));
+document.getElementById('next')!.addEventListener('click', () => show(Number(input.value) + 1));
+input.addEventListener('change', () => show(Number(input.value) >>> 0));
+window.addEventListener('resize', () => show(Number(input.value) >>> 0));

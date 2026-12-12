@@ -15,7 +15,7 @@ import { runHeadless } from '../src/sim/run.ts';
 import { args, ROOT } from './lib/args.ts';
 import { DESKTOP, decodePng, type Device, launchBrowser, looksAlive, openPage, PHONE, pictureStats, waitForGame } from './lib/browser.ts';
 import { serve } from './lib/server.ts';
-import { PAGES } from './pages.ts';
+import { PAGES, type PageSpec } from './pages.ts';
 
 const opts = args(process.argv.slice(2));
 const OUT = join(ROOT, 'tmp', 'smoke');
@@ -113,12 +113,24 @@ async function gameChecks(page: Page, device: Device, problems: string[]): Promi
   check(d, 'game', 'no errors', all.length === 0, all.slice(0, 3).join(' | '));
 }
 
-async function plainChecks(page: Page, device: Device, name: string, problems: string[]): Promise<void> {
-  const d = device.name;
+async function plainChecks(page: Page, device: Device, spec: PageSpec, problems: string[]): Promise<void> {
+  const d = device.name, name = spec.name;
+  const expect = spec.expect ?? { what: 'renders its links', selector: 'a', count: 5 };
   await page.waitForLoadState('networkidle');
-  await page.waitForFunction(() => document.querySelectorAll('a').length > 0, undefined, { timeout: 20000 }).catch(() => {});
-  const links = await page.evaluate(() => document.querySelectorAll('a').length);
-  check(d, name, 'renders its links', links >= 5, `${links} links`);
+  await page.waitForFunction((sel) => document.querySelectorAll(sel).length > 0, expect.selector, { timeout: 20000 }).catch(() => {});
+  const found = await page.evaluate((sel) => document.querySelectorAll(sel).length, expect.selector);
+  check(d, name, expect.what, found >= expect.count, `${found} × ${expect.selector}`);
+  // A page that draws on a 2D canvas (the river map) must draw something with detail, not a flat fill.
+  const colours = await page.evaluate(() => {
+    const canvas = document.querySelector('canvas');
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx || canvas.width === 0) return -1;
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    const seen = new Set<number>();
+    for (let i = 0; i < data.length; i += 4 * 97) seen.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+    return seen.size;
+  });
+  if (colours >= 0) check(d, name, 'draws its canvas', colours > 50, `${colours} colours`);
   await screenshot(page, `${d}-${name}.png`);
   check(d, name, 'no errors', problems.length === 0, problems.slice(0, 3).join(' | '));
 }
@@ -132,7 +144,7 @@ try {
       const opened = await openPage(launched.browser, served.url + spec.path, device);
       try {
         if (spec.game) await gameChecks(opened.page, device, opened.problems);
-        else await plainChecks(opened.page, device, spec.name, opened.problems);
+        else await plainChecks(opened.page, device, spec, opened.problems);
       } catch (e) {
         check(device.name, spec.name, 'runs its checks', false, e instanceof Error ? e.message.split('\n')[0] : String(e));
       } finally {

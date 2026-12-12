@@ -1,0 +1,79 @@
+// The river generator's numbers (docs/GAME-DESIGN.md §5). A run's river is a chain of segments drawn from its seed.
+// Real rivers keep their discharge along their length, so a run picks one discharge, each segment picks a width and
+// the speed it is known for, and its depth follows (discharge = 2/3 × width × depth × speed over a rounded bed):
+// narrows run fast because they are narrow, and the same water idles across a wide landing.
+
+export type SegmentKind = 'glide' | 'bend' | 'rocks' | 'rapids' | 'narrows' | 'landing';
+
+export interface SegmentRule {
+  /** m along the river. */
+  length: readonly [number, number];
+  /** m, the full channel. */
+  width: readonly [number, number];
+  /** m/s, the mean speed across the section. */
+  speed: readonly [number, number];
+  /** rad the river turns over the segment, either way. */
+  turn: readonly [number, number];
+  /** Boulders per 100 m of segment. */
+  boulders: number;
+}
+
+export const SEGMENTS: Record<SegmentKind, SegmentRule> = {
+  glide: { length: [60, 120], width: [20, 40], speed: [1.2, 2], turn: [0, 0.3], boulders: 0 },
+  bend: { length: [50, 100], width: [16, 30], speed: [2, 3], turn: [0.6, 1.3], boulders: 0 },
+  rocks: { length: [40, 80], width: [18, 30], speed: [2.5, 3.5], turn: [0, 0.35], boulders: 13 },
+  rapids: { length: [40, 90], width: [12, 18], speed: [4, 5.5], turn: [0, 0.25], boulders: 5 },
+  narrows: { length: [30, 60], width: [9, 12], speed: [4, 5], turn: [0, 0.2], boulders: 0 },
+  landing: { length: [50, 70], width: [40, 60], speed: [0.5, 1], turn: [0, 0.15], boulders: 0 },
+};
+
+/** What may follow each segment, and how likely: fast water always gives way to calmer water. */
+export const FOLLOWS: Record<SegmentKind, readonly (readonly [SegmentKind, number])[]> = {
+  glide: [['bend', 0.3], ['rocks', 0.25], ['rapids', 0.15], ['narrows', 0.15], ['glide', 0.15]],
+  bend: [['glide', 0.3], ['rocks', 0.25], ['rapids', 0.15], ['narrows', 0.15], ['bend', 0.15]],
+  rocks: [['glide', 0.4], ['bend', 0.4], ['narrows', 0.2]],
+  rapids: [['glide', 0.5], ['bend', 0.5]],
+  narrows: [['glide', 0.4], ['bend', 0.4], ['rocks', 0.2]],
+  landing: [['glide', 1]],
+};
+
+export const RIVER = {
+  /** m: a run's river, from the first glide to the landing at its end. */
+  length: 1000,
+  /** m³/s: a run's discharge. */
+  discharge: [60, 100],
+  /** m of surface drop per m along the river. */
+  slope: 0.004,
+  /** m: the shallowest and deepest a section's middle may be, whatever its width and speed ask for. */
+  depth: [0.9, 4.5],
+  /** rad: the river never heads further than this from its start, so it cannot loop back over itself. */
+  maxHeading: 1.15,
+  /** A bend is never tighter than this many times its width, nor than the radius (m). */
+  minRadiusWidths: 1.6,
+  minRadius: 30,
+  /** m: control points of the centreline are this far apart. */
+  pointSpacing: 10,
+  /** m: widths and depths blend from one segment into the next over twice this. */
+  blend: 12,
+} as const;
+
+export const BOULDERS = {
+  /** m: a boulder's radius. */
+  radius: [0.6, 1.5],
+  /** m: kept clear between boulders' edges, from the banks, and at a segment's ends. */
+  spacing: 3,
+  bankClear: 1,
+  endClear: 8,
+  /**
+   * Every boulder field has a line through it: a way this wide (m) between boulders' edges, wide enough for a starter
+   * raft (3 m) to steer down, that weaves across the channel through a waypoint every `lineStep` m. Between them it
+   * crosses no faster than a raft ferrying at `lineCross` m/s while the water carries it down, so in fast water it
+   * weaves more gently.
+   */
+  corridor: 7,
+  lineStep: 15,
+  lineCross: 0.3,
+  /** How far behind a boulder its wake slows the water (in radii), and by how much at most. */
+  wakeLength: 8,
+  wakeStrength: 0.8,
+} as const;

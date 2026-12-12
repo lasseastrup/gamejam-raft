@@ -1,5 +1,5 @@
 // The banks as static walls along both sides of the channel, built from the river field so they sit exactly where
-// the water ends.
+// the water ends, and the boulders as static pillars from the bed to above the surface.
 import { quatOfYaw, yawOf } from '../core/frames.ts';
 import type { RiverField } from '../river/field.ts';
 import { RAPIER, type World } from './rapier.ts';
@@ -25,5 +25,22 @@ export function buildBanks(world: World, river: RiverField): void {
         .setRestitution(0.1);
       world.createCollider(desc);
     }
+  }
+}
+
+/** m a boulder's pillar stands above the surface: higher than any deck, so a raft hits it rather than rides up. */
+const BOULDER_ABOVE = 1.2;
+
+export function buildBoulders(world: World, river: RiverField): void {
+  for (const b of river.boulders) {
+    const c = river.centre(b.s);
+    // From 3 m under the surface, below any bed a boulder stands in, to above any deck.
+    const bottom = c.y - 3;
+    const top = c.y + BOULDER_ABOVE;
+    const desc = RAPIER.ColliderDesc.cylinder((top - bottom) / 2, b.r)
+      .setTranslation(b.x, (top + bottom) / 2, b.z)
+      .setFriction(0.5)
+      .setRestitution(0.15);
+    world.createCollider(desc);
   }
 }

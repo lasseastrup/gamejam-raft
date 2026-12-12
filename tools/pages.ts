@@ -6,9 +6,12 @@ export interface PageSpec {
   path: string;
   /** A game page: has window.__game, a canvas worth checking, and the game's checks. */
   game: boolean;
+  /** Any other page: what shows it has drawn, at least `count` elements matching `selector`. */
+  expect?: { what: string; selector: string; count: number };
 }
 
 export const PAGES: PageSpec[] = [
   { name: 'game', path: '?seed=1&paused', game: true },
-  { name: 'dev', path: 'dev/', game: false },
+  { name: 'dev', path: 'dev/', game: false, expect: { what: 'renders its links', selector: 'a', count: 5 } },
+  { name: 'river', path: 'dev/river.html?seed=1', game: false, expect: { what: 'lists its segments', selector: '#segments tr', count: 6 } },
 ];

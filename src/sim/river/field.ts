@@ -40,10 +40,23 @@ export interface CentrePoint {
   tz: number;
 }
 
+/** A boulder in the channel: the raft hits it, and the water parts around it and idles in its wake. */
+export interface Boulder {
+  x: number;
+  z: number;
+  /** m. */
+  r: number;
+  /** Where it is along (s) and across (d) the river. */
+  s: number;
+  d: number;
+}
+
 export interface RiverField {
   readonly name: string;
   /** m of centreline. */
   readonly length: number;
+  /** In order along the river. */
+  readonly boulders: readonly Boulder[];
   /** Fills `out` for the point (x, z). `hint` is a segment from an earlier nearby query: it makes the search local. */
   sample(x: number, z: number, out: RiverSample, hint?: number): RiverSample;
   /** The centreline at s (clamped to the river). */

@@ -1,0 +1,169 @@
+// The balance report: how the bots fare on many generated rivers, and whether the generator keeps its invariants.
+// Runs spread over worker threads, so a thousand seeds take a couple of minutes (docs/PLAYTESTING.md §3).
+//
+//   npm run balance                       1,000 seeds: river invariants, then the helmsman and idle bots
+//   npm run balance -- --quick            what `npm run check` runs: 24 seeds, the helmsman twice (determinism),
+//                                         idle and chaos, and river invariants over 200 seeds
+//   npm run balance -- --seeds 1-200 --bots helmsman,chaos --scenario barrels
+//
+// Writes tmp/balance/report.json and report.md: each bot's outcomes, times and hits, and where on the river its
+// failures happened (which segment kind), which says what to tune. Fails (exit 1) on a broken river invariant, a NaN,
+// a raft outside the river, a run that is not deterministic, or the M3a done line missed: the helmsman must get
+// through on at least 80 % of seeds and the idle bot must not (75 % for the helmsman on a quick run's few seeds).
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
+import { join } from 'node:path';
+import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
+import { generatedRiver, generateRiver } from '../src/sim/river/generate.ts';
+import { riverProblems } from '../src/sim/river/invariants.ts';
+import { runHeadless } from '../src/sim/run.ts';
+import { args, ROOT } from './lib/args.ts';
+
+type Job =
+  | { kind: 'river'; seed: number }
+  | { kind: 'run'; seed: number; bot: string; scenario: string; twice: boolean };
+
+interface RunSummary {
+  seed: number;
+  bot: string;
+  outcome: string;
+  seconds: number;
+  distance: number;
+  riverLength: number;
+  hits: number;
+  hash: string;
+  deterministic: boolean;
+}
+
+type Answer = { kind: 'river'; seed: number; problems: string[] } | { kind: 'run'; summary: RunSummary };
+
+if (!isMainThread) {
+  // A worker: answer jobs until told to stop.
+  parentPort!.on('message', async (job: Job | null) => {
+    if (!job) return process.exit(0);
+    if (job.kind === 'river') {
+      parentPort!.postMessage({ kind: 'river', seed: job.seed, problems: riverProblems(generateRiver(job.seed)) } satisfies Answer);
+      return;
+    }
+    const r = await runHeadless({ seed: job.seed, bot: job.bot, scenario: job.scenario });
+    let deterministic = true;
+    if (job.twice) {
+      const again = await runHeadless({ seed: job.seed, bot: job.bot, scenario: job.scenario });
+      deterministic = again.hash === r.hash && again.hashes.every((h, i) => h === r.hashes[i]);
+    }
+    const summary: RunSummary = {
+      seed: r.seed, bot: r.bot, outcome: r.outcome ?? 'unfinished', seconds: r.seconds, distance: r.distance,
+      riverLength: r.riverLength, hits: r.hits, hash: r.hash, deterministic,
+    };
+    parentPort!.postMessage({ kind: 'run', summary } satisfies Answer);
+  });
+} else {
+  await main();
+}
+
+async function main(): Promise<void> {
+  const opts = args(process.argv.slice(2));
+  const quick = opts.flag('quick');
+  const seeds = opts.range('seeds') ?? range(1, quick ? 24 : 1000);
+  const riverSeeds = quick ? range(1, 200) : seeds;
+  const bots = opts.string('bots', quick ? 'helmsman,idle,chaos' : 'helmsman,idle').split(',');
+  const scenario = opts.string('scenario', 'drift');
+  const started = performance.now();
+
+  const jobs: Job[] = riverSeeds.map((seed) => ({ kind: 'river', seed }) as Job);
+  for (const bot of bots) {
+    // Chaos only hunts for crashes, so a few seeds do; a quick run checks determinism on the helmsman.
+    const botSeeds = bot === 'chaos' && quick ? seeds.slice(0, 8) : seeds;
+    for (const seed of botSeeds) jobs.push({ kind: 'run', seed, bot, scenario, twice: quick && bot === 'helmsman' });
+  }
+  const answers = await pool(jobs, Math.max(1, Math.min(jobs.length, availableParallelism() - 2, 16)));
+
+  const problems: string[] = [];
+  const riverAnswers = answers.filter((a): a is Extract<Answer, { kind: 'river' }> => a.kind === 'river');
+  for (const a of riverAnswers) problems.push(...a.problems);
+  const lines: string[] = [];
+  const say = (line: string) => {
+    lines.push(line);
+    console.log(line);
+  };
+  say(`# Balance: ${seeds.length} seeds, scenario ${scenario}${quick ? ' (quick)' : ''}`);
+  say('');
+  say(`River invariants over ${riverAnswers.length} seeds: ${problems.length === 0 ? 'all hold' : `${problems.length} broken`}`);
+
+  const report: Record<string, unknown> = { seeds: seeds.length, scenario, quick, riverProblems: problems, bots: {} };
+  for (const bot of bots) {
+    const runs = answers.flatMap((a) => (a.kind === 'run' && a.summary.bot === bot ? [a.summary] : [])).sort((a, b) => a.seed - b.seed);
+    if (runs.length === 0) continue;
+    const by = new Map<string, number>();
+    for (const r of runs) by.set(r.outcome, (by.get(r.outcome) ?? 0) + 1);
+    const finished = runs.filter((r) => r.outcome === 'finished');
+    const share = finished.length / runs.length;
+    const mean = (list: RunSummary[], f: (r: RunSummary) => number) => (list.length ? list.reduce((a, r) => a + f(r), 0) / list.length : 0);
+    // Where the failures were: the segment kind at the place each run ended.
+    const where = new Map<string, number>();
+    for (const r of runs) {
+      if (r.outcome === 'finished' || scenario !== 'drift') continue;
+      const seg = generatedRiver(r.seed).segments.find((s) => r.distance >= s.s && r.distance < s.s + s.length);
+      const kind = seg?.kind ?? 'end';
+      where.set(kind, (where.get(kind) ?? 0) + 1);
+    }
+    say('');
+    say(`## ${bot}`);
+    say(`- ${runs.length} runs: ${[...by.entries()].sort().map(([k, n]) => `${k} ${n} (${pct(n / runs.length)})`).join(', ')}`);
+    say(`- finished runs: mean ${mean(finished, (r) => r.seconds).toFixed(1)} s, ${mean(finished, (r) => r.hits).toFixed(1)} hits`);
+    say(`- every run: mean ${Math.round(mean(runs, (r) => r.distance))} m, ${mean(runs, (r) => r.hits).toFixed(1)} hits`);
+    if (where.size) say(`- failures ended in: ${[...where.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ')}`);
+    const failed = runs.filter((r) => r.outcome !== 'finished').slice(0, 12);
+    if (failed.length) say(`- first failures: ${failed.map((r) => `seed ${r.seed} ${r.outcome} at ${Math.round(r.distance)} m`).join('; ')}`);
+    for (const r of runs) {
+      if (r.outcome === 'broken' || r.outcome === 'outside') problems.push(`${bot} seed ${r.seed}: ${r.outcome}`);
+      if (!r.deterministic) problems.push(`${bot} seed ${r.seed}: not deterministic`);
+    }
+    const done = quick ? 0.75 : 0.8;
+    if (bot === 'helmsman' && share < done) problems.push(`the helmsman got through on ${pct(share)} of seeds, under ${pct(done)}`);
+    if (bot === 'idle' && !quick && share >= 0.8) problems.push(`the idle bot got through on ${pct(share)} of seeds: the river does not bite`);
+    (report.bots as Record<string, unknown>)[bot] = { finished: share, outcomes: Object.fromEntries(by), where: Object.fromEntries(where), runs };
+  }
+
+  const out = join(ROOT, 'tmp', 'balance');
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 1));
+  writeFileSync(join(out, 'report.md'), lines.join('\n') + '\n');
+  console.log(`\n${answers.length} jobs in ${((performance.now() - started) / 1000).toFixed(1)} s; wrote ${join(out, 'report.md')}`);
+  if (problems.length) {
+    console.log(`FAIL\n  ${problems.slice(0, 30).join('\n  ')}${problems.length > 30 ? `\n  ...and ${problems.length - 30} more` : ''}`);
+    process.exit(1);
+  }
+}
+
+/** Runs the jobs on `size` workers, handing each a new job as it answers. */
+function pool(jobs: Job[], size: number): Promise<Answer[]> {
+  return new Promise((resolve, reject) => {
+    const answers: Answer[] = [];
+    let next = 0, open = size;
+    for (let w = 0; w < size; w++) {
+      const worker = new Worker(new URL(import.meta.url), { workerData: null });
+      const feed = () => worker.postMessage(next < jobs.length ? jobs[next++] : null);
+      worker.on('message', (a: Answer) => {
+        answers.push(a);
+        if (answers.length % 100 === 0) process.stdout.write(`  ${answers.length}/${jobs.length}\r`);
+        feed();
+      });
+      worker.on('error', reject);
+      worker.on('exit', () => {
+        if (--open === 0) resolve(answers);
+      });
+      feed();
+    }
+  });
+}
+
+function range(a: number, b: number): number[] {
+  return Array.from({ length: b - a + 1 }, (_, i) => a + i);
+}
+
+function pct(share: number): string {
+  return `${Math.round(share * 100)} %`;
+}
+
+void workerData;

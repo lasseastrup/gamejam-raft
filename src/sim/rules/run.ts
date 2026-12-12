@@ -1,8 +1,9 @@
-// How a run ends, for now: the M0 run is one drift down the sample river, which the raft can also sink or capsize in.
+// How a run ends, for now: a run is one trip down its river to the landing at its end, and the raft can also sink,
+// capsize or get stuck on the way.
 
 export const RUN = {
   /** s; a run that has not finished by then times out. */
-  maxSeconds: 420,
+  maxSeconds: 900,
   /** m before the river's end that counts as arriving. */
   finishMargin: 15,
   /** A raft slower than this (m/s) for `stuckSeconds` is stuck. */
