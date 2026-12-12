@@ -31,6 +31,7 @@ const LAND_ALBEDO: [number, number, number] = [0.07, 0.1, 0.05];
 const SHADOW_REACH = 220;
 /** m: the half width of the phone's single shadow map around the raft. */
 const SINGLE_HALF = 40;
+const WORLD_UP = new Vector3(0, 1, 0);
 
 export class SkyRig {
   readonly sky: Sky;
@@ -40,6 +41,9 @@ export class SkyRig {
   /** The sky as a cube map, for the water. */
   readonly envCube: WebGLCubeRenderTarget;
   readonly sunDir = new Vector3();
+  private readonly lightRight = new Vector3();
+  private readonly lightUp = new Vector3();
+  private readonly snapped = new Vector3();
   /** The sun's light on a surface facing it, and the sky's on a level one: the water lights itself with these. */
   readonly sunLight = new Color();
   readonly skyLight = new Color();
@@ -180,8 +184,19 @@ export class SkyRig {
   /** Keeps the light on what the camera looks at, and the clouds moving. */
   follow(target: Vector3, time: number): void {
     if (this.sun instanceof DirectionalLight) {
-      this.sun.target.position.copy(target);
-      this.sun.position.copy(target).addScaledVector(this.sunDir, 140);
+      // Move the shadow map across the light in whole texels, so its grid stays put on the ground and shadow edges do
+      // not crawl as the raft drifts (the desktop's cascades snap the same way). The axes are the shadow camera's own.
+      const texel = (2 * SINGLE_HALF) / this.sun.shadow.mapSize.x;
+      const right = this.lightRight.crossVectors(WORLD_UP, this.sunDir);
+      if (right.lengthSq() < 1e-8) right.set(1, 0, 0);
+      else right.normalize();
+      const up = this.lightUp.crossVectors(this.sunDir, right);
+      const a = target.dot(right), b = target.dot(up);
+      const snapped = this.snapped.copy(target)
+        .addScaledVector(right, Math.round(a / texel) * texel - a)
+        .addScaledVector(up, Math.round(b / texel) * texel - b);
+      this.sun.target.position.copy(snapped);
+      this.sun.position.copy(snapped).addScaledVector(this.sunDir, 140);
     } else {
       this.sun.position.copy(this.sunDir);
     }
