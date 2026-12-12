@@ -4,7 +4,8 @@
 // deck's edge nearest the basket and throws it in: the throw's aim snaps onto a basket in reach (sim/post/aim.ts). A
 // fragile package, which a missed throw would break, it delivers moored, as it does the harbour's. At each landing it
 // moors at the trading post, picks a boon, buys nets for its packages and pieces for its raft, takes more contracts,
-// nets what lies loose, and casts off. Everything it does is an InputFrame.
+// nets what lies loose, and casts off. At a post office with a slipway it builds as every bot does (bots/office.ts),
+// then takes its contracts on the board and pulls the lever. Everything it does is an InputFrame.
 import { atan2, cos, PI, sin, wrapAngle } from '../core/dmath.ts';
 import { worldToStick } from '../core/frames.ts';
 import { BTN, CHOICE, type InputFrame, NEUTRAL } from '../input.ts';
@@ -16,6 +17,7 @@ import { BOON, type BoonId, MOORING } from '../rules/post.ts';
 import { DeckMap, type Spot } from './deck.ts';
 import { makeHelm, type Prefer, toTiller, walkTo } from './helm.ts';
 import type { Bot } from './index.ts';
+import { postOffice } from './office.ts';
 
 /**
  * The courier's numbers. It comes in to a dock with `gap` m of water between its raft's edge and the line of the
@@ -52,6 +54,8 @@ interface Target {
 
 export function courier(): Bot {
   const helm = makeHelm();
+  // At a slipway it builds first and pulls the lever once the board takes no more contracts.
+  const office = postOffice({ ready: (obs) => !obs.post.offers || obs.post.offers.take === 0 });
   let prefer: Prefer | null = null;
   let preferFor = '';
   /** Docks it has passed, delivered at or cast off from, by id. */
@@ -97,8 +101,12 @@ export function courier(): Bot {
   return {
     name: 'courier',
     next(obs) {
-      const frame = act(obs);
-      const choice = pick(obs, tried);
+      // In the slipway the post office's routine builds and launches. It takes its contracts once the pile is built in,
+      // so their packages lie on the finished raft and not in its way, and leaves the board open for the lever to close.
+      const atOffice = office.next(obs);
+      const frame = atOffice ?? act(obs);
+      let choice = atOffice && office.building ? 0 : pick(obs, tried);
+      if (choice === CHOICE.DONE && atOffice) choice = 0;
       return choice ? { ...frame, choice } : frame;
     },
   };

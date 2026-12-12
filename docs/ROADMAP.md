@@ -7,9 +7,9 @@ milestone starts or ends.
 |---|---|---|
 | M0 | Foundation and harness | done 2026-12-12; CI passes on GitHub, and the Pages deploy waits for Pages to be switched on |
 | M1 | The water lab | built 2026-12-12 and merged into main: the water lab, every row of LOOK §2 on every tier, the post pipeline, the gallery, parity and `npm run perf`. `high` holds its budget; the owner's gate and a real phone are still to come (see below) |
-| M2 | The bear | built 2026-12-12 and merged into main: the bear built and checked, its animation runtime, the playground, the debug menu and filmstrips, and the controller (`src/sim/bear`). Still to do: the playground and films on the real controller instead of the stand-in mover, then the owner gate (see below) |
+| M2 | The bear | built 2026-12-12 and merged into main: the bear built and checked, its animation runtime, the playground, the debug menu and filmstrips, and the controller (`src/sim/bear`). Still to do: the owner gate (see below); the playground and films run on the real controller since M3b |
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
-| M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main. Still to do: the bear's model in the game, Grab and Use wired to building and the slipway's lever, streaming chunks and the river camera |
+| M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main; then the rigged bear in the game, every run starting at the post office with the raft built by hand, the debug menu in the game, and the playground on the real controller; the river camera and the view's yaw built, and streaming chunks measured and not needed yet (see below). Still to do: the done-when playtests with all of it together |
 | M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass; contracts, deliveries, mooring, the landing's counter (boons, shop, contracts), the summary, stamps and unlocks, and the courier bot, whose harbour rate (83 %) is above its band (see below) |
 | M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes, merged into main |
 | M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play (see below); a real phone still to check |
@@ -146,7 +146,7 @@ Not done or not verified:
   run 0.28, sprint 0.189, sneak 0.506, wade 0.77 per m/s.
 - `dev/bear.html`, the playground ([PLAYTESTING §7](PLAYTESTING.md#7-dev-pages-and-scenarios)), with the animation
   viewer and the debug menu (`src/ui/debugMenu.ts`: every value in `src/sim/rules`, the look and `BEAR_LOOK`, with
-  dots and Copy changes). Until the controller lands, a stand-in mover drives the bear there.
+  dots and Copy changes). Since M3b the real controller drives the bear there, in the bear's yard.
 - `npm run filmstrip`: 42 films, 64 filmstrips in about 5 s. Looking at them found and fixed: the swim under the
   surface, the jump clips' arms flung out level, a crate hiding the face, the letters reading as a belt, the bear
   bent double at the tiller with the oar in its side, a stop that ran on, a teeter too quick to see, and two
@@ -155,7 +155,7 @@ Not done or not verified:
 
 Not done here: the controller and its tests (branch `bear`), and so the owner gate, which needs the real moves;
 the game drawing the bear (M3b wires `BearView` into `src/render/view.ts`); the pick-up and put-down reach. When the
-controller lands, the playground and the films switch to it from the stand-in.
+controller lands, the playground and the films switch to it from the stand-in. (M3b did both.)
 
 ### M3a: River and raft sim (parallel C)
 
@@ -295,6 +295,54 @@ whole.
 
 **Done when:** browser playtests of the helmsman across 10 seeds show no seams, popping or errors, and stay within
 budget.
+
+**Progress (2026-12-12): the bear on the raft, and building by hand.** The rigged bear plays in the game on every
+tier, desktop and phone, in place of the stand-in: drawn between ticks on the raft or log it rides, its feet on the
+drawn deck and its paws on the drawn oar, what it carries in its paws. Every run now starts at the post office (the
+`run` scenario, the default; `drift` keeps the old start): the bear on the jetty, a 3 × 2 log raft held in the slip,
+six log bundles on the pile. Grab takes a piece; carried, its ghost shows green or red on the raft; Grab builds it in,
+puts it back on the pile or sets it down; Use at the lever launches through `Sim.launch`, which closes the office's
+contract board (open till then) and starts the clock. The tiller's grip moved to 0.47 m forward of the
+post and 0.45 m to its right, where the paws meet the oar. The bots build through inputs alone with one shared routine
+(`bots/office.ts`; to 3 × 4 and away at about 22 s, no dunks on 36 runs), the courier too, which takes its
+contracts on the board once the raft is built and then pulls the lever. Over 200 rivers the helmsman reaches stretch 3 on 94 % (target
+70 %) and finishes on 92 %; the idle bot fails within stretch 2 on 94 % (93 % over 1,000), short of the 95 % target
+since main's whirlpools and dams came in (97 % before). The post office is not the cause: from the old start (`drift`)
+the same 200 rivers give 93 %. On the way: the jetty is level with the raft (the bear walks over the 0.15 m of water
+between); the capsule hovers 1 cm, which frees it from seams in a turned raft where the controller stuck; the walk
+climbs steps by hand, since Rapier's autostep never did; and Grab never takes what the bear stands on (a chaos run
+took the log under its feet, and Rapier trapped on the removed body). The debug menu opens in the game on backquote; a
+run whose rules it changed is marked tuned on its end card and in its replay. The playground and its 42 films now run
+the real controller in the bear's yard, a still pond with a course of fixed blocks (`yard`); every film's moments
+happen. With main merged in (the river camera, whirlpools, dams, biomes and deliveries): the HUD keeps its building
+hints beside the mooring hints, shows no hint while a board is open, and starts the opening hint when the board
+closes; the camera's building view in the slip frames the bear at work, 60 % of the way from the raft to the bear and
+further back the further apart they are, so a bear fetching from the far end of the pile stays in the picture (it
+walked off the bottom of the screen before; a test holds it there on a landscape screen and a phone held upright).
+48 office runs (seeds 1–12, each bot) build the 3 × 4 raft and launch at about 22 s with no dunks, the courier with
+its 3 contracts aboard. Over 200 rivers the helmsman reaches stretch 3 on 95 % and finishes on 94 %, the idle bot
+fails within stretch 2 on 97 %, and the courier reaches the harbour on 84 % (above its band until M5's five
+stretches). Not done here: streaming. SIM_VERSION 20.
+
+**Progress (2026-12-12): the river camera and the world.** The view's yaw (in the sim) now turns toward the river 35 m +
+4 s × speed ahead rather than the heading 14 m ahead, more slowly (0.8 rad/s) and never faster than 10°/s: over 16
+helmsman runs the river 50 m ahead stays within 6° of straight up the screen (95 % of the time; it was 11°), and the
+view turns at 1.4°/s. The river camera (`render/camera.ts`, [GAME-DESIGN §9](GAME-DESIGN.md#9-camera)) frames by raft
+size and speed, comes close for building in the slip (and, until the snapshot says when the raft is moored, when it
+stops at a landing's post), widens toward a dock's basket, leans toward a bear off the raft, rises over banks and over
+the lip of a fall the raft has just gone down, shakes on hits, and on a phone held upright pulls back with the raft
+above the thumbs. Trees between the camera and the raft thin out, and a low bridge's deck goes see-through round the
+bear as the raft passes under. It runs on the snapshots' ticks with exact springs, so stepped playtests repeat exactly.
+The frame never shows more than 200 m of river ahead (fast water on a phone drew 189 calls without that), and the
+phone's shadow map moves in whole texels so its edges no longer crawl. Building the whole river at load fits the phone's
+budget, so chunks are not streamed; [ARCHITECTURE §6](ARCHITECTURE.md#6-rendering-structure) has the numbers and where
+streaming would start. Helmsman playtests on seeds 1–10, desktop and emulated phone, before and after merging main at
+7ba6e4e (40 runs): nine of ten finish each time (seed 10 wrecks at 296 m, as it does headless), Node reproduces every
+run, and none shows a console error, a frozen or blank frame or a budget problem. Along those runs the phone drew at
+most 136 calls and 328 k triangles (budget 150 and 400 k) and the desktop 270 and 1.04 M (400 and 2 M)
+([LOOK §7](LOOK.md#7-quality-tiers-and-budgets)). `npm run camera` takes the camera's pictures at the moments that test
+it. Left for others: the moored state in the snapshot (the building view guesses it), a camera-shake setting
+(`CameraRig.shakeScale`), and the props cut into chunks before M5's longer rivers thin the forest.
 
 ### M4: The first playable loop
 

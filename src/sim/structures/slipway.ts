@@ -121,10 +121,51 @@ export class Slipway {
     return { x: this.ex + this.tx * along + this.ox * out, z: this.ez + this.tz * along + this.oz * out };
   }
 
-  /** The lever's handle, in the world: the bear pulls it from within SLIPWAY.lever.reach of it. */
+  /** The lever's handle, in the world. */
   get lever(): { x: number; y: number; z: number } {
     const p = this.at(SLIPWAY.lever.along, SLIPWAY.lever.out);
     return { x: p.x, y: this.surfaceY + SLIPWAY.jetty.deck + SLIPWAY.lever.height, z: p.z };
+  }
+
+  /** The lever's foot on the deck, in the world: Use pulls it from within SLIPWAY.lever.reach of it. */
+  leverFoot(out: { x: number; y: number; z: number }): { x: number; y: number; z: number } {
+    const p = this.at(SLIPWAY.lever.along, SLIPWAY.lever.out);
+    out.x = p.x;
+    out.y = this.deckY;
+    out.z = p.z;
+    return out;
+  }
+
+  /** Where a bear starting here stands, on the jetty's deck, and its facing (downstream). */
+  bearStart(): { x: number; y: number; z: number; yaw: number } {
+    const p = this.at(SLIPWAY.bear.along, SLIPWAY.bear.out);
+    return { x: p.x, y: this.deckY, z: p.z, yaw: this.yaw };
+  }
+
+  /** The raft's side that lies against the jetty while it is held (raft/build.ts RaftPlan.jetty), else null. */
+  get jettySide(): -1 | 1 | null {
+    return this.held ? this.place.side : null;
+  }
+
+  /**
+   * The pile's pieces where they lie, in the world: each one's spot, the middle of its box, and how far the box reaches
+   * from its middle on the deck (its larger half extent).
+   */
+  lying(): { spot: number; piece: BuildPiece; hp: number; x: number; y: number; z: number; half: number }[] {
+    return this.pile.map((p) => {
+      const at = this.spot(p.spot);
+      const box = footprint(p.piece);
+      return { spot: p.spot, piece: p.piece, hp: p.hp, x: at.x, y: this.deckY + box.hy, z: at.z, half: Math.max(box.hx, box.hz) };
+    });
+  }
+
+  /** Whether a bear with its feet at (x, z) stands by the pile, near enough to lay a piece back on it. */
+  byPile(x: number, z: number): boolean {
+    const dx = x - this.ex, dz = z - this.ez;
+    const along = dx * this.tx + dz * this.tz, out = dx * this.ox + dz * this.oz;
+    const p = SLIPWAY.pile;
+    const last = p.from + (p.count - 1) * p.every;
+    return Math.abs(out - p.out) <= SLIPWAY.lever.reach && along >= p.from - p.every && along <= last + p.every;
   }
 
   /**
@@ -190,6 +231,11 @@ export class Slipway {
     body.setLinvel({ x: this.tx * v.along + this.ox * v.out, y: 0, z: this.tz * v.along + this.oz * v.out }, true);
     body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     return true;
+  }
+
+  /** The index in the pile of the piece on `spot`, or -1. */
+  onSpot(spot: number): number {
+    return this.pile.findIndex((p) => p.spot === spot);
   }
 
   /** Takes pile item `index` off the pile: the bear carries it now. Returns what it was, or null if there is none. */

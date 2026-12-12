@@ -28,7 +28,12 @@ What the bear earns buys better pieces and boons for the next morning.
 
 - **Post office (start).** The bear builds its raft in the slipway from the starter pile and picks 3 of 5 offered
   contracts. Then it loads them, pulls the lever and slides into the river. The clock does not run while building
-  here.
+  here. Built (M3b): every run starts here, the bear on the jetty by the pile and a 3-wide, 2-long log raft held in
+  the slip (`POST_OFFICE`, `rules/build.ts`). Grab takes a piece off the pile; carried, its ghost shows on the raft,
+  green where it may go and red where not; Grab builds it in there. Nothing is built on the jetty's side. The office's
+  contract board is open from the start and stays open until it is closed or the lever is pulled, and the page holds
+  the bear still while it is open, so a player picks first and then builds; a bot builds first, then picks. Use at
+  the lever is the launch (`Sim.launch`): the raft goes, the board closes and the clock starts.
 - **Stretches** (about 300 m, 1.5 to 2.5 minutes each). There are 5 in a full run, and the M4 prototype has 3. Each
   is a seeded chain of river segments ([§5](#5-the-river)) with docks to deliver to and driftwood to catch.
 - **Landings** sit between stretches, on a calm pool with a trading post. Here the bear:
@@ -105,7 +110,8 @@ real bear is several times as strong as a rower; this one is tuned for play. Mea
 
 Rowing ahead takes the starter raft about 1.1 m/s faster than the water, and back-rowing about 1 m/s slower. Either
 way, a raft crosses the current only by rowing at an angle, and slowly, so steering means reading the river ahead.
-Use takes the tiller within 1.2 m of its grip (0.6 m forward of the post), and the bear steps to the grip.
+Use takes the tiller within 1.2 m of its grip, and the bear steps to the grip: 0.47 m forward of the post and 0.45 m
+to its right, where its paws meet the oar's handle as it sweeps (M3b).
 
 **Off the tiller the raft drifts.** It goes where the current takes it, slowly spinning in the shear. Every trip
 away from the tiller is a bet: that parcel, or the rock coming up?
@@ -120,9 +126,9 @@ away from the tiller is a bet: that parcel, or the rock coming up?
 - **Rescue.** If the bear is more than 40 m from the raft for 15 s, a heron drops it back aboard and keeps one
   random package as its fee. The bear never drowns.
 
-All of this is built (M2, [BEAR §4](BEAR.md#4-the-controller)) and drawn by a stand-in capsule until the rigged
-bear arrives. Still to come with their features: placing pieces in snap slots (the builder), the arc snapping onto
-baskets (docks), and the anchor and sail stations.
+All of this is built (M2, [BEAR §4](BEAR.md#4-the-controller)), and since M3b the rigged bear plays it in the game,
+and builds the raft by hand at the post office. Still to come with their features: the arc snapping onto baskets
+(docks), and the anchor and sail stations.
 
 ## 4. The raft: health, cargo bay and speed in one grid
 
@@ -290,7 +296,7 @@ packages that are not netted).
   keeps 20 m from jetties, fallen trees, boulders, waterfalls and forks. Masts come with M5 and will meet the deck.
 - **Whirlpools** (`WHIRLPOOLS`, M5). Where fast water (rapids, a narrows, a rock garden or a waterfall) spills into a
   glide or a bend, the slack water 10–45 m below can turn into a whirlpool: about one a river, more often further
-  down (one in six first stretches, three in ten second ones, half of third ones). It sits 35–50 % of the way from
+  down (one in eight first stretches, one in five second ones, more than half of third ones). It sits 35–50 % of the way from
   the middle to a bank, on the inside of a bend. Its core, 2.4–3 m across the eye, turns solid at 1–1.3 times the
   water's own speed (1.4–2.6 m/s); outside it the swirl falls off with distance and fades out at 2.6 cores. Within
   that reach the river's own flow is halved toward the eye, the side facing the river's middle runs downstream (so
@@ -299,8 +305,8 @@ packages that are not netted).
   into it. A raft carried through the eye is swung round (on the `whirlpool` scenario about 200° in 8 s) and comes
   out below; one caught on the bank side turns longer, and a small, slow whirlpool can hold it circling for most of a
   minute. The stuck rule spares a raft inside a whirlpool's reach, and the helmsman keeps a metre off the core. A
-  whirlpool keeps 15 m from jetties, fallen trees, bridges (beyond its reach), waterfalls' boils and forks, keeps
-  its reach and 2 m more from boulders, and always leaves a clear line past it.
+  whirlpool keeps 15 m beyond its reach from jetties, fallen trees and bridges, 15 m from waterfalls' boils and
+  forks, keeps its reach and 2 m more from boulders, and always leaves a clear line past it.
 - **Beaver dams** (`DAMS`, M5). In a fork below the first stretch (four in ten in the second, seven in ten in the
   third), beavers may have dammed the slow channel 25–45 % of the way along the island. The pond behind the dam
   barely moves (it lets through 8 % of the river) and the rest runs down the fast channel, deeper and as fast as
@@ -471,20 +477,38 @@ with Go again (a new river unless the number was chosen) and Title.
 
 ## 9. Camera
 
-A river camera sits behind and above the raft:
+A river camera sits behind and above the raft (`src/render/camera.ts`; its yaw is the sim's, `src/sim/rules/view.ts`):
 
-- **Framing.** Pitched 38–48° down, 14–24 m away by raft size and speed. It looks 8–20 m ahead along the current,
-  so the next hazard is always in view.
-- **Turning.** It follows the river's direction through a slow, critically damped spring and leans into bends, so
-  downstream is always up the screen. It turns slowly enough that holding the stick keeps the bear going the same
-  way on screen.
-- **Terrain.** It rises over high banks.
-- **Other views.** At landings and the post office it comes closer for building. Near a dock it widens to frame the
-  basket.
-- **Shake.** Big hits shake it (a trauma model).
+- **Framing.** 41–48° above the raft and 16–24 m from it, by raft size and speed. It aims 8–18 m ahead of the raft
+  along the current, so its own line of sight is shallower (about 25–35° down) and the raft rides low on the screen,
+  74–80 % of the way down in landscape, with the next hazard in view. The top of the screen stays below the
+  horizon and shows at most 200 m of river past the raft.
+- **Turning.** The view's yaw turns toward the river ahead, not the river where the raft is: toward the chord from
+  the centreline at the raft to the centreline 35 m + 4 s × speed further down, through a critically damped spring
+  (0.8 rad/s), never faster than 10°/s. So it leans into bends before the raft reaches them, and downstream stays up
+  the screen: on today's rivers the river 50 m ahead stays within 6° of straight up (95 % of the time; 10° at
+  worst). It turns at 1.4°/s (95 %; 3.5°/s at most), slowly enough that holding the stick keeps the bear going the
+  same way on screen.
+- **Terrain.** It rises (quickly; it sinks back slowly) so the line from it to the bear's head clears the banks, and
+  the lip of a fall the raft has just gone down, by 1 m. On today's rivers only the falls need it (7–13 m for about
+  10 s below each one, so the raft never drops out of sight); the banks are too low to come between. Trees between
+  it and the raft thin out (a screen-door fade) instead of filling a corner of the picture, and a low bridge's deck
+  goes see-through round the bear while the raft passes under it, so a duck under the planks stays in view.
+- **Other views.** Building, while the raft is held in the post office's slip or stopped at a landing's post: 11 m
+  away, 52° up. At a landing it leans toward the post. In the slip it frames the bear at work: it sits 60 % of the
+  way from the raft to the bear and pulls back 0.7 m for every metre between them, so a bear fetching from the far
+  end of the pile, 8 m or more from the raft, stays in the picture with the raft (its middle no lower than 83 % of
+  the way down a landscape screen). Near a dock, from 45 m before it to 15 m past: up to 20 % wider,
+  and sliding toward the basket so the throw is in view. When the bear is more than 4 m from the raft (overboard,
+  ashore) it leans toward the bear and widens.
+- **Shake.** Big hits shake it: each hit adds trauma by its speed (none below 0.8 m/s, full at 4 m/s), a cell broken
+  off adds a little, trauma fades in about half a second, and the shake goes as its square, so small knocks barely
+  stir it. Off for players who ask the system for reduced motion.
 
-Bear movement is relative to the camera's yaw. On a phone in portrait the camera pulls back a little further and
-looks further ahead, so the river ahead still fits.
+Bear movement is relative to the camera's yaw. On a phone held upright the camera pulls back 60 %, widens its lens
+by 30 % and looks 5° steeper, so the banks still show beside a narrow screen and the raft rides above the thumbs'
+buttons (no lower than 64 % of the way down); the river ahead shows about 100 m at rest and the full 200 m at speed.
+The tools keep their fixed `wide`, `top` and `deck` views.
 
 ## 10. First-version numbers
 

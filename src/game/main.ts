@@ -6,8 +6,11 @@ import { detectTier, gpuName, quality } from '../render/quality.ts';
 import { View } from '../render/view.ts';
 import type { Observation } from '../sim/observe.ts';
 import { type Replay, replayIn } from '../sim/replay.ts';
+import { BEAR_LOOK } from '../render/bear/tuning.ts';
+import { LOOK } from '../render/look.ts';
+import { DebugMenu, rulesGroups, simChanges } from '../ui/debugMenu.ts';
 import { Hud } from '../ui/hud.ts';
-import { Loading, painted, settled } from '../ui/loading.ts';
+import { Loading, painted, settled, track } from '../ui/loading.ts';
 import { randomSeed } from '../ui/title.ts';
 import { App } from './app.ts';
 import { Game } from './game.ts';
@@ -45,6 +48,9 @@ async function boot(loading: Loading): Promise<void> {
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const ui = document.getElementById('ui') as HTMLDivElement;
   const view = new View(canvas, quality(tier), gpu);
+  // The loading screen waits for the bear's model (within settled()'s limit), so the first frame has the bear in it. A
+  // model that fails to load leaves the run playable without a bear drawn, and says so where smoke and rp look.
+  track(view.ready).catch((e: unknown) => console.error('the bear did not load:', e));
   if (params.time !== null) view.setTime(params.time);
 
   const input = new Input();
@@ -62,6 +68,27 @@ async function boot(loading: Loading): Promise<void> {
 
   // Without ?seed every run gets a fresh one; the page may roll dice, the sim never does.
   const restartSeed = () => params.seed ?? randomSeed();
+
+  // The debug menu (docs/PLAYTESTING.md §8) on the backquote key, built the first time it opens. Changing a rule of the
+  // sim marks the run tuned, on its end card and in its replay.
+  let menu: DebugMenu | null = null;
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'Backquote' || e.repeat) return;
+    if (!menu) {
+      const root = document.createElement('div');
+      document.body.appendChild(root);
+      const m = new DebugMenu(root, [
+        ...rulesGroups(),
+        { file: 'src/render/look.ts', name: 'LOOK', target: LOOK },
+        { file: 'src/render/bear/tuning.ts', name: 'BEAR_LOOK', target: BEAR_LOOK },
+      ]);
+      const note = () => game.noteTuning(simChanges(m.changes()));
+      m.onChange = note;
+      m.onReset = note;
+      menu = m;
+    }
+    menu.toggle();
+  });
 
   let resolveReady!: () => void;
   const ready = new Promise<void>((r) => (resolveReady = r));

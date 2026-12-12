@@ -68,13 +68,16 @@ describe('the slipway', () => {
     sim.dispose();
   });
 
-  it('keeps a raft that grows in the slip with its stern on the head and its side clear of the jetty', async () => {
+  it('keeps a raft that grows in the slip with its stern on the head and its side by the jetty, where nothing is built', async () => {
     const sim = await Sim.create({ seed: 1, scenario: 'slipway' });
     run(sim, 1);
     expect(clearOfJetty(sim)).toBeCloseTo(SLIPWAY.gap, 2);
-    // Two barrels on the jetty's side and a log astern: the raft eases out and forward to make room.
+    // Nothing goes on the jetty's side, where the bear steps aboard over the gap.
     const barrel = sim.takeFromPile(sim.pile().findIndex((p) => p.piece === 'barrel'))!;
-    expect(sim.place(barrel.piece, barrel.hp, { i: -1, j: 0, side: null })).not.toBeNull();
+    expect(sim.findSlot('barrel', { x: -0.9, z: 0.5 }, Math.PI / 2)?.reason).toBe('jetty');
+    expect(sim.place(barrel.piece, barrel.hp, { i: -1, j: 0, side: null })).toBeNull();
+    // A barrel on the channel's side and a log astern: the raft keeps its side by the jetty and eases forward.
+    expect(sim.place(barrel.piece, barrel.hp, { i: 2, j: 0, side: null })).not.toBeNull();
     const log = sim.takeFromPile(0)!;
     expect(sim.place(log.piece, log.hp, { i: 0, j: 2, side: null })).not.toBeNull();
     run(sim, 3);
@@ -133,7 +136,7 @@ describe('the slipway', () => {
     };
     const a = await build([2, 0]);
     expect(await build([2, 0])).toBe(a);
-    expect(await build([-1, 0])).not.toBe(a);
+    expect(await build([0, 2])).not.toBe(a);
   });
 
   it('plays the scripted build back from its replay to the same hash', async () => {

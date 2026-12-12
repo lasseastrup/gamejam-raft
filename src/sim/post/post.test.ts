@@ -144,13 +144,35 @@ describe('the run\'s loop in the sim', () => {
   });
 
   it('starts the clock at the launch and runs it at CLOCK.hour s a game hour', async () => {
-    const sim = await Sim.create({ seed: 2 });
+    // From the office pool with no slipway, drifting out of it is the launch.
+    const sim = await Sim.create({ seed: 2, scenario: 'drift' });
     let ticks = 0;
     while (!sim.snapshot().post.launched && ticks++ < ticksFor(120)) sim.step(NEUTRAL);
     expect(sim.snapshot().post.launched).toBe(true);
     expect(sim.snapshot().post.phase).toBe('stretch');
     run(sim, ticksFor(CLOCK.hour));
     if (!sim.outcome) expect(sim.snapshot().post.hour).toBeCloseTo(CLOCK.start + 1, 1);
+    sim.dispose();
+  });
+
+  it('in the slipway the board stays open and the clock still until Use on the lever launches the raft', async () => {
+    const sim = await Sim.create({ seed: 2 });
+    expect(sim.scenario).toBe('run');
+    run(sim, ticksFor(10));
+    let post = sim.snapshot().post;
+    expect(post.launched).toBe(false);
+    expect(post.board).toBe('contracts');
+    expect(post.hour).toBe(CLOCK.start);
+    // The bear starts on the jetty within reach of the lever.
+    expect(sim.observe().bear.nearUsable).toBe('lever');
+    sim.step({ ...NEUTRAL, buttons: BTN.USE });
+    sim.step(NEUTRAL);
+    post = sim.snapshot().post;
+    expect(post.launched).toBe(true);
+    expect(post.board).toBeNull();
+    expect(sim.events.all.some((e) => e.type === 'launch')).toBe(true);
+    run(sim, ticksFor(CLOCK.hour / 2));
+    if (!sim.outcome) expect(sim.snapshot().post.hour).toBeCloseTo(CLOCK.start + 0.5, 1);
     sim.dispose();
   });
 

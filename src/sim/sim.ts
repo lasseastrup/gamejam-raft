@@ -1,41 +1,44 @@
 // The simulation: everything that decides what happens, stepped at 50 Hz from InputFrames. The page, the renderer,
 // the bots and the tools only read it (snapshot, observe, events) and feed it input.
-import { Bear, bearStart } from './bear/bear.ts';
+import { Bear, bearStart, type Builder } from './bear/bear.ts';
 import type { BearSnapshot } from './bear/types.ts';
-import { tillerUsable, type Usable } from './bear/usables.ts';
+import { leverUsable, tillerUsable, type Usable } from './bear/usables.ts';
 import { Cargo, type CargoSnapshot } from './cargo/cargo.ts';
 import { asin, cos, PI, wrapAngle } from './core/dmath.ts';
 import { EventLog, type SimEvent } from './core/events.ts';
-import { forwardOf, rotate, yawOfQuat } from './core/frames.ts';
+import { forwardOf, rotate, yawOf, yawOfQuat } from './core/frames.ts';
 import { Hasher } from './core/hash.ts';
 import { Rng } from './core/rng.ts';
 import { DT, secondsFor, ticksFor } from './core/time.ts';
 import { choiceOf, type InputFrame, quantize } from './input.ts';
 import type { Observation } from './observe.ts';
 import { buildBanks, buildBoulders, buildBridges, buildDams, buildDocks, buildIslands, buildStrainers } from './physics/banks.ts';
+import { buildBlocks, type PlacedBlock, placeBlocks } from './physics/blocks.ts';
 import { finishLine } from './post/map.ts';
 import { Post, type PostSnapshot } from './post/post.ts';
 import { type RunSummary, unlockSet } from './post/stamps.ts';
 import { initPhysics, RAPIER, type World } from './physics/rapier.ts';
 import { matrix, restDeckY } from './physics/water.ts';
-import { findSlot, poseOf, type Slot, type SlotRef } from './raft/build.ts';
+import { type Carried, check, findSlot, poseOf, type RaftPlan, type Slot, type SlotRef } from './raft/build.ts';
 import { emptyMotion, type Knock, motionOf, Wear } from './raft/damage.ts';
 import { Loose } from './raft/loose.ts';
 import { Raft } from './raft/raft.ts';
 import { BEAR } from './rules/bear.ts';
 import { GHOST_PROBE } from './rules/build.ts';
 import { PACKAGES } from './rules/cargo.ts';
-import { type BuildPiece, fullHp, isBuildPiece, PIECES } from './rules/pieces.ts';
+import { type BuildPiece, fullHp, isBuildPiece, isFloatPiece, PIECES } from './rules/pieces.ts';
 import { PILE } from './rules/post.ts';
 import { CELL, DAMAGE, LOOSE } from './rules/raft.ts';
 import { DRIFTWOOD } from './rules/river.ts';
 import { RUN } from './rules/run.ts';
 import { VIEW } from './rules/view.ts';
 import { GRAVITY, WATER_DENSITY } from './rules/world.ts';
-import { emptySample, type RiverField } from './river/field.ts';
+import { type CentrePoint, emptySample, type RiverField } from './river/field.ts';
 import { type Driftwood, generatedRiver, luckyDriftwood } from './river/generate.ts';
 import { HAND_MADE } from './river/sample.ts';
-import { DEFAULT_SCENARIO, scenario as findScenario, type ScenarioDriftwood, type ScriptStep } from './scenarios/index.ts';
+import {
+  DEFAULT_SCENARIO, scenario as findScenario, type Scenario, type ScenarioDriftwood, type ScriptStep,
+} from './scenarios/index.ts';
 import { deckOverhead } from './structures/bridges.ts';
 import { Slipway, type SlipwaySnapshot } from './structures/slipway.ts';
 
@@ -43,7 +46,11 @@ export type Outcome = 'finished' | 'timeout' | 'stuck' | 'sunk' | 'capsized' | '
 
 export interface SimOptions {
   seed: number;
-  scenario?: string;
+  /**
+   * A scenario by name, or (dev pages only: the bear playground's films) a Scenario of its own, which a replay cannot
+   * name and so cannot replay.
+   */
+  scenario?: string | Scenario;
   /**
    * Dev only (?ghost=log): show where this piece would snap if the bear held it at the right edge of the raft's bow
    * row, facing out (GHOST_PROBE in rules/build.ts). It changes nothing that happens.
@@ -53,11 +60,7 @@ export interface SimOptions {
   unlocks?: readonly string[];
 }
 
-/** A piece the bear has in its paws: what it is and the HP it has left. */
-export interface Carried {
-  piece: BuildPiece;
-  hp: number;
-}
+export type { Carried } from './raft/build.ts';
 
 /** What the renderer draws: plain data, safe to keep and interpolate between. */
 export interface Snapshot {
@@ -79,14 +82,15 @@ export interface Snapshot {
   ghost: Slot | null;
   /** The post office's slipway, on a run that starts there. */
   slipway: SlipwaySnapshot | null;
+  /** The scenario's fixed blocks (the bear's yard), as they stand: the same list every tick. */
+  blocks: readonly PlacedBlock[];
   /** Every package not lost, where it is in the world. */
   cargo: CargoSnapshot[];
   /** Loose pieces adrift: each its own body, its cells placed in its own frame (the raft's when it broke off). */
   loose: {
     id: number;
-    /** Its body's Rapier handle (the bear may stand on it), and whether the bear holds it. */
+    /** Its body's Rapier handle (the bear may stand on it). */
     handle: number;
-    held: boolean;
     p: [number, number, number];
     q: [number, number, number, number];
     cells: { i: number; j: number; x: number; z: number; kind: string; hp: number }[];
@@ -106,6 +110,9 @@ const under = emptySample();
 const at = { x: 0, y: 0, z: 0 };
 const where = { x: 0, z: 0 };
 const tmp = { x: 0, y: 0, z: 0 };
+/** The two ends of the view's chord down the river (turnView). */
+const chordFrom: CentrePoint = { x: 0, y: 0, z: 0, tx: 0, tz: -1 };
+const chordTo: CentrePoint = { x: 0, y: 0, z: 0, tx: 0, tz: -1 };
 /** The deck's up axis tipped past the capsize limit has a smaller upward part than this. */
 const CAPSIZE_UP = cos((RUN.capsizeDegrees * PI) / 180);
 const DEGREES = 180 / PI;
@@ -156,10 +163,14 @@ export class Sim {
   private nextLucky = 0;
   private readonly generated: ReturnType<typeof generatedRiver> | null;
   private readonly bear: Bear;
-  /** What Use reaches: the tiller, and later the slipway's lever and the mooring posts. */
+  /** What Use reaches: the tiller, the slipway's lever, and later the mooring posts. */
   private readonly usables: Usable[];
   private readonly rng: Rng;
   private viewYaw: number;
+  /** The scenario's fixed blocks, placed in the world (physics/blocks.ts). */
+  private readonly blocks: readonly PlacedBlock[];
+  /** The run never ends by itself (Scenario.endless). */
+  private readonly endless: boolean;
   private viewYawVel = 0;
   /** The buttons held last tick, so a press counts once. */
   private buttons = 0;
@@ -176,10 +187,11 @@ export class Sim {
 
   private constructor(options: SimOptions) {
     this.seed = options.seed >>> 0;
-    this.scenario = options.scenario ?? DEFAULT_SCENARIO;
+    const named = options.scenario ?? DEFAULT_SCENARIO;
+    const def = typeof named === 'string' ? findScenario(named) : named;
+    this.scenario = def.name;
     const unlocks = unlockSet(options.unlocks);
     this.unlocks = (options.unlocks ?? []).filter((id, k, all) => unlocks.has(id) && all.indexOf(id) === k);
-    const def = findScenario(this.scenario);
     const start = def.start;
     this.rng = new Rng(this.seed, 'sim');
     const generated = def.river ? null : generatedRiver(this.seed);
@@ -196,6 +208,9 @@ export class Sim {
     buildStrainers(this.world, this.river);
     buildBridges(this.world, this.river);
     buildDams(this.world, this.river);
+    this.blocks = def.blocks ? placeBlocks(this.river, def.blocks) : [];
+    buildBlocks(this.world, this.blocks);
+    this.endless = def.endless === true;
     // Big Pile: more on the slipway's starter pile.
     const pile = def.slipway ? [...def.slipway.pile, ...(unlocks.has('pile') ? PILE.map((piece) => ({ piece })) : [])] : [];
     this.slipway = def.slipway ? new Slipway(this.world, this.river, def.slipway, pile) : null;
@@ -217,7 +232,9 @@ export class Sim {
     const mirror = nearDock !== null && nearDock.side < 0 ? -1 : 1;
     const spot = start.bear ? { ...start.bear, x: start.bear.x * mirror } : bearStart(this.raft);
     const swimming = start.bear?.swimming === true;
-    if (!swimming) this.raft.carry(BEAR.mass, spot.x, spot.z, BEAR.inertiaAlong);
+    // A run that starts in the slipway starts with the bear on the jetty, by the pile.
+    const ashore = start.ashore ? this.ashoreAt(start.ashore) : this.slipway && !start.bear ? this.slipway.bearStart() : null;
+    if (!swimming && !ashore) this.raft.carry(BEAR.mass, spot.x, spot.z, BEAR.inertiaAlong);
     for (const [i, j] of start.nets ?? []) this.raft.addNet(this.raft.slot(i, j));
     const loads = start.cargo ?? [];
     const cargoKg = loads.reduce((kg, l) => kg + PACKAGES[l.kind].mass, 0);
@@ -255,7 +272,11 @@ export class Sim {
       startS: s0,
       bear: spot,
     });
-    this.usables = [tillerUsable(this.raft), ...this.post.usables()];
+    // The slipway's lever launches through Sim.launch, as the scenario's script does: the post office's board closes
+    // and the clock starts there (sim/post).
+    this.usables = [tillerUsable(this.raft)];
+    if (this.slipway) this.usables.push(leverUsable(this.slipway, () => this.launch()));
+    this.usables.push(...this.post.usables());
     this.bear = new Bear({
       world: this.world,
       raft: this.raft,
@@ -266,12 +287,12 @@ export class Sim {
       events: this.events,
       seed: this.seed,
       tick: () => this.tick,
-      placePiece: null,
+      build: this.builder(),
       throwTarget: (from, v, own) => this.post.aim(from, v, own),
       mods: this.post.bearMods,
       overhead: (x, y, z, height, radius) => deckOverhead(this.river, x, y, z, height, radius),
-    }, spot.x, spot.z, swimming);
-    this.viewYaw = heading;
+    }, spot.x, spot.z, swimming, ashore);
+    this.viewYaw = this.viewTarget();
     this.raftS = s0;
     this.tendAfloat();
     this.events.push({ tick: 0, type: 'start', scenario: this.scenario, seed: this.seed });
@@ -294,7 +315,6 @@ export class Sim {
     this.runScript();
     this.raft.water.apply(body, this.river);
     for (const l of this.loose) {
-      if (l.held) continue;
       l.water.apply(l.body, this.river);
       l.hold();
     }
@@ -424,15 +444,11 @@ export class Sim {
     const t = this.raft.body.translation();
     const range = LOOSE.range * LOOSE.range;
     for (let k = this.loose.length - 1; k >= 0; k--) {
-      if (this.loose[k].held) continue;
       const p = this.loose[k].body.translation();
       const dx = p.x - t.x, dz = p.z - t.z;
       if (!(dx * dx + dz * dz <= range)) this.dropLoose(k);
     }
-    for (let k = 0; this.loose.length > LOOSE.most && k < this.loose.length; ) {
-      if (this.loose[k].held) k++;
-      else this.dropLoose(k);
-    }
+    while (this.loose.length > LOOSE.most) this.dropLoose(0);
   }
 
   private dropLoose(k: number): void {
@@ -451,13 +467,29 @@ export class Sim {
     return at;
   }
 
-  private turnView(): void {
+  /**
+   * Where the view wants to face (rules/view.ts): along the chord from the centreline at the raft to the centreline
+   * further down the river, further the faster the raft goes, so it leans into a bend before the raft is in it.
+   */
+  private viewTarget(): number {
     const t = this.deck();
     this.river.sample(t.x, t.z, sample, this.raft.water.segment);
-    const target = this.river.heading(sample.s + VIEW.lookAhead);
-    const err = wrapAngle(target - this.viewYaw);
+    const v = this.raft.body.linvel();
+    const reach = VIEW.reach + VIEW.reachPerSpeed * Math.sqrt(v.x * v.x + v.z * v.z);
+    const a = this.river.centre(sample.s, chordFrom);
+    const b = this.river.centre(sample.s + reach, chordTo);
+    const dx = b.x - a.x, dz = b.z - a.z;
+    // At the river's very end the chord is too short to point anywhere: the river's own heading there.
+    return dx * dx + dz * dz > 1 ? yawOf(dx, dz) : this.river.heading(sample.s);
+  }
+
+  /** Turns the view toward its target through a critically damped spring, never faster than VIEW.maxTurn. */
+  private turnView(): void {
+    const err = wrapAngle(this.viewTarget() - this.viewYaw);
     const w = VIEW.turnRate;
+    const cap = (VIEW.maxTurn * PI) / 180;
     this.viewYawVel += (w * w * err - 2 * w * this.viewYawVel) * DT;
+    this.viewYawVel = Math.max(-cap, Math.min(cap, this.viewYawVel));
     this.viewYaw = wrapAngle(this.viewYaw + this.viewYawVel * DT);
   }
 
@@ -489,6 +521,8 @@ export class Sim {
         return dx * dx + dz * dz < wp.reach * wp.reach;
       });
     this.slowTicks = speed < RUN.stuckSpeed && !held ? this.slowTicks + 1 : 0;
+    // A place to play (the bear's yard) goes on for as long as it is played.
+    if (this.endless) return;
     if (this.slowTicks >= ticksFor(RUN.stuckSeconds)) return this.end('stuck');
     if (this.tick >= ticksFor(RUN.maxSeconds)) return this.end('timeout');
   }
@@ -518,13 +552,13 @@ export class Sim {
       },
       ghost: this.ghost(),
       slipway: this.slipway ? this.slipway.snapshot() : null,
+      blocks: this.blocks,
       cargo: this.cargo.draw(),
       loose: this.loose.map((l) => {
         const lt = l.body.translation(), lq = l.body.rotation();
         return {
           id: l.id,
           handle: l.body.handle,
-          held: l.held,
           p: [lt.x, lt.y, lt.z],
           q: [lq.x, lq.y, lq.z, lq.w],
           cells: l.hull.cells.map((c, k) => ({ i: c.i, j: c.j, x: c.x, z: c.z, kind: c.kind, hp: share(l.hp[k], c.kind) })),
@@ -591,6 +625,7 @@ export class Sim {
       },
       bear,
       tiller: { x: raft.tiller.grip.x, z: raft.tiller.grip.z, fx: raft.tiller.fx, fz: raft.tiller.fz },
+      build: this.observeBuild(),
       afloat: this.afloatNear(mx, mz),
       cargo: this.cargo.observe(),
       viewYaw: this.viewYaw,
@@ -663,7 +698,6 @@ export class Sim {
     }
     this.cargo.hash(h);
     this.bear.hash(h);
-    for (const l of this.loose) h.num(l.held ? 1 : 0);
     this.post.hash(h);
     if (this.lucky) h.num(this.nextLucky);
     return h.nums(this.rng.state()).str(this.outcome ?? '').digest();
@@ -675,7 +709,80 @@ export class Sim {
    * slot in reach nearest where it looks, else the best refused one (valid false, with the reason), else null.
    */
   findSlot(piece: BuildPiece, at: { x: number; z: number }, facing: number): Slot | null {
-    return this.raft.findSlot(piece, at, facing);
+    return findSlot(this.plan(), piece, at, facing);
+  }
+
+  /** What the building rules need to know: the raft's plan, and the jetty beside it while the slip holds it. */
+  private plan(): RaftPlan {
+    const plan = this.raft.plan();
+    plan.jetty = this.slipway ? this.slipway.jettySide : null;
+    return plan;
+  }
+
+  /** A spot ashore (ScenarioStart.ashore) in the world: its point on the top there and the yaw it faces. */
+  private ashoreAt(spot: { s: number; d: number; top: number; yaw: number }): { x: number; y: number; z: number; yaw: number } {
+    const c = this.river.centre(spot.s);
+    return { x: c.x - c.tz * spot.d, y: c.y + spot.top, z: c.z + c.tx * spot.d, yaw: this.river.heading(spot.s) + spot.yaw };
+  }
+
+  /**
+   * The slot the bear would build `piece` into from where it stands and the way it faces now (findSlot from its feet,
+   * in the raft's frame wherever it stands, the jetty too): where the ghost shows it.
+   */
+  private bearSlot(piece: BuildPiece): Slot | null {
+    const q = this.raft.body.rotation(), t = this.raft.body.translation();
+    const feet = this.bear.body.feet;
+    rotate({ x: -q.x, y: -q.y, z: -q.z, w: q.w }, feet.x - t.x, feet.y - t.y, feet.z - t.z, tmp);
+    return findSlot(this.plan(), piece, { x: tmp.x, z: tmp.z }, wrapAngle(this.bear.body.yaw - yawOfQuat(q)));
+  }
+
+  /**
+   * What the bear's paws do with pieces (bear/bear.ts Builder). A piece in its paws has no body: taken up, it leaves
+   * the pile or the river; built in, laid back or set down, it comes back as a cell, a pile piece or a loose piece.
+   */
+  private builder(): Builder {
+    return {
+      pile: () => (this.slipway ? this.slipway.lying() : []),
+      takeFromPile: (spot) => {
+        const k = this.slipway ? this.slipway.onSpot(spot) : -1;
+        return k >= 0 ? this.takeFromPile(k) : null;
+      },
+      takeAfloat: (id) => this.takeAfloat(id),
+      build: (piece) => {
+        const slot = this.bearSlot(piece.piece);
+        return slot !== null && slot.valid && this.place(piece.piece, piece.hp, slot) !== null;
+      },
+      putBack: (piece, bear) => this.slipway !== null && this.slipway.byPile(bear.body.feet.x, bear.body.feet.z) &&
+        this.putOnPile(piece.piece, piece.hp),
+      drop: (piece, at, yaw, v) => {
+        if (!isFloatPiece(piece.piece) || this.outcome || this.disposed) return false;
+        this.river.sample(at.x, at.z, sample);
+        this.loose.push(Loose.setDown(this.world, this.looseIds++, piece.piece, piece.hp, at, yaw, v, sample.segment));
+        this.events.push({ tick: this.tick, type: 'drop', piece: piece.piece, hp: round1(piece.hp) });
+        return true;
+      },
+    };
+  }
+
+  /** For bots: the slip, the lever, the ghost and the raft's cells (observe.ts BuildObservation). */
+  private observeBuild(): Observation['build'] {
+    const held = this.slipway !== null && this.slipway.held;
+    let lever: Observation['build']['lever'] = null;
+    if (this.slipway && held) {
+      const foot = this.slipway.leverFoot({ x: 0, y: 0, z: 0 });
+      const q = this.raft.body.rotation(), t = this.raft.body.translation();
+      rotate({ x: -q.x, y: -q.y, z: -q.z, w: q.w }, foot.x - t.x, foot.y - t.y, foot.z - t.z, tmp);
+      lever = { x: foot.x, z: foot.z, rx: tmp.x, rz: tmp.z };
+    }
+    return {
+      held,
+      scripted: this.script.length > 0,
+      lever,
+      ghost: this.bear.item?.piece ? this.bearSlot(this.bear.item.piece.piece) : null,
+      cells: this.raft.hull.cells.map((c) => ({ i: c.i, j: c.j, x: c.x, z: c.z, kind: c.kind })),
+      jetty: this.slipway ? this.slipway.jettySide : null,
+      pile: this.slipway ? this.slipway.lying().map((p) => ({ spot: p.spot, piece: p.piece, x: p.x, z: p.z })) : [],
+    };
   }
 
   /**
@@ -685,7 +792,10 @@ export class Sim {
    */
   place(piece: BuildPiece, hp: number, slot: SlotRef): Slot | null {
     if (this.outcome || this.disposed) return null;
-    const placed = this.raft.place(piece, hp, { i: slot.i, j: slot.j, side: slot.side });
+    const ref = { i: slot.i, j: slot.j, side: slot.side };
+    // The raft's own rules, and in the slip the jetty beside it.
+    if (check(this.plan(), piece, ref).reason) return null;
+    const placed = this.raft.place(piece, hp, ref);
     if (!placed) return null;
     if (placed.regrid) this.wear.regrid(placed.regrid, this.raft.pieces.length);
     this.built++;
@@ -758,13 +868,18 @@ export class Sim {
     }
   }
 
-  /** Dev: where SimOptions.ghost's piece would snap, held at the right edge of the bow row, facing out to the right. */
+  /**
+   * Where the piece in the bear's paws would go from its pose (green or red), else, for the dev ghost
+   * (SimOptions.ghost), where that piece would snap held at the right edge of the bow row, facing out to the right.
+   */
   private ghost(): Slot | null {
+    const carried = this.bear.item?.piece;
+    if (carried) return this.bearSlot(carried.piece);
     if (!this.ghostPiece) return null;
     let bow = this.raft.hull.cells[0];
     for (const c of this.raft.hull.cells) if (c.j < bow.j || (c.j === bow.j && c.i > bow.i)) bow = c;
     const at = { x: bow.x + CELL.size / 2 - GHOST_PROBE.inset, z: bow.z };
-    return findSlot(this.raft.plan(), this.ghostPiece, at, -PI / 2);
+    return findSlot(this.plan(), this.ghostPiece, at, -PI / 2);
   }
 
   /** The raft's forward direction, for bots and the camera. */

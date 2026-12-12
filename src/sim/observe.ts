@@ -2,6 +2,7 @@
 // alone and answer with an InputFrame, exactly as a person would.
 import type { BearObservation } from './bear/types.ts';
 import type { PostObservation } from './post/post.ts';
+import type { Slot } from './raft/build.ts';
 import type { RiverField } from './river/field.ts';
 
 export interface RaftObservation {
@@ -44,7 +45,25 @@ export interface RaftObservation {
 
 export type { BearObservation, GrabbableObservation } from './bear/types.ts';
 
-/** A piece afloat besides the raft: driftwood, or cells broken off it. */
+/** Building: the slipway's slip and lever, where the piece in the bear's paws would go, and the raft's cells. */
+export interface BuildObservation {
+  /** The slipway's slip holds the raft (the lever not pulled yet). */
+  held: boolean;
+  /** The scenario builds the raft and pulls the lever itself (slipway-build): bots leave the post office to it. */
+  scripted: boolean;
+  /** The lever's foot, in the world and in the raft's frame, while the raft is held; else null. */
+  lever: { x: number; z: number; rx: number; rz: number } | null;
+  /** Where Grab would build the piece in the bear's paws, from where it stands and faces, and whether it may; else null. */
+  ghost: Slot | null;
+  /** The raft's cells, each's middle in its own frame (x right, z toward the stern). */
+  cells: { i: number; j: number; x: number; z: number; kind: string }[];
+  /** The raft's side against the jetty while held (-1 left, 1 right), where it may not grow; else null. */
+  jetty: -1 | 1 | null;
+  /** What lies on the slipway's pile, each where it lies in the world (spot: its id among the grabbables); else empty. */
+  pile: { spot: number; piece: string; x: number; z: number }[];
+}
+
+/** A piece afloat besides the raft: driftwood, cells broken off it, or a piece the bear set down. */
 export interface AfloatObservation {
   id: number;
   /** The middle of its cells, in the world, and how far that is from the raft's middle (m). */
@@ -54,8 +73,8 @@ export interface AfloatObservation {
   cells: number;
   /** Its first cell's piece: log, barrel or deck. */
   kind: string;
-  /** Broken off the raft, or driftwood. */
-  from: 'raft' | 'river';
+  /** Broken off the raft, driftwood, or set down by the bear. */
+  from: 'raft' | 'river' | 'bear';
   /** Driftwood still waiting in the slack water for the raft to draw near. */
   snagged: boolean;
 }
@@ -79,7 +98,10 @@ export interface CargoObservation {
   wet: number;
 }
 
-/** The tiller: where its grip is (raft frame), and the water's push on its blade last tick (N, raft frame). */
+/**
+ * The tiller: where the bear stands to work it (raft frame: forward of the post and to its right, TILLER.grip), and the
+ * water's push on its blade last tick (N, raft frame).
+ */
 export interface TillerObservation {
   x: number;
   z: number;
@@ -95,6 +117,7 @@ export interface Observation {
   /** The bear: its state, where it is, in the water or not, what it carries and what it could grab (bear/types.ts). */
   bear: BearObservation;
   tiller: TillerObservation;
+  build: BuildObservation;
   /** Everything afloat the sim keeps besides the raft (within LOOSE.range of it), nearest first. */
   afloat: AfloatObservation[];
   /** Every package the run started with. */
