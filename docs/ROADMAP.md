@@ -10,7 +10,7 @@ milestone starts or ends.
 | M2 | The bear | built 2026-12-12 and merged into main: the bear built and checked, its animation runtime, the playground, the debug menu and filmstrips, and the controller (`src/sim/bear`). Still to do: the playground and films on the real controller instead of the stand-in mover, then the owner gate (see below) |
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
 | M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main. Still to do: the bear's model in the game, Grab and Use wired to building and the slipway's lever, streaming chunks and the river camera |
-| M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass (see below) |
+| M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass; contracts, deliveries, mooring, the landing's counter (boons, shop, contracts), the summary, stamps and unlocks, and the courier bot, whose harbour rate (83 %) is above its band (see below) |
 | M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes, merged into main |
 | M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play (see below); a real phone still to check |
 
@@ -371,6 +371,28 @@ after the first input, the longest piece 20 ms slowed. Records (best distance, b
 harbour) count the player's own runs. Still to come: restyling the contract board, shop, boon pick and summary when
 they land (`ui.coin` and `ui.stamp` sounds wait for them), music, and listening on a real phone.
 
+**Progress (2026-12-12): the run's loop and the courier.** A run is now a courier's day (`src/sim/post/`, numbers
+in `src/sim/rules/post.ts`). At the post office the bear takes 3 of 5 contracts (letters, parcels and fragile
+packages for named recipients at docks downstream), their packages on the deck; the launch starts the clock at
+07:00, 70 s a game hour, and the sky follows it. Throwing a package into a dock's basket pays × 1.5, onto its deck ×
+1, both × its condition; a throw near a basket bends into it, and a dock passed by 15 m fails its contract. Use at a
+dock's post ties the raft up (the line holds it, and the stuck rule spares it) and Use casts off. At each landing,
+tying up at the trading post opens a counter: one of three boons (the 8 of §7), a seeded shop whose pieces are built
+in at once, and new contracts. The run ends at the harbour with a summary: deliveries, pay, coins, the river as a
+strip with where it ended, and stamps by §7's rules, which buy 6 unlocks between runs (Piggy Bank, Busy Board,
+Cooper, Big Pile, Smithy, Otter Lore) kept in the save. Picks are `InputFrame.choice`, recorded and replayed
+(SIM_VERSION 16); the boards, the ledger (clock, coins, what is owed) and the summary are plain screens through
+`MenuNav` (`src/ui/screens.ts`, `board.ts`, `shop.ts`, `boons.ts`, `summary.ts`), to be restyled. The courier bot
+(`bots/courier.ts`) plays all of it: it steers like the helmsman (`bots/helm.ts`), throws at docks as it passes,
+moors for fragile goods, the harbour and the trading posts, shops and picks boons. Scenarios `dock-throw`, `mooring`
+and `landing`, 13 tests. Over 200 rivers the idle bot sinks within stretch 2 on 95 % and the helmsman reaches stretch
+3 on 95 % (both targets hold); the courier reaches the harbour on 83 %, with 3.3 deliveries a run (2.8 into the
+basket) and 16 stamps, above its 30–60 % band: the loop adds little danger of its own (late arrivals count), so the
+courier fares nearly as the helmsman does, and the band waits on harder rivers (M5) or a harder night
+([DECISIONS](DECISIONS.md#the-runs-loop-2026-12-12-m4)). Not yet: carrying packages from the post office's jetty
+(the game agent's slipway), heavy, perishable, live and express packages, the courier catching driftwood and
+patching holes, and floating crates.
+
 **Owner gate: a full run is fun.**
 
 ### M5: Roguelike variety
@@ -411,7 +433,7 @@ the rest of its river, so the meadow looked as wooded as the gorge: the props no
 It also let the idle bot through stretch 2 on 7 % of rivers, until the marsh and the misty canyon got more bends
 (and the canyon more rock gardens). Over 200 rivers the idle bot fails within stretch 2 on 95 % and the helmsman
 reaches stretch 3 on 95 % (the harbour on 93 %); the invariants hold. Six gallery shots, one a biome (26 in all),
-and four tests. SIM_VERSION 16. Still to come for M5: weather, five stretches and common forks, events, otters,
+and four tests. SIM_VERSION 17, with M4's deliveries merged in. Still to come for M5: weather, five stretches and common forks, events, otters,
 boons, pieces and packages, postcards and the daily seed, and the balance over 300 rivers.
 
 ### M6: Polish

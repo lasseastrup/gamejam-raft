@@ -11,6 +11,9 @@ import type { EndNote, Hud } from '../ui/hud.ts';
 import type { Loading } from '../ui/loading.ts';
 import { painted } from '../ui/loading.ts';
 import { MenuNav } from '../ui/nav.ts';
+import { RunScreens } from '../ui/screens.ts';
+import { bankRun, ownedUnlocks } from '../ui/stamps.ts';
+import { summaryBlock } from '../ui/summary.ts';
 import { keycap, SettingsScreen } from '../ui/settings.ts';
 import { randomSeed, TitleScreen } from '../ui/title.ts';
 import { actionOfKey } from './bindings.ts';
@@ -48,6 +51,8 @@ export class App {
   readonly nav: MenuNav;
   readonly title: TitleScreen;
   readonly settings: SettingsScreen;
+  /** The run's boards (contracts, the landing's counter) and the ledger in the corner. */
+  readonly runScreens: RunScreens;
   /** A tool used window.__game: the run is not the player's (no records, no pausing when the tab hides). */
   toolTouched = false;
   scene: Scene = 'loading';
@@ -86,6 +91,8 @@ export class App {
       install: () => void install(),
     });
     this.settings = new SettingsScreen(o.ui, { save: this.save, nav: this.nav, input: this.input, tiers: o.tiers, installHelp: installHelp() });
+    this.runScreens = new RunScreens(o.ui, this.nav);
+    this.runScreens.onChoose = (code) => this.game.choose(code);
 
     this.hud.actions = {
       resume: () => this.resume(),
@@ -100,6 +107,12 @@ export class App {
       mute: () => this.toggleMute(),
     };
     this.hud.endNote = () => this.note;
+    // The run's summary on the postcard; on the player's own run, with the unlocks its stamps may buy.
+    this.hud.endExtra = () => {
+      const sim = this.game.sim;
+      if (!sim) return null;
+      return summaryBlock(sim.summary(), this.playersRun() ? this.save : null, () => this.audio.play('ui.stamp'));
+    };
     this.hud.glyph = (a) => keycap(this.input.device, a, this.input.keys, this.input.pad, this.settings.keyLayout);
     this.input.onPause = () => this.togglePause();
     this.input.onRestart = () => {
@@ -192,7 +205,7 @@ export class App {
     this.game.loop.paused = true;
     try {
       await this.loading.veil('Carving the river…');
-      await this.game.reset({ seed, scenario: this.params.scenario, bot: this.params.bot, ghost: this.params.ghost });
+      await this.game.reset({ seed, scenario: this.params.scenario, bot: this.params.bot, ghost: this.params.ghost, unlocks: this.unlocks() });
       this.game.draw();
       await painted();
       this.loading.hide();
@@ -202,6 +215,11 @@ export class App {
     } finally {
       this.busy = false;
     }
+  }
+
+  /** What the save's stamps bought, for the next run; none on a page a tool drives, so its runs are the same everywhere. */
+  unlocks(): string[] {
+    return this.params.driven || this.toolTouched ? [] : ownedUnlocks(this.save.data);
   }
 
   private go(): void {
@@ -251,16 +269,18 @@ export class App {
       this.recorded = sim;
       this.recordEnd(sim);
     }
+    // A board is open: the player picks on its screen, unless a bot or a replay drives or another menu is up.
+    const picking = this.playersRun() && !sim.outcome && !this.title.open && !this.busy;
+    this.runScreens.update(game.next.post, sim.observe(), picking);
   }
 
   private recordEnd(sim: Sim): void {
     this.note = { newBest: false };
     if (!this.playersRun()) return;
-    const obs = sim.observe();
-    const finished = sim.outcome === 'finished';
-    const haul = finished ? obs.cargo.filter((c) => c.where === 'aboard' && c.condition > 0).length : 0;
+    // The records and the run's stamps (ui/stamps.ts), before the postcard shows them.
     const hadRuns = this.save.data.records.runs > 0;
-    const best = this.save.recordRun({ distance: obs.raft.s, haul, finished });
+    const best = bankRun(this.save, sim.summary());
+    if (sim.summary().stamps.total > 0) this.audio.play('ui.coin');
     this.note = { newBest: best && hadRuns };
   }
 

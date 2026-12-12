@@ -767,3 +767,12 @@ export function generatedRiver(seed: number): GeneratedRiver {
   }
   return found;
 }
+
+/**
+ * More driftwood for the Lucky Current boon (rules/post.ts): the same rules drawn again from their own stream, every
+ * other piece of that, none where the river's own lies, so a run with the boon finds half as much again.
+ */
+export function luckyDriftwood(river: GeneratedRiver): Driftwood[] {
+  const more = driftwood(new Rng(river.seed, 'river:lucky'), river.segments, river.river);
+  return more.filter((d, k) => k % 2 === 0 && !river.driftwood.some((o) => near(o.s, o.d, d.s, d.d, DRIFTWOOD.spacing)));
+}

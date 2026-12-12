@@ -41,6 +41,13 @@ import { BEAR_STATES } from './types.ts';
 import type { Usable } from './usables.ts';
 import { isDeep, type WaterAt, WaterProbe } from './water.ts';
 
+/** What boons change about the bear (sim/post): its reach, its throw's range and its pace, as factors (1 for none). */
+export interface BearMods {
+  reach: number;
+  throwRange: number;
+  speed: number;
+}
+
 /** What the bear lives among: the sim hands this over once, and the lists in it stay current. */
 export interface BearWorld {
   readonly world: World;
@@ -60,8 +67,13 @@ export interface BearWorld {
    * the piece down.
    */
   placePiece: ((piece: Loose, bear: Bear) => boolean) | null;
-  /** A throw's velocity bent to land in a basket (later), or null to leave it as thrown. */
-  throwTarget: ((from: Vec3, v: Vec3) => Vec3 | null) | null;
+  /**
+   * A throw bent to land in a basket (sim/post/aim.ts): from where the package leaves, the throw relative to the bear
+   * and the bear's own velocity, the world velocity to give it, or null to leave it as thrown.
+   */
+  throwTarget: ((from: Vec3, v: Vec3, own: Vec3) => Vec3 | null) | null;
+  /** The boons' factors on the bear; none if absent. The sim's object, which changes as boons are picked. */
+  readonly mods?: BearMods;
   /**
    * What is overhead where it stands: the low bridge whose deck the capsule from feet (x, y, z) up `height` m and
    * `radius` m thick reaches into from below, with the river's heading (tx, tz) there, or null.
@@ -414,7 +426,7 @@ export class Bear {
 
   /** m/s at full stick: run speed, building to top speed with full stick held; slower under a heavy load or wading. */
   pace(): number {
-    let v = BEAR.runSpeed + ((BEAR.topSpeed - BEAR.runSpeed) * this.build) / BEAR.buildTime;
+    let v = (BEAR.runSpeed + ((BEAR.topSpeed - BEAR.runSpeed) * this.build) / BEAR.buildTime) * (this.w.mods?.speed ?? 1);
     if (this.item && this.carry === 'heavy') v *= CARRY.heavySpeed;
     if (this.wading) v *= SWIM.wadeSpeed;
     return v;
@@ -812,11 +824,16 @@ export class Bear {
     if (!item?.pkg) return;
     this.holdItem();
     const v = throwVelocity(this.aim, this.body.yaw);
+    // Strong Arm: the same arc reaches further, its range going as the speed squared.
+    const k = Math.sqrt(this.w.mods?.throwRange ?? 1);
+    v.x *= k;
+    v.y *= k;
+    v.z *= k;
     const own = this.velocity(tmp);
     let fly = { x: own.x + v.x, y: own.y + v.y, z: own.z + v.z };
     if (this.w.throwTarget) {
       const at = item.pkg.collider!.translation();
-      fly = this.w.throwTarget({ x: at.x, y: at.y, z: at.z }, fly) ?? fly;
+      fly = this.w.throwTarget({ x: at.x, y: at.y, z: at.z }, v, { x: own.x, y: own.y, z: own.z }) ?? fly;
     }
     this.w.cargo.letGo(item.pkg, fly, false);
     this.item = null;
@@ -848,6 +865,8 @@ export class Bear {
     const ahead = cos((CARRY.ahead * PI) / 180);
     const swim = this.state === 'swim';
     const midY = feet.y + BEAR.height / 2;
+    // Sticky Paws reaches further.
+    const far = this.w.mods?.reach ?? 1;
     for (const p of this.w.cargo.packages) {
       if (p.where === 'lost' || p.where === 'carried' || !p.collider) continue;
       const t = p.collider.translation();
@@ -860,9 +879,9 @@ export class Bear {
         const dy = t.y - midY;
         reach = Math.sqrt(side * side + dy * dy) - p.half.y <= DIVE.catchReach;
       } else if (swim) {
-        reach = side <= CARRY.swimReach && Math.abs(t.y - (this.wet?.surface ?? feet.y)) < 1.2;
+        reach = side <= CARRY.swimReach * far && Math.abs(t.y - (this.wet?.surface ?? feet.y)) < 1.2;
       } else {
-        reach = side <= CARRY.reach && t.y > feet.y - 0.6 && t.y < feet.y + 1.6;
+        reach = side <= CARRY.reach * far && t.y > feet.y - 0.6 && t.y < feet.y + 1.6;
       }
       const front = flat < 1e-6 || (dx * f.x + dz * f.z) / flat >= ahead;
       out.push({ kind: 'package', id: p.id, x: t.x, z: t.z, distance: side, inReach: reach, ahead: front });
@@ -877,8 +896,8 @@ export class Bear {
       const side = Math.max(0, flat - 0.5);
       let reach: boolean;
       if (diving) reach = side <= DIVE.catchReach && Math.abs(y - midY) < 1.2;
-      else if (swim) reach = side <= CARRY.swimReach;
-      else reach = side <= CARRY.pieceReach && y > feet.y - 1.5 && y < feet.y + 1;
+      else if (swim) reach = side <= CARRY.swimReach * far;
+      else reach = side <= CARRY.pieceReach * far && y > feet.y - 1.5 && y < feet.y + 1;
       const front = flat < 1e-6 || (dx * f.x + dz * f.z) / flat >= ahead;
       out.push({ kind: 'piece', id: l.id, x: m.x, z: m.z, distance: side, inReach: reach, ahead: front });
     }
@@ -940,7 +959,7 @@ export class Bear {
     this.away = 0;
     const v = this.velocity(tmp2);
     if (this.item) this.letGo(v.x, v.y, v.z);
-    const left = this.w.cargo.packages.filter((p) => p.where !== 'lost');
+    const left = this.w.cargo.packages.filter((p) => p.where !== 'lost' && p.where !== 'delivered');
     const fee = left.length > 0 ? left[this.heron.int(0, left.length)] : null;
     const tick = this.w.tick();
     if (fee) this.w.cargo.take(fee.id, tick, this.w.events);
@@ -1044,6 +1063,7 @@ export class Bear {
       wz: b.feet.z,
       x: lx,
       z: lz,
+      yaw: b.yaw,
       speed: Math.sqrt(this.rel.x * this.rel.x + this.rel.z * this.rel.z),
       onRaft,
       inWater: this.wet !== null,

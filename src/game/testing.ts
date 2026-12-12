@@ -6,6 +6,8 @@ import { BOTS } from '../sim/bots/index.ts';
 import { ticksFor } from '../sim/core/time.ts';
 import type { InputFrame } from '../sim/input.ts';
 import type { BearObservation, CargoObservation, RaftObservation } from '../sim/observe.ts';
+import type { PostSnapshot } from '../sim/post/post.ts';
+import type { RunSummary } from '../sim/post/stamps.ts';
 import { type Replay, replayIn, SIM_VERSION } from '../sim/replay.ts';
 import { SCENARIOS } from '../sim/scenarios/index.ts';
 import { capturedErrors, capturedWarnings } from './errors.ts';
@@ -25,6 +27,10 @@ export interface GameState {
   raft: RaftObservation;
   bear: BearObservation;
   cargo: CargoObservation[];
+  /** The run's loop: phase, clock, coins, the open board and its offers, contracts, boons, mooring. */
+  post: PostSnapshot;
+  /** Once the run has ended, its summary (deliveries, pay, stamps, where it ended). */
+  summary: RunSummary | null;
   viewYaw: number;
   riverLength: number;
   events: { tick: number; type: string; [key: string]: unknown }[];
@@ -48,7 +54,9 @@ export interface GameApi {
   advance(seconds: number): GameState;
   speed(x?: number): number;
   hold(input: Partial<InputFrame>, ticks: number): void;
-  reset(options?: { seed?: number; scenario?: string; bot?: string | null }): Promise<GameState>;
+  /** A pick on the open board (sim/input.ts CHOICE: CONTRACT + i, SHOP + i, BOON + i, DONE), sent with the next tick. */
+  choose(code: number): void;
+  reset(options?: { seed?: number; scenario?: string; bot?: string | null; unlocks?: string[] }): Promise<GameState>;
   setTime(hours: number): void;
   /** Changes one look number live (src/render/look.ts); returns the new value. */
   tune(key: string, value: number): number;
@@ -78,7 +86,8 @@ declare global {
 
 function frameOf(input: Partial<InputFrame> | undefined): InputFrame | undefined {
   if (!input) return undefined;
-  return { mx: input.mx ?? 0, my: input.my ?? 0, buttons: input.buttons ?? 0, aim: input.aim ?? 0 };
+  const frame: InputFrame = { mx: input.mx ?? 0, my: input.my ?? 0, buttons: input.buttons ?? 0, aim: input.aim ?? 0 };
+  return input.choice ? { ...frame, choice: input.choice } : frame;
 }
 
 export function installTestApi(game: Game, restartSeed: () => number, ready: Promise<void>): GameApi {
@@ -103,6 +112,8 @@ export function installTestApi(game: Game, restartSeed: () => number, ready: Pro
       raft: obs.raft,
       bear: obs.bear,
       cargo: obs.cargo,
+      post: game.next?.post ?? s.snapshot().post,
+      summary: s.outcome ? s.summary() : null,
       viewYaw: obs.viewYaw,
       riverLength: s.river.length,
       events: s.events.all.slice(-20).map((e) => ({ ...e })),
@@ -144,17 +155,22 @@ export function installTestApi(game: Game, restartSeed: () => number, ready: Pro
     hold(input, ticks) {
       game.hold(frameOf(input)!, ticks);
     },
+    choose(code) {
+      game.choose(code);
+    },
     async reset(options = {}) {
       const s = game.sim;
       await game.reset({
         seed: options.seed ?? restartSeed(),
         scenario: options.scenario ?? s?.scenario ?? 'drift',
         bot: options.bot === undefined ? null : options.bot,
+        unlocks: options.unlocks ?? [],
       });
       game.draw();
       return state();
     },
     setTime(hours) {
+      game.skyClock = false;
       game.view.setTime(hours);
       game.draw();
     },

@@ -91,6 +91,35 @@ superseded, in [archive/](archive/). Where they disagreed, the choice and the re
 - **Settings keep in one versioned save** (`src/game/save.ts`) with records, stamps and unlocks, so one migration
   path covers everything a player keeps.
 
+## The run's loop (2026-12-12, M4)
+
+- **Packages go on the deck when a contract is taken**, in a net with room if there is one, else on a free spot
+  (`post/contracts.ts deckSpot`). The design has the bear carry them from the post office's jetty; that waits for the
+  game agent's post office, and the deck is what the rest of the loop needs.
+- **Launching ends the post office.** The slipway's lever (`Sim.launch`) launches; where there is no slipway, the
+  raft leaving the office pool does. The office board closes then, and the clock starts at 07:00.
+- **Picks are inputs.** A board pick is `InputFrame.choice` (`CHOICE` codes), so replays repeat them and bots and
+  people pick the same way; while a board is open the page holds the bear still, and the sim runs on (the clock runs
+  at a landing, as designed).
+- **Delivery rules.** Only a package coming to rest inside the basket's cylinder counts as a basket throw (×1.5);
+  resting on the dock's deck is ×1; a package left on a dock it is not for just lies there. A contract fails as
+  `missed` once its dock is 15 m behind the raft. A throw within 20° and half its range of a basket bends into it.
+- **Mooring.** The line reaches 3 m from the post (a throw of a rope, not an arm's reach); a spring holds the raft at
+  the pose it tied up in, and the stuck rule spares it. Tying up at the harbour with nothing owed there ends the run
+  as `finished`; the run also finishes 8 m past the harbour pier's end, so the last deliveries can be made there.
+- **What the shop sells is built at once** where it does most good (a float where the raft is weakest, a net by the
+  packages), so buying needs no building yet. Tailwind is not offered until sails exist. Lucky Current adds driftwood
+  only.
+- **Unlocks are run options.** The sim takes `SimOptions.unlocks` and records them in the replay; the page keeps
+  stamps and unlocks in the save. A page an address or a tool drives starts without unlocks, so its runs are the
+  same everywhere.
+- **A run lasts at most 25 minutes of game time** (`RUN.maxSeconds` 1500, was 900): arriving after dark still
+  counts, so the limit is only there to end a run nobody is playing.
+- **The courier is above its band.** Over 200 rivers it reaches the harbour on 83 %, against the 30–60 % target:
+  the loop by design adds little danger (late arrivals count; a package lost costs coins, not the raft), so the
+  courier's odds follow the helmsman's (93 %). Making the river harder (M5's dangers, five stretches in a full run)
+  or night harder to read is the way down; the loop was not made artificially harsh to meet the number.
+
 ## Assumptions (say if any is wrong)
 
 - **Title.** "Rapid Post" is a working title.

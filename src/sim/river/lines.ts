@@ -17,6 +17,11 @@ export interface LineQuery {
   clearance: number;
   /** m across per m along, at most. */
   maxSlope: number;
+  /**
+   * Where the line would rather be, if it is clear there: between s0 and s1 it pays `weight` per m it stays away from
+   * d (the courier bot comes in to a dock's tip so). A blocked place still costs more than any detour.
+   */
+  prefer?: { s0: number; s1: number; d: number; weight: number };
 }
 
 export interface Line {
@@ -75,6 +80,7 @@ export function findLine(river: RiverField, q: LineQuery): Line {
         if (s > m.head - q.clearance && s < m.s + m.thick / 2 + q.clearance) room = Math.min(room, m.side * (isle.d - d) + isle.half - q.clearance);
       }
       place[k * cols + j] = room < 0 ? BLOCKED * (1 - room) : 1 / (0.5 + room);
+      if (q.prefer && s >= q.prefer.s0 && s <= q.prefer.s1) place[k * cols + j] += q.prefer.weight * Math.abs(d - q.prefer.d);
     }
   }
   // Cheapest way to every place, row by row (each step may move at most `reach` places across).

@@ -1,9 +1,9 @@
 // The run's course as the HUD's river strip draws it: where the run finishes, its stretches, and the marks along it
 // (the post office, docks, landings, falls, the harbour). Read from the river and the run's scenario; the finish line
-// is worked out the way the sim does (src/sim/sim.ts, RUN in src/sim/rules/run.ts), since the sim keeps it private.
+// is the sim's own (src/sim/post/map.ts finishLine).
 import type { RiverField } from '../sim/river/field.ts';
+import { finishLine } from '../sim/post/map.ts';
 import { generatedRiver } from '../sim/river/generate.ts';
-import { RUN } from '../sim/rules/run.ts';
 import { SCENARIOS } from '../sim/scenarios/index.ts';
 
 export type MarkKind = 'office' | 'dock' | 'landing' | 'harbour' | 'falls';
@@ -30,7 +30,7 @@ export function courseOf(run: RunInfo): Course {
   const generated = handMade ? null : generatedRiver(run.seed);
   // A stand-in river that is not the seed's (the development page) falls back to the hand-made rule.
   const gen = generated && generated.river === river ? generated : null;
-  const finish = gen ? gen.harbour + RUN.harbourIn : Math.max(1, river.length - RUN.finishMargin);
+  const finish = Math.max(1, finishLine(river, gen));
   const share = (s: number) => Math.max(0, Math.min(1, s / finish));
   const stretches = gen ? gen.stretches.map((st) => ({ from: share(st.s0), to: share(st.s1) })) : [];
   const marks: Course['marks'] = [{ at: 0, kind: 'office' }];

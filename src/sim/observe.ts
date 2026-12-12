@@ -1,6 +1,7 @@
 // What a bot (or an agent) sees: plain numbers about the bear, the raft and the river ahead. Bots decide from this
 // alone and answer with an InputFrame, exactly as a person would.
 import type { BearObservation } from './bear/types.ts';
+import type { PostObservation } from './post/post.ts';
 import type { RiverField } from './river/field.ts';
 
 export interface RaftObservation {
@@ -64,8 +65,8 @@ export interface CargoObservation {
   id: number;
   /** letters, parcel, fragile, heavy, perishable or live. */
   kind: string;
-  /** On the raft, in the river beside it, or gone (sunk, or drifted out of reach). */
-  where: 'aboard' | 'overboard' | 'carried' | 'lost';
+  /** On the raft, in the river beside it, in the bear's paws, gone (sunk, or drifted out of reach) or delivered. */
+  where: 'aboard' | 'overboard' | 'carried' | 'lost' | 'delivered';
   /** Held fast under a net. */
   netted: boolean;
   /** Where it is in the world (0, 0 once lost), and on the deck in the raft's frame while aboard. */
@@ -102,5 +103,7 @@ export interface Observation {
   viewYaw: number;
   /** The river, for looking ahead (read-only). */
   river: RiverField;
+  /** The run's loop: phase, clock, coins, contracts, the open board and its offers, every dock (sim/post). */
+  post: PostObservation;
   outcome: string | null;
 }
