@@ -1,0 +1,142 @@
+// The title screen (docs/LOOK.md §9): the game's stamp over the river the next run will float down, Play, the
+// river's number (type one, or roll the dice for another), Settings, and Install where the browser offers it. The
+// world behind it is the real run at its first tick, the water moving and the sim paused until Play.
+import { BEAR, ICONS } from './art.ts';
+import { iconButton, textButton } from './hud.ts';
+import type { MenuNav, Screen } from './nav.ts';
+
+export interface TitleActions {
+  play(seed: number): void;
+  /** A new river number was rolled: the world behind may follow it. */
+  rolled(seed: number): void;
+  settings(): void;
+  install(): void;
+}
+
+/** The largest river number the input takes (seeds are 32-bit; ten digits would overflow). */
+const MAX_SEED = 999999999;
+
+export function randomSeed(): number {
+  return 1 + Math.floor(Math.random() * MAX_SEED);
+}
+
+export class TitleScreen {
+  readonly screen: Screen;
+  private readonly nav: MenuNav;
+  private readonly actions: TitleActions;
+  private readonly seedInput: HTMLInputElement;
+  private readonly installButton: HTMLButtonElement;
+  private readonly records: HTMLParagraphElement;
+  private readonly playButton: HTMLButtonElement;
+  /** The last number the dice or the game put in the field. */
+  private rolledSeed = -1;
+
+  constructor(parent: HTMLElement, nav: MenuNav, actions: TitleActions) {
+    this.nav = nav;
+    this.actions = actions;
+    const root = document.createElement('div');
+    root.className = 'screen title';
+    root.hidden = true;
+    const wrap = document.createElement('div');
+    wrap.className = 'title-wrap screen-in';
+    // Two groups: the stamp up top, the menu below, with the raft left in view between them (or beside, on its side).
+    const top = document.createElement('div');
+    top.className = 'title-top';
+    top.innerHTML =
+      `<div class="stamp" role="img" aria-label="Rapid Post"><div class="stamp-pic">${BEAR}` +
+      '<div class="stamp-text"><span>Rapid</span><span>Post</span></div></div><span class="stamp-value">1¢</span></div>' +
+      '<p class="tagline">A bear, a raft and a river full of parcels.</p>';
+    const bottom = document.createElement('div');
+    bottom.className = 'title-bottom';
+    const menu = document.createElement('div');
+    menu.className = 'menu';
+    this.playButton = textButton('btn primary big', ICONS.play, 'Play', () => this.actions.play(this.seed()));
+    this.playButton.dataset.sound = 'start';
+    const row = document.createElement('div');
+    row.className = 'seed-row';
+    const label = document.createElement('label');
+    label.textContent = 'River No.';
+    label.htmlFor = 'title-seed';
+    this.seedInput = document.createElement('input');
+    this.seedInput.id = 'title-seed';
+    this.seedInput.className = 'seed';
+    this.seedInput.inputMode = 'numeric';
+    this.seedInput.autocomplete = 'off';
+    this.seedInput.maxLength = 9;
+    this.seedInput.setAttribute('aria-label', 'River number');
+    this.seedInput.addEventListener('input', () => {
+      const digits = this.seedInput.value.replace(/\D/g, '').slice(0, 9);
+      if (digits !== this.seedInput.value) this.seedInput.value = digits;
+    });
+    const dice = iconButton('btn icon', ICONS.dice, 'Roll another river', () => this.roll());
+    dice.dataset.sound = 'toggle';
+    row.append(label, this.seedInput, dice);
+    this.installButton = textButton('btn', ICONS.screen, 'Install', () => this.actions.install());
+    this.installButton.hidden = true;
+    menu.append(this.playButton, row, textButton('btn', ICONS.gear, 'Settings', () => this.actions.settings()), this.installButton);
+    this.records = document.createElement('p');
+    this.records.className = 'records';
+    bottom.append(menu, this.records);
+    wrap.append(top, bottom);
+    root.append(wrap);
+    parent.append(root);
+    this.screen = { root, back: null, initial: () => this.playButton };
+  }
+
+  get open(): boolean {
+    return this.nav.isOpen(this.screen);
+  }
+
+  /** Opens the title with the next river's number: `chosen` if the player (or the address) picked it. */
+  show(seed: number, records: string, chosen = false): void {
+    this.setSeed(seed);
+    this.rolledSeed = chosen ? -1 : seed;
+    this.records.textContent = records;
+    this.screen.root.hidden = false;
+    document.body.classList.add('on-title');
+    this.nav.open(this.screen);
+  }
+
+  hide(): void {
+    this.screen.root.hidden = true;
+    document.body.classList.remove('on-title');
+    this.nav.close(this.screen);
+  }
+
+  setSeed(seed: number): void {
+    this.seedInput.value = String(seed);
+  }
+
+  /** The river number typed, or a new one if the field is empty. */
+  seed(): number {
+    const n = Number(this.seedInput.value);
+    if (!Number.isFinite(n) || n <= 0) {
+      const seed = randomSeed();
+      this.setSeed(seed);
+      this.rolledSeed = seed;
+      return seed;
+    }
+    return Math.min(MAX_SEED, Math.floor(n));
+  }
+
+  /** Whether the field holds a number someone typed, rather than one the dice or the game gave. */
+  get chosen(): boolean {
+    return this.seed() !== this.rolledSeed;
+  }
+
+  markRolled(seed: number): void {
+    this.rolledSeed = seed;
+  }
+
+  private roll(): void {
+    const seed = randomSeed();
+    this.setSeed(seed);
+    this.rolledSeed = seed;
+    this.actions.rolled(seed);
+  }
+
+  setInstallable(can: boolean): void {
+    this.installButton.hidden = !can;
+    this.nav.refresh();
+  }
+}

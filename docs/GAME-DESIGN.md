@@ -274,10 +274,42 @@ packages that are not netted).
   tree always leaves 9 m of open water past its crown, keeps 6 m from boulders and 25 m from jetties, and never
   closes a boulder field's line. About 6 a river. On the `strainer` scenario the idle bot is carried onto the tree
   and wrecked in 74 s; the helmsman holds the inside of the bend and passes it without a knock.
-- **What the dangers do** (200 rivers, the starter raft): the idle bot fails within stretch 2 on 95 % of them (nine
-  in ten on a fallen tree, the rest in rock gardens), and the helmsman reaches stretch 3 on 94 % and the harbour on
-  92 % (§10).
-- **Not yet:** an eddy inside each bend (only jetties make eddies so far), low bridges (M4), and M5's hazards.
+- **Low bridges** (`BRIDGES`). A plank footbridge on timber trestles crosses a glide or a narrows in about a third
+  of first stretches, half of second ones and seven in ten of third ones (1.5 a river), its deck 2.0–2.4 m over the
+  highest water under it: over a bear standing on a raft (its head rides about 1.7 m up), under anything taller. Its
+  piers stand 7–10 m apart, never closer than 7 m, so a narrows has none and the widest raft finds a gap. They part
+  the water as boulders do (they are among the boulders), and a raft hits them as rock. The deck is solid: a bear
+  jumping under it meets it as a ceiling, and a bear jumping as the deck comes catches its upstream edge, hangs and
+  climbs onto the bridge, from where it can drop back onto the raft as it comes out underneath. A bear standing
+  taller than the deck's clearance (on a crate, say) is knocked off backward as the raft carries it under. A bridge
+  keeps 20 m from jetties, fallen trees, boulders, waterfalls and forks. Masts come with M5 and will meet the deck.
+- **Whirlpools** (`WHIRLPOOLS`, M5). Where fast water (rapids, a narrows, a rock garden or a waterfall) spills into a
+  glide or a bend, the slack water 10–45 m below can turn into a whirlpool: about one a river, more often further
+  down (one in six first stretches, three in ten second ones, half of third ones). It sits 35–50 % of the way from
+  the middle to a bank, on the inside of a bend. Its core, 2.4–3 m across the eye, turns solid at 1–1.3 times the
+  water's own speed (1.4–2.6 m/s); outside it the swirl falls off with distance and fades out at 2.6 cores. Within
+  that reach the river's own flow is halved toward the eye, the side facing the river's middle runs downstream (so
+  the line down the middle is not thrown back) and the bank side runs back up, with a slight pull inward. The
+  surface sinks into a hollow, a third of a metre deep at the eye of a fast one, and floating things slide down
+  into it. A raft carried through the eye is swung round (on the `whirlpool` scenario about 200° in 8 s) and comes
+  out below; one caught on the bank side turns longer, and a small, slow whirlpool can hold it circling for most of a
+  minute. The stuck rule spares a raft inside a whirlpool's reach, and the helmsman keeps a metre off the core. A
+  whirlpool keeps 15 m from jetties, fallen trees, bridges (beyond its reach), waterfalls' boils and forks, keeps
+  its reach and 2 m more from boulders, and always leaves a clear line past it.
+- **Beaver dams** (`DAMS`, M5). In a fork below the first stretch (four in ten in the second, seven in ten in the
+  third), beavers may have dammed the slow channel 25–45 % of the way along the island. The pond behind the dam
+  barely moves (it lets through 8 % of the river) and the rest runs down the fast channel, deeper and as fast as
+  before. From 30 m above the parting down to the island's head, the water on the dam's side leans toward the open
+  channel, so a raft drifting down the middle goes the river's way, and so does the helmsman (`dam` scenario). The
+  dam, a bank of sticks and mud 0.8 m over the water and 2.4 m through at its foot, stops a raft dead: one that
+  drifts into the pond comes to rest against it, and with nothing to carry it back up the stuck rule ends the run
+  (`dam-pond`). No dock stands on a dammed channel. Forks are still rare (M5's longer river will make room for
+  them), so dams are too: two in 300 rivers.
+- **What the dangers do** (200 rivers, the starter raft, the bear's controller aboard): the idle bot fails within
+  stretch 2 on 95 % of them (nine in ten in bends, the rest in rock gardens), and the helmsman reaches stretch 3 on
+  95 % and the harbour on 93 % (§10).
+- **Not yet:** an eddy inside each bend (only jetties make eddies so far), stacks of cargo knocked off by a bridge's
+  deck (a package on the deck is held by its grip, not by the deck), and otters.
 
 ## 6. Packages and deliveries
 
@@ -383,10 +415,21 @@ long jump, Crouch in the air the ground pound, Grab in the air the dive ([BEAR �
 | Use: tiller, dock post, anchor | Q | B | Use button, shown only near a station or post |
 | At the tiller: turn / row / back-row; let go | A, D / W / S; Q or Space | left stick; B or A | the stick; Use or Jump |
 | Pause | Esc | Start | Pause button |
+| Sound on and off | M | | Sound button |
 
 Keyboard directions blend over 0.13 s, as Featherless's do, so turning with keys is smooth rather than snapping
 between eight directions. The touch buttons sit in a thumb arc on the right, and every input kind produces the same
 `InputFrame`, so the sim cannot tell them apart.
+
+**Rebinding.** Settings > Controls rebinds every action: two keys each on the keyboard, one button each on a
+gamepad (pressing a button another action has swaps the two). Esc, Enter, Tab, backquote and the system keys keep
+their jobs, as do Start and the d-pad in menus. M mutes unless it is bound to an action. The bindings are saved,
+and the hints show the player's own keys or buttons, by the device last used.
+
+**Menus** work with every input. Keyboard: arrows (or the bound movement keys), Enter or Space, Esc back. Gamepad:
+d-pad or stick, A, B back, LB and RB for tabs, Start resumes. Touch and mouse press directly. The title comes
+first (Play, the river's number, which is the seed, with a dice to roll another, and Settings); a run ends on a card
+with Go again (a new river unless the number was chosen) and Title.
 
 ## 9. Camera
 

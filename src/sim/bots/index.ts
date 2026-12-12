@@ -77,8 +77,10 @@ function helmsman(): Bot {
       const rocks = boulderWindow(river.boulders, r.s - r.length, r.s + HELM.rocksAhead).length > 0 ||
         river.strainers.some((st) => st.s1 > r.s - r.length && st.s0 < r.s + HELM.rocksAhead);
       // A positive yaw turns the bow left. Rowing ahead, being right of the line angles the bow left; back-ferrying,
-      // it angles the stern left, so the bow right.
-      const back = rocks || Math.abs(off) > HELM.backOff;
+      // it angles the stern left, so the bow right. Only where the water runs fast enough that pulling back still lets
+      // it drift down: in slow water (a bridge's piers in a glide) back-rowing would hold it still.
+      const ferry = r.flowSpeed > HELM.backSpeed + HELM.backDrift;
+      const back = ferry && (rocks || Math.abs(off) > HELM.backOff);
       const want = river.heading(r.s + HELM.look + r.speed * HELM.lookPerSpeed) + (back ? -angle : angle);
       // Right on the stick turns the raft right (its yaw falls), so it steers by -err, easing off as it already turns.
       const err = wrapAngle(want - r.yaw);
@@ -97,16 +99,16 @@ function helmsman(): Bot {
  * m per m. It aims for the line `leadTime` s ahead (at least `leadMin` m), and looks for the river's heading
  * `look` m ahead plus `lookPerSpeed` m per m/s. It angles `cross` rad per m off the line and `crossDamp` rad per
  * m/s it slides across, at most `maxCross`; it puts `turn` stick on per radian of heading error and takes `damp`
- * off per rad/s of turning, and rows only within `rowWithin` rad of its heading. It back-ferries with boulders
- * within `rocksAhead` m or when more than `backOff` m off the line, pulling `backRow`, and otherwise rows `row`
- * ahead, both `rowOffLine` harder per m off the line. Slower than `pinnedSpeed` m/s for `pinnedTicks` ticks in
+ * off per rad/s of turning, and rows only within `rowWithin` rad of its heading. Where the water runs faster than
+ * `backSpeed` + `backDrift` m/s it back-ferries with boulders within `rocksAhead` m or when more than `backOff` m
+ * off the line, pulling `backRow`; otherwise it rows `row` ahead, both `rowOffLine` harder per m off the line. Slower than `pinnedSpeed` m/s for `pinnedTicks` ticks in
  * moving water, it is pinned, and works free for `freeTicks` ticks. Walking to the tiller, it eases off the stick
  * within `slowWithin` m of the grip.
  */
 const HELM = {
   plan: 50, replan: 10, margin: 0.8, ferrySpeed: 0.35, backSpeed: 0.8, minSlope: 0.06, maxSlope: 0.35,
   leadTime: 3, leadMin: 8, look: 4, lookPerSpeed: 1, cross: 0.5, crossDamp: 0.8, maxCross: 1, turn: 2.5, damp: 4,
-  rowWithin: 0.5, rocksAhead: 40, backOff: 2, backRow: 0.6, row: 0.4, rowOffLine: 0.25,
+  rowWithin: 0.5, rocksAhead: 40, backOff: 2, backRow: 0.6, backDrift: 0.6, row: 0.4, rowOffLine: 0.25,
   pinnedSpeed: 0.4, pinnedTicks: 75, freeTicks: 150, slowWithin: 2,
 } as const;
 

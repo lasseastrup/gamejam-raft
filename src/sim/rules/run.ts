@@ -7,7 +7,7 @@ export const RUN = {
   /** m into a generated river's harbour bay that counts as arriving; on a hand-made river, m before its end. */
   harbourIn: 20,
   finishMargin: 15,
-  /** A raft slower than this (m/s) for `stuckSeconds` is stuck. */
+  /** A raft slower than this (m/s) for `stuckSeconds` is stuck, unless the slipway or a whirlpool holds it. */
   stuckSpeed: 0.15,
   stuckSeconds: 20,
   /** m beyond the bank line that means the raft has left the river: an invariant, never a normal outcome. */

@@ -3,107 +3,58 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#0f2b30">
+  <meta name="theme-color" content="#123a3e">
   <meta name="description" content="Rapid Post: a bear, a raft and a river full of parcels.">
   <title>Rapid Post</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Rapid Post">
   <style>
-    :root {
-      --ink: #f4efe2;
-      --ink-dim: rgba(244, 239, 226, 0.78);
-      --panel: rgba(16, 34, 38, 0.62);
-      --accent: #f2b544;
-      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-    }
+    /* Only what shows before the scripts arrive: the page, and the loading screen. The rest is src/ui/style.css. */
     html, body {
-      margin: 0;
-      height: 100%;
-      overflow: hidden;
-      background: #0f2b30;
-      color: var(--ink);
-      touch-action: none;
-      user-select: none;
-      -webkit-user-select: none;
-      -webkit-touch-callout: none;
+      margin: 0; height: 100%; overflow: hidden; background: #123a3e; color: #fbf3e2;
+      touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+      font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
     }
     #game { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
     #ui { position: fixed; inset: 0; pointer-events: none; }
-    #ui button, #ui a, .touch-zone { pointer-events: auto; }
     #loading {
-      position: fixed; inset: 0; display: grid; place-content: center; text-align: center;
-      font-size: 28px; font-weight: 700; letter-spacing: 0.04em; background: #0f2b30;
+      position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; text-align: center;
+      background: radial-gradient(ellipse at 50% 38%, #2a7375 0%, #174a4e 55%, #0d2e32 100%);
+      transition: opacity 0.35s ease-out;
     }
-    #loading small { display: block; margin-top: 8px; font-size: 14px; font-weight: 400; color: var(--ink-dim); }
-
-    .hud-bar {
-      position: absolute; top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
-      width: min(46vw, 420px); height: 8px; border-radius: 4px; background: var(--panel); overflow: hidden;
+    #loading.gone { opacity: 0; pointer-events: none; }
+    #loading.failed { display: grid; padding: 24px; font-size: 18px; font-weight: 700; line-height: 1.4; }
+    .load-card { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .load-icon { width: 112px; height: 112px; border-radius: 28px; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35); animation: bob 2.4s ease-in-out infinite; }
+    @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-8px) rotate(3deg); } }
+    .load-name {
+      margin-top: 8px; font-size: 44px; font-weight: 900; letter-spacing: 0.01em; line-height: 1;
+      -webkit-text-stroke: 6px #16343a; paint-order: stroke fill; text-shadow: 0 4px 0 rgba(10, 30, 34, 0.5);
     }
-    .hud-fill { height: 100%; width: 0; background: var(--accent); border-radius: 4px; }
-    .hud-label {
-      position: absolute; top: calc(max(14px, env(safe-area-inset-top)) + 14px); left: 50%; transform: translateX(-50%);
-      font-size: 13px; color: var(--ink-dim); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); white-space: nowrap;
-    }
-    .hud-hint {
-      position: absolute; top: calc(max(14px, env(safe-area-inset-top)) + 34px); left: 50%; transform: translateX(-50%);
-      font-size: 12px; color: var(--ink-dim); opacity: 0.85; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); white-space: nowrap;
-    }
-    .has-touch .hud-hint .key { display: none; }
-    .hud-debug {
-      position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: 10px; margin: 0; padding: 8px 10px;
-      font: 11px/1.4 ui-monospace, Consolas, monospace; background: rgba(0, 0, 0, 0.55); border-radius: 6px;
-      white-space: pre;
-    }
-    .card {
-      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-width: min(80vw, 300px);
-      padding: 22px 26px; text-align: center; background: rgba(16, 34, 38, 0.86); border-radius: 14px;
-      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
-    }
-    .card h1 { margin: 0 0 6px; font-size: 28px; }
-    .card p { margin: 6px 0; color: var(--ink-dim); }
-    .card .stats { font-size: 13px; }
-    .card button {
-      margin-top: 14px; padding: 10px 22px; font: inherit; font-weight: 700; color: #1d1a12; background: var(--accent);
-      border: 0; border-radius: 999px; cursor: pointer;
-    }
-    .card .replay-link { display: block; margin-top: 10px; color: var(--ink-dim); font-size: 13px; }
-
-    .touch-zone { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; }
-    .touch-stick {
-      position: absolute; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%;
-      background: rgba(255, 255, 255, 0.12); border: 2px solid rgba(255, 255, 255, 0.25); opacity: 0;
-      transition: opacity 0.12s; pointer-events: none;
-    }
-    .touch-stick.active { opacity: 1; }
-    .touch-knob {
-      position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%;
-      background: rgba(255, 255, 255, 0.55);
-    }
-    .touch-buttons {
-      position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom));
-      width: 210px; height: 210px;
-    }
-    .touch-btn {
-      position: absolute; width: 64px; height: 64px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35);
-      background: rgba(16, 34, 38, 0.45); color: var(--ink); font: 600 12px system-ui, sans-serif; touch-action: none;
-    }
-    .touch-btn.held { background: rgba(242, 181, 68, 0.75); color: #1d1a12; }
-    .touch-jump { right: 0; bottom: 0; width: 84px; height: 84px; font-size: 14px; }
-    .touch-grab { right: 96px; bottom: 6px; }
-    .touch-throw { right: 6px; bottom: 96px; }
-    .touch-crouch { right: 88px; bottom: 88px; }
-    .touch-use { right: 150px; bottom: 120px; }
-    .touch-pause {
-      position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right));
-      width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--panel); color: var(--ink);
-      font-weight: 700;
-    }
+    .load-bar { width: 180px; height: 8px; margin-top: 10px; border-radius: 4px; overflow: hidden; background: rgba(251, 243, 226, 0.18); }
+    .load-bar i { display: block; height: 100%; background: #f4a63a; transform-origin: left; transform: scaleX(0.04); transition: transform 0.4s ease-out; }
+    #loading small { display: block; margin-top: 2px; font-size: 15px; font-weight: 600; color: rgba(251, 243, 226, 0.78); }
+    #loading.veil-mode .load-name { font-size: 30px; }
+    #loading.veil-mode .load-icon { width: 84px; height: 84px; border-radius: 21px; }
+    @media (prefers-reduced-motion: reduce) { .load-icon { animation: none; } }
   </style>
 </head>
 <body>
   <canvas id="game"></canvas>
   <div id="ui"></div>
-  <div id="loading">Rapid Post<small>Loading the river…</small></div>
+  <div id="loading" role="status" aria-live="polite">
+    <div class="load-card">
+      <img class="load-icon" src="./favicon.svg" alt="" width="112" height="112">
+      <div class="load-name">Rapid Post</div>
+      <div class="load-bar"><i></i></div>
+      <small>Loading the river…</small>
+    </div>
+  </div>
   <script type="module" src="/src/game/main.ts"></script>
 </body>
 </html>
