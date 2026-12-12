@@ -6,10 +6,10 @@ milestone starts or ends.
 | Milestone | What | Status |
 |---|---|---|
 | M0 | Foundation and harness | done 2026-12-12; CI passes on GitHub, and the Pages deploy waits for Pages to be switched on |
-| M1 | The water lab | not started |
-| M2 | The bear | not started |
-| M3a | River and raft sim | started 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks (see below) |
-| M3b | The raft on the river | not started |
+| M1 | The water lab | started 2026-12-12: the post pipeline and the new water, on branch `m1` |
+| M2 | The bear | started 2026-12-12: the retarget pipeline, on branch `m2`; the controller on branch `bear` |
+| M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
+| M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, on branch `build` |
 | M4 | The first playable loop | not started |
 | M5 | Roguelike variety | not started |
 | M6 | Polish | not started |
@@ -208,7 +208,17 @@ of its runs; the idle bot gets through on 65 %, with 2.5. Carrying, netting and 
 - A raft bouncing on rock now strains: a gap under 0.3 s no longer ends the contact. Seed 867 laden used to stay
   pinned for good; now it gets through in 448.6 s.
 
-Still to do in M3a: the full balance on the finished river, then the done check.
+**Done (2026-12-12).** On 1,000 seeds, with every segment type of §5 (`npm run balance` at the forks commit):
+- the river invariants hold on every seed;
+- the helmsman gets through on 99.4 % (mean 427 s, 0.5 hits; 3 wrecked, 2 stuck, 1 capsized). The idle bot gets
+  through on 60 %: it is stuck on 21 % (pinned on rock or a bank), wrecked on 10 % and capsized on 8 %, mostly
+  over waterfalls;
+- determinism holds: `npm run check` plays the helmsman twice, and Chrome replays a Node run to the same hash.
+
+With the full load (`--scenario laden`), the helmsman gets through on 98.6 % and arrives with 4.7 of its 6 packages
+whole, all six on 48 % of runs. Before waterfalls and standing waves it was 5.6 and 81 %: loose packages now fly off
+over a fall and bounce over the waves, as the design means them to. The idle bot gets through on 61 %, with 2.5
+whole.
 
 ### M3b: The raft on the river
 
