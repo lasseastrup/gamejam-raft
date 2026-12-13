@@ -31,7 +31,7 @@ the most important document after the architecture. Commands marked with a miles
 | `npm run smoke` | Every page in Chrome, on a desktop viewport and an emulated phone: it loads, draws a frame that is not blank, logs no errors, replays a Node run to the same hash, and five restarts leak nothing. `--dist` checks the build, `--software` uses SwiftShader. |
 | `npm run replay -- <run.json>` | Plays a recorded run (a replay, a `tmp/runs` file or a playtest's `replay.json`) in Node and says where it diverges from its recorded hashes. `--browser`: Chrome must agree. `--headed`: watch it. |
 | `npm run check` | What every agent runs before calling work done: typecheck, checks, tests, `npm run balance -- --quick`, build, smoke on the build. About 50 s. `--software` for SwiftShader, `--no-smoke` without a browser (say so), `--workers 2` for the balance on a busy machine. |
-| `npm run shots [-- --compare]` | The look gallery: 38 fixed shots, one sheet, and before/after diffs against the approved shots ([§6](#6-the-look-gallery)) |
+| `npm run shots [-- --compare]` | The look gallery: 40 fixed shots, one sheet, and before/after diffs against the approved shots ([§6](#6-the-look-gallery)) |
 | `npm run perf` | The budgets: the game and the water lab on `high` at 1080p in a headed Chrome placed off-screen, three samples each, and the draw calls and triangles of `medium` and the emulated phone ([§4](#4-browser-playtests)) |
 | `npm run balance` | The bots on 1,000 generated rivers, spread over worker threads (about 8 minutes on 24 cores), and the river invariants on every one. It reports outcomes and where on the river failures happened, writes `tmp/balance/report.md`, and fails on a broken invariant or a missed done line. `--quick` (24 seeds, the helmsman twice for determinism, idle and chaos, invariants over 200 seeds, about 20 s) is what `npm run check` runs. `--seeds 1-200 --bots helmsman,chaos --scenario barrels` picks; `--workers 4` sets the threads (every core on a machine of up to 8, all but two above). |
 | `node tools/rivers.ts` | The generated rivers' features over seeds 1-300 (`--seeds 1-1000`): lengths, forks, waterfalls, and how many of each feature a river has, in all and by stretch. For GAME-DESIGN §5 after the river's rules change; no bots run. |
@@ -81,7 +81,7 @@ the most important document after the architecture. Commands marked with a miles
   |---|---|
   | idle | Does nothing: the baseline, which proves the hazards bite. On generated rivers it drifts into rock gardens and rapids, where pins wear it down: on 1,000 seeds it gets through on 70 %, is wrecked on 8 % and capsizes on 3 % (over a waterfall the deck tips past 30°, the bear slides off it, and the raft, lighter at the stern, flips). On the other 19 % it ends stuck: pinned on rock or a bank by 1–2 m/s of water, which presses too lightly to wear it through. Its bear, standing by the tiller, stumbles in rough water and sometimes falls in; the heron brings it back. |
   | helmsman | Walks to the tiller and takes it (Use), swimming back and climbing aboard first if it is in the water, then works the oar as a player would. It plans a line 50 m ahead through the boulders, wide enough for its raft (`river/lines.ts`), and steers for where that line will be a few seconds on. Among rocks it back-ferries, the stern angled toward the line and the oar pulling back, which crosses fastest and slows the raft. In open water it rows ahead. Pinned on a rock, it back-rows and swings the stern toward the middle of the river. Everything goes through the oar's blade. |
-  | courier | Plays the run's loop (`bots/courier.ts`). At the post office it takes the three best-paying contracts (in a slipway once it has built the raft, as every bot does: `bots/office.ts`). It steers as the helmsman does (`bots/helm.ts`), drawing its line toward a dock it has a package for (`LineQuery.prefer`), and 18 m above the dock leaves the tiller, fetches the package round whatever is in the way (`bots/deck.ts`, a walking grid over the deck), walks to the free spot nearest the basket, faces it and throws (the aim snaps onto the basket). A fragile package, and what is owed at the harbour, it delivers moored: it steers straight in for the last 15 m (`Helm.steer(obs, null, aimD)`), ties up with Use, throws from the still raft, and casts off. At each landing it ties up at the trading post, picks the boon it likes best (Tar Pot, Beaver Pal, Strong Arm, …), buys nets for its packages and logs for a worn raft, takes contracts by pay, nets what lies loose, and casts off. It reads `Observation.post` (docks, the deck's cells and nets) and picks with `InputFrame.choice`. Over 200 rivers it reaches the harbour on 83 % with 3.3 deliveries a run (2.8 of them into the basket). It does not yet catch driftwood or patch holes. |
+  | courier | Plays the run's loop (`bots/courier.ts`). At the post office, once it has built the raft (as every bot does: `bots/office.ts`), it walks to the lever, takes the three best-paying contracts there, so their packages land clear of it, and pulls it. It steers as the helmsman does (`bots/helm.ts`), drawing its line toward a dock it has a package for (`LineQuery.prefer`), and 18 m above the dock leaves the tiller, fetches the package round whatever is in the way (`bots/deck.ts`, a walking grid over the deck), walks to the free spot nearest the basket, faces it and throws (the aim snaps onto the basket); walled in on its way there, it throws from where it stands. A fragile package, a crate of chickens, a stove or an anvil, and what is owed at the harbour it delivers moored: it steers straight in for the last 15 m (`Helm.steer(obs, null, aimD)`), ties up with Use, catches any chickens loose, throws from the still raft or heaves the stove up onto the dock, and casts off. Brought to a stop in slack water on its way in to a dock (a wide basin's corner), it lets that dock go after 5 s. At each landing it ties up at the trading post, picks the boon it likes best (Tar Pot, Beaver Pal, Steady Oar, …), buys nets for its packages and logs for a worn raft, takes contracts by pay (a perishable's by what it will pay on arrival), nets what lies loose (crates of chickens first), and casts off. Back to the tiller it walks round the packages, hopping over them when they wall it in, and turns to the grip before pressing Use (Use works what the bear faces, and a post may be in reach too). It reads `Observation.post` (docks, the deck's cells and nets) and picks with `InputFrame.choice`. It does not yet catch driftwood or patch holes. |
   | chaos | Random inputs from its own seeded stream, to find crashes and stuck states. |
 
 - **`npm run balance`** checks the done lines: on full runs of generated rivers the M4 targets of
@@ -175,11 +175,12 @@ yet built.
   scenario, a tier, a time of day, the weather (a preset's name, as `?weather` takes; left out, the seed's own), a
   camera place from the lab (or an exact position), how many ticks the sim runs first (the last 240 are drawn, so
   wakes and spray have formed) and a note. The water's clock is frozen at the same moment for every shot, so
-  pictures repeat. 35 shots, morning to night, `phone` and `medium` included (the first 26 took about 70 s on the
+  pictures repeat. 37 shots, morning to night, `phone` and `medium` included (the first 26 took about 70 s on the
   dev machine's GPU). The six `biome-` shots play the `drift` scenario on a generated river (seeds 1 to 4), one for
   each biome, in `clear` weather. Seven show the weather (M5): `rain-river`, `fog-bank`, `storm-dusk-flash` (a moment
-  after a strike), `headwind-bank`, `phone-rain`, `phone-storm` and `night-rain` (at 22:00). `--only a,b` renders
-  some; `--headed` shows the window.
+  after a strike), `headwind-bank`, `phone-rain`, `phone-storm` and `night-rain` (at 22:00). Two show the new
+  packages (M5, the `menagerie` scenario): `packages-deck` and `chickens-loose`. `--only a,b` renders some;
+  `--headed` shows the window.
 - **`--compare`** compares each picture with its namesake in `shots/approved/`: the mean difference and the share of
   pixels that changed, against the tolerance in `shots.json` (GPUs are not bit-exact), and a side-by-side sheet in
   `tmp/shots/compare/sheet.png`.
@@ -249,16 +250,17 @@ yet built.
   made-up run in a 5 m/s headwind under a grey sky: the HUD (on foot, at the tiller, with gamepad glyphs, on touch,
   swimming), the pause card, the end card for each ending with its summary and the recipients' postcards it brought
   (`end-daily`: a run on today's river that beats the day's best, with two postcards), the run's boards
-  (`board-office`: the post office's contracts, one taken; `board-landing`: a landing's counter with the next
-  stretch's forecast, a boon, the shop and new contracts; `board-refused`: the same counter with
-  the barrel pressed though it costs more than the coins, the sim's refusal stood in for, again every 3 s so its line
-  stays up), the title (with today's river's best), the stamp book (`stamps`), its Postcards tab (`postcards`) and a
-  bear's story (`story`: Captain Juniper, three cards of five), and each Settings tab. Its save holds 24 stamps, one
-  unlock, some records, postcards from six bears (one story told to its end) and three runs on today's river; an end
-  state banks its postcards on that save as the game does. On a touch screen (an emulated phone) it takes the touch
-  look, as the game does: no keyboard focus ring. `?state=end-sunk` picks one, `?clean` hides the list (for pictures),
-  `?seed=` picks the river the strip shows; on an end state the card shows 1.1 s after the page, its stamps settle
-  0.75 s after that, and its postcards' postmarks land 1.25 s after it shows, 0.35 s apart. The smoke test opens it.
+  (`board-office`: the post office's contracts, one taken, a stove, fish and an express parcel among them;
+  `board-landing`: a landing's counter with the next stretch's forecast, a boon, the shop and new contracts, chickens,
+  honey and an anvil; `board-refused`: the same counter with the barrel pressed though it costs more than the coins,
+  the sim's refusal stood in for, again every 3 s so its line stays up), the title (with today's river's best), the
+  stamp book (`stamps`), its Postcards tab (`postcards`) and a bear's story (`story`: Captain Juniper, three cards of
+  five), and each Settings tab. Its save holds 24 stamps, one unlock, some records, postcards from six bears (one
+  story told to its end) and three runs on today's river; an end state banks its postcards on that save as the game
+  does. On a touch screen (an emulated phone) it takes the touch look, as the game does: no keyboard focus ring.
+  `?state=end-sunk` picks one, `?clean` hides the list (for pictures), `?seed=` picks the river the strip shows; on an
+  end state the card shows 1.1 s after the page, its stamps settle 0.75 s after that, and its postcards' postmarks
+  land 1.25 s after it shows, 0.35 s apart. The smoke test opens it.
 - **Scenarios** (`src/sim/scenarios/index.ts`) are named, hand-made starting situations: a place on the river, a
   raft layout (rows of piece letters, bow first: `L` log, `B` barrel, `D` plank deck, `I` iron-banded log, `.` none),
   optional ballast, fittings (a mast may start struck and an anchor dropped) and where the bear stands. Most start at the top of the seed's generated river; `bend` and `narrows` are places on
@@ -267,7 +269,7 @@ yet built.
 
   | Scenario | What it shows |
   |---|---|
-  | `run` | The default since M3b: a run as it starts, at the post office (`POST_OFFICE`, `rules/build.ts`): the slipway on the left bank of the seed's head pool, a 3-wide, 2-long log raft held in the slip, six log bundles on the jetty's pile and the bear on the jetty by it. Build the pile in by hand, pull the lever and the river takes the raft. The office's contract board is open from the start; the lever closes it and starts the clock (`Sim.launch`). Every bot builds the raft to 3 × 4 with one routine (`bots/office.ts`), through inputs alone, and launches at about 22 s; the courier takes its contracts on the board before the lever |
+  | `run` | The default since M3b: a run as it starts, at the post office (`POST_OFFICE`, `rules/build.ts`): the slipway on the left bank of the seed's head pool, a 3-wide, 2-long log raft held in the slip, six log bundles on the jetty's pile and the bear on the jetty by it. Build the pile in by hand, pull the lever and the river takes the raft. The office's contract board is open from the start; the lever closes it and starts the clock (`Sim.launch`). Every bot builds the raft to 3 × 4 with one routine (`bots/office.ts`), through inputs alone, and launches at about 22 s; the courier takes its contracts on the board by the lever, before pulling it |
   | `drift` | The starter log raft at the top of the river, at rest, the bear at the tiller: the run without the building (the default until M3b; restarts in the smoke test keep it) |
   | `bend`, `narrows` | The starter raft moving with the water into the sample river's first bend, and just above its fast narrows |
   | `barrels` | Corner barrels under a plank deck: rides high, lists about 5.6° with the bear at a side |
@@ -310,6 +312,11 @@ yet built.
   | `dock-throw` | The starter raft moving with the water 30 m above the first dock, 3.5 m off its tip, with a parcel and letters for that dock on the deck and 20 coins: the courier throws both into the basket in about 40 s |
   | `mooring` | The starter raft drifting onto the first dock's tip, 1.8 m off it, the bear by the deck's front corner nearest the post, a parcel for that dock aboard: Use ties up (the raft holds there, and the stuck rule spares it), Use again casts off and the raft drifts on |
   | `landing` | The starter raft moving with the water 20 m above the first landing's trading post with 40 coins and letters for a dock further down: tie up at the post and the landing's counter opens (a boon, the shop, new contracts) |
+  | `heavy-moor` | The starter raft at rest alongside the first dock's tip, the bear on the deck's edge by its mooring post with a stove for that dock at its feet: Use ties up, Grab picks the stove up (both paws, slow), Throw only sets it down; set down facing the dock, the bear heaves it up onto the dock's deck and it is delivered (35 coins) |
+  | `perishable` | The starter raft at the top of the river with fish for the second dock and honey for the third: each is worth a fifth less every minute (25 coins at first, 20 a minute on), and spoils at nothing |
+  | `chickens` | A crate of chickens for the second dock dropped onto the starter raft's bow from a metre up: it bursts (a 5 m/s jolt) and its four chickens hop about the deck, one going over the side within a few seconds; Grab beside one puts it back in the crate |
+  | `express-late` | The starter raft moving with the water 60 m above the first landing's trading post with an express parcel for a dock beyond it: it was due by the end of the first stretch, so it fails `late` as the raft drifts past it |
+  | `menagerie` | For looking: a 4 × 4 log raft at the top of the river with every new package on it (a stove and an anvil, fish and honey, express letters and an express parcel, a crate of chickens) and a second crate dropped from a metre that bursts and lets its chickens loose. The gallery's `packages-deck` and `chickens-loose` shots are of it |
 
   To come with their features: `rapids-entry`, `build-at-landing`, `long-jump-to-dock`. Tests, playtests, sessions
   and dev pages all share them (`?scenario=narrows`).

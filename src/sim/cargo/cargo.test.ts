@@ -3,6 +3,7 @@ import type { SimEvent } from '../core/events.ts';
 import { NEUTRAL } from '../input.ts';
 import type { CargoObservation } from '../observe.ts';
 import { initPhysics } from '../physics/rapier.ts';
+import { LIVE } from '../rules/cargo.ts';
 import { Sim } from '../sim.ts';
 
 beforeAll(async () => {
@@ -28,7 +29,7 @@ const breaks = (sim: Sim) => sim.events.all.filter((e) => e.type === 'break') as
 const moved = (a: CargoObservation, b: CargoObservation) => Math.hypot(a.deck!.x - b.deck!.x, a.deck!.z - b.deck!.z);
 
 describe('cargo', () => {
-  it('keeps resting cargo where it was set for a minute of calm water, netted or not', async () => {
+  it('keeps resting cargo where it was set for a minute of calm water, netted or not; the chickens only shuffle', async () => {
     let start: CargoObservation[] = [];
     const sim = await run('laden', 60, (s) => {
       if (s.tick === 1) start = s.observe().cargo;
@@ -37,8 +38,12 @@ describe('cargo', () => {
     expect(end.length).toBe(6);
     for (const [k, c] of end.entries()) {
       expect(c.where).toBe('aboard');
-      expect(moved(c, start[k])).toBeLessThan(0.01);
       expect(c.condition).toBe(1);
+      // The crate of chickens wobbles about where it was set (cargo/live.ts), shut.
+      if (c.kind === 'live') {
+        expect(moved(c, start[k])).toBeLessThan(0.5);
+        expect(c.inside).toBe(LIVE.chickens);
+      } else expect(moved(c, start[k])).toBeLessThan(0.01);
     }
     expect(cargoEvents(sim)).toEqual([]);
     sim.dispose();

@@ -5,6 +5,7 @@
 // the menu navigation (nav.ts), so a gamepad, the keyboard or a finger can work them.
 import type { Observation } from '../sim/observe.ts';
 import type { Outcome } from '../sim/sim.ts';
+import { LIVE } from '../sim/rules/cargo.ts';
 import type { Action } from '../game/bindings.ts';
 import type { InputDevice } from '../game/input.ts';
 import { BEAR, ICONS, MARKS, POSTMARK } from './art.ts';
@@ -281,11 +282,13 @@ export class Hud {
         ? `Grab${g('grab')} builds it in where the ghost shows`
         : `Face the raft till the ghost shows green · Grab${g('grab')} puts it down`;
     }
-    if (bear.carry === 'heavy') return `Grab${g('grab')} puts it down · too heavy to throw`;
+    if (bear.carry === 'heavy') return `Grab${g('grab')} puts it down · too heavy to throw: tied up, set it down facing the dock`;
     if (bear.carrying) return `Grab${g('grab')} puts it down · hold Throw${g('throw')} to aim, let go to throw`;
     // The mast and the anchor: a job each, done at a press (and the tiller's spot may be in reach too: Use works the
     // one the bear faces).
     if (bear.station === 'mast' || bear.station === 'anchor') return STATION_WORK[bear.stationStatus ?? ''] ?? '';
+    // A chicken loose within reach: the same Grab that takes a package puts it back in its crate.
+    if (obs.chickens.some((c) => Math.hypot(c.x - bear.wx, c.z - bear.wz) <= LIVE.catch)) return `Grab${g('grab')} catches the chicken`;
     if (bear.nearUsable === 'mast') {
       const set = bear.nearStatus === 'set' || bear.nearStatus === 'setting';
       return set ? `Use${g('use')} strikes the sail: lower it for a low bridge or a headwind` : `Use${g('use')} sets the sail`;

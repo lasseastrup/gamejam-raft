@@ -263,6 +263,26 @@
       "note": "red rock canyon: red walls in ledges, red sand, squat junipers, silty water"
     },
     {
+      "name": "packages-deck",
+      "tier": "high",
+      "scenario": "menagerie",
+      "weather": "clear",
+      "hours": 10.5,
+      "place": { "pos": [2.2, 3.6, -2.6], "target": [-0.2, 0.1, 0.3], "fov": 45 },
+      "ticks": 400,
+      "note": "the new packages on a wide raft: a stove and an anvil, fish and honey, express ribbons, a crate of chickens and its burst neighbour's birds loose on the deck"
+    },
+    {
+      "name": "chickens-loose",
+      "tier": "high",
+      "scenario": "menagerie",
+      "weather": "clear",
+      "hours": 10.5,
+      "place": { "pos": [-3.3, 1.35, 3.1], "target": [-0.5, 0.25, 1.2], "fov": 45 },
+      "ticks": 400,
+      "note": "chickens loose on the deck by their burst crate, pecking and hopping about the packages"
+    },
+    {
       "name": "rain-river",
       "tier": "high",
       "weather": "rain",

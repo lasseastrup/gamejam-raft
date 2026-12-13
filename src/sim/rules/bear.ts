@@ -156,7 +156,9 @@ export const SWIM = {
  * pieces of at most `pieceCells` cells, and a piece on the slipway's pile within `pileReach` m of its middle (to the
  * piece's side), taking what lies within `ahead` degrees of its facing before anything else in reach (Use, too,
  * works what it faces before what is nearer). Where it holds things, in its own frame (m right, up, forward): a light
- * package `low` in one paw, a piece or a heavy package `high` in both (the carry styles of bear/types.ts).
+ * package `low` in one paw, a piece or a heavy package `high` in both (the carry styles of bear/types.ts). A heavy
+ * package cannot be thrown (Throw sets it down as Grab does); set down facing a ledge (a dock's deck from a raft tied
+ * up alongside) at most `putUp` m above its feet and within `putUpReach` m of them, it is heaved up onto it.
  */
 export const CARRY = {
   heavySpeed: 0.6,
@@ -172,6 +174,8 @@ export const CARRY = {
   /** m in front of its feet where it sets a package down, and a piece. */
   putDown: 0.6,
   putDownPiece: 0.95,
+  putUp: 0.6,
+  putUpReach: 1.3,
 } as const;
 
 /**

@@ -47,6 +47,7 @@ export type BearEvent =
   | { type: 'dove' }
   | { type: 'caught'; item: ItemRef }
   | { type: 'pickedUp'; item: ItemRef }
+  | { type: 'caughtChicken' }
   | { type: 'putDown'; item: ItemRef }
   | { type: 'threw'; item: ItemRef; aim: number }
   | { type: 'grabbedEdge' }

@@ -4,7 +4,7 @@
 // each tick; picks arrive as InputFrame.choice (input.ts CHOICE), so a replay makes them again. Numbers in rules/post.ts.
 import type { BearMods } from '../bear/bear.ts';
 import type { Usable } from '../bear/usables.ts';
-import { type Cargo, reachUp } from '../cargo/cargo.ts';
+import { type Cargo, type Package, reachUp } from '../cargo/cargo.ts';
 import { wrapAngle } from '../core/dmath.ts';
 import type { EventLog } from '../core/events.ts';
 import { yawOfQuat } from '../core/frames.ts';
@@ -14,15 +14,16 @@ import { DT } from '../core/time.ts';
 import { CHOICE } from '../input.ts';
 import type { SlotRef } from '../raft/build.ts';
 import type { Raft } from '../raft/raft.ts';
-import { PACKAGES, type PackageKind } from '../rules/cargo.ts';
+import { CARRY } from '../rules/bear.ts';
+import { LIVE, PACKAGES, type PackageKind } from '../rules/cargo.ts';
 import { type BuildPiece, fullHp, PIECES } from '../rules/pieces.ts';
 import {
-  BOON, BOON_CHOICES, BOONS, type BoonId, CLOCK, COINS, CONTRACTS, DELIVERY, MOORING, PURSE,
+  BOON, BOON_CHOICES, BOONS, type BoonId, CLOCK, COINS, CONTRACTS, DELIVERY, EXPRESS, MOORING, PERISHABLE, PURSE,
 } from '../rules/post.ts';
 import type { Dock, RiverField } from '../river/field.ts';
 import type { GeneratedRiver } from '../river/generate.ts';
 import { aimAtBasket } from './aim.ts';
-import { type Contract, deckSpot, offerContracts, recipients, takesPost } from './contracts.ts';
+import { type Contract, contract, deckSpot, offerContracts, recipients, takesPost } from './contracts.ts';
 import { officeEnd, runSections, type Section, sectionAt } from './map.ts';
 import { bestSlot, type ShopItem, stockShop } from './shop.ts';
 import { postcardsFor, type RunSummary, stampsFor } from './stamps.ts';
@@ -46,8 +47,18 @@ export interface PostHost {
 /** A scenario's start for the run's loop: coins, contracts already taken (their packages on the deck), boons held. */
 export interface PostStart {
   coins?: number;
-  /** Each for the dock the scenario starts beside ('near'), or the n-th dock that takes post; its package on the deck. */
-  contracts?: readonly { kind: PackageKind; dock: 'near' | number }[];
+  /**
+   * Each for the dock the scenario starts beside ('near'), or the n-th dock that takes post; its package on the deck,
+   * where the post puts a taken one or `at` (raft frame, dropped from `above` m). Express ones are due by the end of
+   * the stretch the raft starts in (or the next, from a landing); `item` picks what the package is.
+   */
+  contracts?: readonly {
+    kind: PackageKind;
+    dock: 'near' | number;
+    express?: boolean;
+    item?: number;
+    at?: { x: number; z: number; above?: number };
+  }[];
   boons?: readonly BoonId[];
 }
 
@@ -155,7 +166,7 @@ const STATES = ['offered', 'taken', 'delivered', 'failed'] as const;
 
 export class Post {
   readonly sections: Section[];
-  readonly bearMods: BearMods = { reach: 1, throwRange: 1, speed: 1 };
+  readonly bearMods: BearMods = { reach: 1, throwRange: 1, speed: 1, heavy: CARRY.heavySpeed };
   phase: Phase;
   leg = 0;
   launched: boolean;
@@ -173,9 +184,10 @@ export class Post {
   private hold = { x: 0, z: 0, yaw: 0 };
   /** Moored at the harbour with nothing left for it: the run has arrived. */
   arrived = false;
-  /** The most stretches whose end the raft has passed, and baskets hit. */
+  /** The most stretches whose end the raft has passed, and baskets hit; deliveries made with Postmark held. */
   passed = 0;
   basketThrows = 0;
+  postmarks = 0;
   private readonly host: PostHost;
   private readonly seed: number;
   private readonly slipway: boolean;
@@ -209,8 +221,10 @@ export class Post {
     for (const id of o.start?.boons ?? []) this.grant(id);
     if (o.atOffice) {
       const count = CONTRACTS.office + (this.unlocks.has('board') ? 1 : 0);
-      const offers = offerContracts(new Rng(o.seed, 'post:board:office'), this.docks, this.names, 0, 0, this.stretches, count, 0, 0);
+      const offers = offerContracts(new Rng(o.seed, 'post:board:office'), this.docks, this.names, 0, 0, this.stretches, count, 0, 0,
+        this.stretchEnd(0));
       for (const c of offers) {
+        c.worth = Math.round(this.worthOf(c));
         this.contracts.push(c);
         this.officeOffers.push(c.id);
       }
@@ -222,12 +236,13 @@ export class Post {
     for (const sc of o.start?.contracts ?? []) {
       const dock = sc.dock === 'near' ? this.docks[o.near ?? -1] : open[sc.dock];
       if (!dock) continue;
-      const c: Contract = {
-        id: this.contracts.length, kind: sc.kind, dock: dock.id, recipient: this.names[dock.id] ?? 'the harbour master',
-        pay: PACKAGES[sc.kind].pay, board: 0, state: 'offered', pkg: -1, how: null, condition: 1, paid: 0, why: null, tick: -1,
-      };
+      const express = sc.express === true;
+      const pay = Math.round(PACKAGES[sc.kind].pay * (express ? EXPRESS.pay : 1));
+      const due = express ? this.sections.find((x) => x.kind === 'stretch' && x.s1 > o.startS)?.s1 ?? host.river.length : -1;
+      const c = contract(this.contracts.length, sc.kind, dock, this.names, pay, 0, sc.item ?? 0, express, due);
+      c.worth = Math.round(this.worthOf(c));
       this.contracts.push(c);
-      this.take(c);
+      this.take(c, sc.at ?? null);
     }
     this.bearAt = null;
     this.raftAt = o.startS;
@@ -257,6 +272,21 @@ export class Post {
   /** Lucky Current: more driftwood ahead (the sim sets it afloat). */
   get lucky(): boolean {
     return this.boons.includes('lucky');
+  }
+
+  /** Steady Oar: the oar's push, as a factor (raft/tiller.ts). */
+  get oar(): number {
+    return this.boons.includes('oar') ? BOON.oar : 1;
+  }
+
+  /** Contracts the bear may carry at once: CONTRACTS.most, more with Deep Pockets. */
+  get most(): number {
+    return CONTRACTS.most + (this.boons.includes('pockets') ? BOON.pockets : 0);
+  }
+
+  /** Quick Knots: how much further a line reaches. */
+  private get knots(): number {
+    return this.boons.includes('knots') ? BOON.knots : 1;
   }
 
   /** The raft has left the post office: the slipway's lever was pulled (Sim.launch), or it drifted out of the pool. */
@@ -314,12 +344,14 @@ export class Post {
     this.raftAt = raftS;
     if (!this.launched && !this.slipway && raftS >= officeEnd(this.sections)) this.launch();
     this.updatePhase(raftS);
+    this.spoil();
     this.deliver();
     if (this.moored >= 0 && this.docks[this.moored].kind === 'harbour' && !this.owed(this.moored)) this.arrived = true;
   }
 
   /** The mooring post of every dock, for Use. */
   usables(): Usable[] {
+    const knots = () => this.knots;
     return this.docks.map((d) => ({
       name: 'mooring',
       body: () => null,
@@ -329,7 +361,10 @@ export class Post {
         out.z = d.postZ;
         return out;
       },
-      reach: MOORING.reach,
+      // Quick Knots throws the line further: read each time, as the boon may come at any landing.
+      get reach() {
+        return MOORING.reach * knots();
+      },
       station: false,
       act: () => this.toggleMooring(d.id),
       ready: () => this.moored === d.id || (this.moored < 0 && this.raftNear(d)),
@@ -338,7 +373,7 @@ export class Post {
 
   /** BearWorld.throwTarget: a throw bent into a basket in reach, or null. */
   aim(from: { x: number; y: number; z: number }, v: { x: number; y: number; z: number }, own: { x: number; y: number; z: number }) {
-    return aimAtBasket(from, v, own, this.docks, this.bearMods.throwRange);
+    return aimAtBasket(from, v, own, this.docks, this.bearMods.throwRange, this.boons.includes('eagle') ? BOON.snap : 1);
   }
 
   snapshot(): PostSnapshot {
@@ -381,16 +416,18 @@ export class Post {
   summary(meta: { seed: number; scenario: string; outcome: string | null; seconds: number; distance: number; finish: number }): RunSummary {
     const taken = this.contracts.filter((c) => c.state !== 'offered');
     const deliveries = taken.filter((c) => c.state === 'delivered').map((c) => ({
-      contract: c.id, kind: c.kind, recipient: c.recipient, how: c.how ?? 'dock', condition: c.condition, paid: c.paid,
-      s: this.docks[c.dock].s,
+      contract: c.id, kind: c.kind, item: c.item, express: c.express, recipient: c.recipient, how: c.how ?? 'dock',
+      condition: c.condition, paid: c.paid, s: this.docks[c.dock].s,
     }));
-    const failed = taken.filter((c) => c.state === 'failed').map((c) => ({ contract: c.id, kind: c.kind, recipient: c.recipient, why: c.why ?? 'lost' }));
+    const failed = taken.filter((c) => c.state === 'failed').map((c) => ({
+      contract: c.id, kind: c.kind, item: c.item, express: c.express, recipient: c.recipient, why: c.why ?? 'lost',
+    }));
     const run = {
       seed: meta.seed, scenario: meta.scenario, outcome: meta.outcome, seconds: meta.seconds, hour: this.hour,
       distance: meta.distance, length: this.host.river.length, finish: meta.finish, stretches: this.stretches,
       stretchesPassed: this.passed, reachedHarbour: meta.outcome === 'finished', deliveries, failed,
       undelivered: taken.filter((c) => c.state === 'taken').length, pay: this.earned, coins: this.coins, spent: this.spent,
-      basketThrows: this.basketThrows, boons: this.boons.map((b) => boonView(b).name),
+      basketThrows: this.basketThrows, postmarks: this.postmarks, boons: this.boons.map((b) => boonView(b).name),
       strip: {
         sections: this.sections.map((s) => ({ ...s })),
         docks: this.docks.map((d) => ({
@@ -407,7 +444,10 @@ export class Post {
     h.nums([PHASES.indexOf(this.phase), this.leg, this.launched ? 1 : 0, this.launchTick, this.coins, this.earned, this.spent]);
     h.nums([BOARDS.indexOf(this.board), this.moored, this.hold.x, this.hold.z, this.hold.yaw, this.arrived ? 1 : 0]);
     h.nums([this.passed, this.basketThrows, this.lastStretch, this.contracts.length, this.boons.length, this.desks.length]);
-    for (const c of this.contracts) h.nums([c.id, STATES.indexOf(c.state), c.pkg, c.paid, c.dock, c.pay]);
+    h.num(this.postmarks);
+    for (const c of this.contracts) {
+      h.nums([c.id, STATES.indexOf(c.state), c.pkg, c.paid, c.dock, c.pay, c.taken, c.item, c.express ? 1 : 0, c.due, c.fresh]);
+    }
     for (const b of this.boons) h.str(b);
     for (const d of this.desks) {
       h.nums(d.shop.map((s) => (s.sold ? 1 : 0)));
@@ -433,13 +473,13 @@ export class Post {
       const taken = this.officeOffers.filter((id) => this.contracts[id].state === 'taken').length;
       return {
         board: 'contracts', contracts: this.officeOffers.map((id) => ({ ...this.contracts[id] })),
-        take: Math.max(0, Math.min(CONTRACTS.take - taken, CONTRACTS.most - this.carrying())), shop: null, boons: null, boonPicked: null,
+        take: Math.max(0, Math.min(CONTRACTS.take - taken, this.most - this.carrying())), shop: null, boons: null, boonPicked: null,
       };
     }
     if (this.board === 'landing' && this.desk) {
       const d = this.desk;
       return {
-        board: 'landing', contracts: d.contracts.map((id) => ({ ...this.contracts[id] })), take: Math.max(0, CONTRACTS.most - this.carrying()),
+        board: 'landing', contracts: d.contracts.map((id) => ({ ...this.contracts[id] })), take: Math.max(0, this.most - this.carrying()),
         shop: d.shop.map((s) => ({ ...s })), boons: d.boons.map(boonView), boonPicked: d.boonPicked,
       };
     }
@@ -453,23 +493,25 @@ export class Post {
     return n;
   }
 
-  /** Takes contract `c`: its package goes on the deck. */
-  private take(c: Contract): void {
-    if (this.carrying() >= CONTRACTS.most) return this.refuse(c, 'carrying all it can');
+  /** Takes contract `c`: its package goes on the deck, where deckSpot says or (a scenario's) `at`. */
+  private take(c: Contract, at: { x: number; z: number; above?: number } | null = null): void {
+    if (this.carrying() >= this.most) return this.refuse(c, 'carrying all it can');
     if (c.board === 0 && !this.launched && this.officeOffers.includes(c.id)) {
       const taken = this.officeOffers.filter((id) => this.contracts[id].state === 'taken').length;
       if (taken >= CONTRACTS.take) return this.refuse(c, `only ${CONTRACTS.take} from the post office`);
     }
     const cargo = this.host.cargo;
-    const spot = deckSpot(this.host.raft, cargo, this.bearAt ?? this.host.bearOnDeck(), cargo.netHolds);
+    const spot = at ? { ...at, net: false } : deckSpot(this.host.raft, cargo, this.bearAt ?? this.host.bearOnDeck(), cargo.netHolds);
     if (!spot) return this.refuse(c, 'no room on the deck');
     const raft = this.host.raft.body;
     const v = raft.linvel(), w = raft.angvel(), com = raft.worldCom();
-    cargo.load([{ kind: c.kind, x: spot.x, z: spot.z, netted: spot.net }], {
+    cargo.load([{ kind: c.kind, x: spot.x, z: spot.z, netted: spot.net, above: at?.above, item: c.item, express: c.express }], {
       cx: com.x, cy: com.y, cz: com.z, vx: v.x, vy: v.y, vz: v.z, wx: w.x, wy: w.y, wz: w.z,
     });
     c.pkg = cargo.packages[cargo.packages.length - 1].id;
     c.state = 'taken';
+    c.taken = this.host.tick();
+    c.fresh = 1;
     this.event({ type: 'contract', what: 'taken', id: c.id, kind: c.kind, dock: c.dock, recipient: c.recipient, pay: c.pay, pkg: c.pkg });
   }
 
@@ -479,6 +521,7 @@ export class Post {
     this.event({ type: 'contract', what: 'returned', id: c.id, pkg: c.pkg });
     c.state = 'offered';
     c.pkg = -1;
+    c.taken = -1;
   }
 
   private refuse(c: Contract, why: string): void {
@@ -505,6 +548,14 @@ export class Post {
     if (id === 'strong') this.bearMods.throwRange = BOON.throwRange;
     if (id === 'honey') this.bearMods.speed = BOON.speed;
     if (id === 'double') this.host.cargo.netHolds = BOON.netHolds;
+    if (id === 'back') this.bearMods.heavy = BOON.heavySpeed;
+    const mods = this.host.cargo.mods;
+    if (id === 'feather') mods.jolt = BOON.jolt;
+    if (id === 'wax') mods.dry = BOON.dry;
+    if (id === 'hens') mods.calm = true;
+    // Thrifty: what the shops have not sold yet is cheaper, at this landing and every one after.
+    if (id === 'thrifty') for (const d of this.desks) for (const item of d.shop) if (!item.sold) item.price = Math.round(item.price * BOON.prices);
+    if (id === 'lane') for (const c of this.contracts) c.worth = Math.round(this.worthOf(c));
   }
 
   private toggleMooring(id: number): void {
@@ -532,14 +583,17 @@ export class Post {
     if (!desk) {
       const count = CONTRACTS.landing + (this.unlocks.has('board') ? 1 : 0);
       const offers = offerContracts(new Rng(this.seed, `post:board:${landing}`), this.docks, this.names, sec.s1, landing + 1,
-        this.stretches, count, landing + 1, this.contracts.length);
+        this.stretches, count, landing + 1, this.contracts.length, this.stretchEnd(landing + 1));
+      for (const c of offers) c.worth = Math.round(this.worthOf(c));
       this.contracts.push(...offers);
       // Tailwind only once the raft has a sail for it to fill.
       const sail = this.host.raft.fittings.some((f) => f.kind === 'mast');
       const pool = BOONS.filter((b) => (!b.needs || (b.needs === 'sail' && sail)) && (!b.unlock || this.unlocks.has(b.unlock)) && !this.boons.includes(b.id))
         .map((b) => b.id);
       const boons = new Rng(this.seed, `post:boons:${landing}`).shuffle(pool).slice(0, BOON_CHOICES);
-      desk = { landing, contracts: offers.map((c) => c.id), shop: stockShop(new Rng(this.seed, `post:shop:${landing}`), this.unlocks), boons, boonPicked: null };
+      const shop = stockShop(new Rng(this.seed, `post:shop:${landing}`), this.unlocks);
+      if (this.boons.includes('thrifty')) for (const item of shop) item.price = Math.round(item.price * BOON.prices);
+      desk = { landing, contracts: offers.map((c) => c.id), shop, boons, boonPicked: null };
       this.desks.push(desk);
     }
     this.desk = desk;
@@ -550,7 +604,8 @@ export class Post {
   private raftNear(dock: Dock): boolean {
     const raft = this.host.raft;
     const t = raft.body.translation();
-    const reach = MOORING.raft + raft.centre.reach + 2;
+    const near = MOORING.raft * this.knots;
+    const reach = near + raft.centre.reach + 2;
     if ((t.x - dock.postX) * (t.x - dock.postX) + (t.z - dock.postZ) * (t.z - dock.postZ) > reach * reach) return false;
     const q = raft.body.rotation();
     // The raft's frame turned into the world (yaw only matters at this scale).
@@ -558,7 +613,7 @@ export class Post {
     const r20 = 2 * (q.x * q.z - q.w * q.y), r22 = 1 - 2 * (q.x * q.x + q.y * q.y);
     for (const c of raft.hull.cells) {
       const x = t.x + r00 * c.x + r02 * c.z, z = t.z + r20 * c.x + r22 * c.z;
-      if ((x - dock.postX) * (x - dock.postX) + (z - dock.postZ) * (z - dock.postZ) <= MOORING.raft * MOORING.raft) return true;
+      if ((x - dock.postX) * (x - dock.postX) + (z - dock.postZ) * (z - dock.postZ) <= near * near) return true;
     }
     return false;
   }
@@ -596,7 +651,10 @@ export class Post {
     this.event({ type: 'mended', hp: BOON.heal });
   }
 
-  /** Packages in their recipient's basket or on its dock are delivered; lost, broken or ruined ones fail. */
+  /**
+   * Packages in their recipient's basket or on its dock are delivered; lost, broken, ruined, spoiled or emptied ones
+   * fail, and so do those whose dock went by and express ones still aboard past the end of their stretch.
+   */
   private deliver(): void {
     const cargo = this.host.cargo;
     for (const c of this.contracts) {
@@ -610,6 +668,18 @@ export class Post {
         this.fail(c, p.spec.wetLimit !== undefined ? 'ruined' : 'broken');
         continue;
       }
+      if (c.fresh <= 0) {
+        this.fail(c, 'spoiled');
+        continue;
+      }
+      if (cargo.empty(p)) {
+        this.fail(c, 'escaped');
+        continue;
+      }
+      if (c.express && c.due >= 0 && this.raftAt > c.due) {
+        this.fail(c, 'late');
+        continue;
+      }
       const dock = this.docks[c.dock];
       // The raft cannot go back up the river: a dock well behind it is missed.
       if (this.raftAt > dock.s + dock.length / 2 + DELIVERY.missed) {
@@ -618,8 +688,7 @@ export class Post {
       }
       if (!p.body || !p.collider) continue;
       const t = p.collider.translation();
-      const bx = t.x - dock.basketX, bz = t.z - dock.basketZ;
-      if (bx * bx + bz * bz <= DELIVERY.radius * DELIVERY.radius && t.y <= dock.deckY + DELIVERY.height && t.y >= dock.deckY - 0.3) {
+      if (inBasket(dock, t, this.basketRadius)) {
         this.delivered(c, 'basket');
         continue;
       }
@@ -633,17 +702,58 @@ export class Post {
   }
 
   private delivered(c: Contract, how: 'basket' | 'dock'): void {
-    const p = this.host.cargo.find(c.pkg)!;
-    c.condition = p.condition;
-    c.paid = Math.round(c.pay * (how === 'basket' ? DELIVERY.basket : DELIVERY.dock) * p.condition);
+    const cargo = this.host.cargo;
+    const p = cargo.find(c.pkg)!;
+    // A crate of chickens pays by the share of them in it; one that arrives empty has failed.
+    if (p.kind === 'live' && p.inside <= 0) {
+      cargo.deliver(c.pkg);
+      return this.fail(c, 'escaped');
+    }
+    c.condition = shareOf(p);
+    c.paid = Math.round(this.worthOf(c) * (how === 'basket' ? DELIVERY.basket : DELIVERY.dock) * c.condition) +
+      (this.boons.includes('tip') ? BOON.tip : 0);
+    c.worth = Math.round(this.worthOf(c));
     c.how = how;
     c.state = 'delivered';
     c.tick = this.host.tick();
     this.coins += c.paid;
     this.earned += c.paid;
     if (how === 'basket') this.basketThrows++;
-    this.host.cargo.deliver(c.pkg);
+    if (this.boons.includes('postmark')) this.postmarks++;
+    cargo.deliver(c.pkg);
     this.event({ type: 'delivered', id: c.id, kind: c.kind, dock: c.dock, recipient: c.recipient, how, paid: c.paid, coins: this.coins });
+  }
+
+  /** Big Basket: m round a basket's middle that catches a package. */
+  private get basketRadius(): number {
+    return DELIVERY.radius * (this.boons.includes('basket') ? BOON.basket : 1);
+  }
+
+  /**
+   * What contract `c` pays now, landed whole on its dock: its pay, Express Lane's share more if it is express, and a
+   * perishable's freshness.
+   */
+  private worthOf(c: Contract): number {
+    let w = c.pay;
+    if (c.express && this.boons.includes('lane')) w *= BOON.express / EXPRESS.pay;
+    if (c.kind === 'perishable') w *= Math.max(0, c.fresh);
+    return w;
+  }
+
+  /** Perishables aboard lose PERISHABLE.perMinute of their freshness a minute from the launch (Ice Box: less). */
+  private spoil(): void {
+    if (!this.launched) return;
+    const rate = (PERISHABLE.perMinute * (this.boons.includes('icebox') ? BOON.spoil : 1) * DT) / 60;
+    for (const c of this.contracts) {
+      if (c.state !== 'taken' || c.kind !== 'perishable') continue;
+      c.fresh = Math.max(0, c.fresh - rate);
+      c.worth = Math.round(this.worthOf(c));
+    }
+  }
+
+  /** m along the river where stretch `index` ends (the river's end on a hand-made river). */
+  private stretchEnd(index: number): number {
+    return this.sections.find((x) => x.kind === 'stretch' && x.index === index)?.s1 ?? this.host.river.length;
   }
 
   private fail(c: Contract, why: string): void {
@@ -652,6 +762,17 @@ export class Post {
     c.tick = this.host.tick();
     this.event({ type: 'contract', what: 'failed', id: c.id, kind: c.kind, why });
   }
+}
+
+/** Whether a package with its middle at `t` is in dock `dock`'s basket, a cylinder `radius` m round (DELIVERY). */
+export function inBasket(dock: Dock, t: { x: number; y: number; z: number }, radius: number = DELIVERY.radius): boolean {
+  const bx = t.x - dock.basketX, bz = t.z - dock.basketZ;
+  return bx * bx + bz * bz <= radius * radius && t.y <= dock.deckY + DELIVERY.height && t.y >= dock.deckY - 0.3;
+}
+
+/** A package's condition as it pays: whole or broken, or for a crate of chickens the share of them in it. */
+function shareOf(p: Package): number {
+  return p.kind === 'live' ? (p.condition * p.inside) / LIVE.chickens : p.condition;
 }
 
 function boonView(id: BoonId): BoonView {

@@ -11,7 +11,7 @@ milestone starts or ends.
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
 | M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main; then the rigged bear in the game, every run starting at the post office with the raft built by hand, the debug menu in the game, and the playground on the real controller; the river camera and the view's yaw built, and streaming chunks measured and not needed yet (see below). Still to do: the done-when playtests with all of it together |
 | M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass; contracts, deliveries, mooring, the landing's counter (boons, shop, contracts), the summary, stamps and unlocks, and the courier bot, whose harbour rate (83 %) is above its band; the run's boards, the ledger and the postcard restyled, with the stamp book (see below) |
-| M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes; five stretches, common forks and the night; the weather (sky, wind, squalls, fog banks and the dusk storm), on screen and in the sound, merged into main; the courier reaches the harbour on 61 %, a point above its band; postcards and the daily seed; the mast and sail, the anchor, the iron-banded log and the lanterns' light (see below) |
+| M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes; five stretches, common forks and the night; the weather (sky, wind, squalls, fog banks and the dusk storm), on screen and in the sound, merged into main; the courier reaches the harbour on 61 %, a point above its band (see below); postcards and the daily seed; heavy, perishable, live and express packages and 22 boons, with the courier's fixes for them (81 % over 100 rivers, see below); the mast and sail, the anchor, the iron-banded log and the lanterns' light (see below) |
 | M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play, the stamp book, a pause on the run's boards for touch (see below); a real phone still to check |
 
 After M0, M1, M2 and M3a can run at the same time, each in its own branch, because each owns its own folders:
@@ -559,29 +559,68 @@ the end card. Save version 2 (a version-1 save starts with no postcards and no d
 sim's hashes are unchanged (the summary is not hashed). Still to come for M5: events, otters,
 boons, pieces and packages, and the balance over 300 rivers. SIM_VERSION 24.
 
+**Progress (2026-12-13): heavy, perishable, live and express packages, and 22 boons.** The boards offer all six kinds
+of GAME-DESIGN §6, a fifth of their contracts express. A stove or an anvil (50 kg) goes in both paws at 60 % pace and
+will not throw: set down facing a dock's deck from a raft tied up alongside, it is heaved up there. Fish and honey
+lose a fifth of their pay a minute and spoil at nothing. A crate of chickens shuffles about the deck, and a jolt over
+3 m/s bursts it: its four chickens (`cargo/live.ts`) hop about, shy of the deck's edge, and are lost in the water;
+Grab by one puts it back, and the crate pays by the share caught. Express pays × 1.5 and fails late once the raft
+passes the end of its stretch. Fourteen new boons (22 in all), six behind three new unlocks (Cold Larder, Counting
+House, Franking Machine), each with a test. The courier moors for crates and stoves as for jam jars, heaves stoves up,
+catches loose chickens, nets crates first and weighs a perishable by what it will pay. Eight hangs of its own were
+found and fixed: walking straight back to the tiller into a crate; by a post and the grip at once, facing the post,
+tying up and casting off by turns (140 times running on one river); tied up at the tiller, working the oar and never
+casting off; wedged between packages at the harbour with letters owed there, tied up for ever; at the post office, a
+crate and a stove it took before walking to the lever landing across its way; pinned against a dock with its basket
+1.5 m off, waiting for one far enough to throw at (the aim bends the shortest throw in from 1.4 m); tied up at a
+landing, rocking a step out of its post's reach, the deck's corner by the post full of netted packages; and, on the
+five-stretch river, aground in the slack corner of a wide basin short of a dock or the harbour, waiting on a current
+that never comes (now, still there 5 s on the way in, it lets that dock go). Three tests in `bots/courier.test.ts`
+keep the middle ones fixed. The post's rule for the harbour stays: a lost or ruined package fails its contract at
+once, so only one still aboard and deliverable keeps a run there, and casting off ends it past the pier. The renderer
+draws each package as what it is (an express one in a red ribbon, a crate with a head for each chicken in it) and
+loose chickens as small white birds that peck, hop and flap; a package is one mesh, its paints texels of a palette
+texture, so cargo costs fewer draw calls (the emulated phone: 140 draws and 210 k triangles with every new package
+aboard). Five scenarios (`heavy-moor`, `perishable`, `chickens`, `express-late`, `menagerie`), 32 tests, two gallery
+shots (37 in all, with the night's and the weather's). The boards, the ledger and the summary name each package as its
+contract does ("A stove for Old Burdock", honey, chickens), with a line icon for each kind (a weight, a fish, a hen);
+the ledger adds a perishable's worth now and an express package's metres left ("due in 340 m"), a landing's board
+strikes a spoiling perishable's pay through, and the summary says how many chickens a crate brought ("3 of 4
+chickens"; `src/ui/packages.ts`). Over 100 rivers with every bot (five stretches, before the weather was in): the
+courier reaches the harbour on 81 % (stuck 6, wrecked 12, one timeout), near the helmsman's 85 %, with 4.8 deliveries
+a run (3.5 into the basket), 197 coins and 21 stamps; the idle bot sinks within stretch 2 on 99 %; the river
+invariants hold. The courier stands above its band, as it did on three stretches: the 300-river balance settles it.
+With the weather merged in, rain soaks only letters and parcels (a stove, fish, honey and a crate of chickens shrug it
+off, as a test checks), and the wind pushes on a package by its size: a 50 kg stove afloat shows it little, and sinks.
+With the postcards merged in, a crate of chickens delivered with any of them in it earns its recipient's card
+(`POSTCARDS.chickens`; its condition is the share caught), and so does fish a bit off, whose loss is pay.
+SIM_VERSION 25.
+
 **Progress (2026-12-13): the mast and sail, the anchor, the iron-banded log and the lanterns' light.** Three pieces,
-each a stamp unlock at the post office that puts it in the landing shops (GAME-DESIGN §4 and §7), and a light. The
-mast and sail (a top piece, 30 kg, 50 hit points; the Sailmaker, 35 stamps; 25 coins) is a station: Use sets or
-strikes it while the bear hauls for 1.5 s. Set, its 3 m² of canvas takes the wind past the raft; struck, it lies
-along the deck and hardly matters. Over a minute from rest the starter raft makes 155 m with it set in a 7 m/s
-tailwind against 151 m without it, and 100 m against 129 m in a 7 m/s headwind, so a sail is struck before a headwind
-and before a low bridge, whose deck breaks a set mast off (it topples into the river, lost). Tailwind (+40 % on a
-sail) is offered only once the raft carries a mast. The anchor (a top piece, 25 kg, 60 hit points; the Chandler, 25
-stamps; 20 coins) is a station too: Use drops it, and 2 s after it reaches the bed it holds the raft in water up to
-4 m/s (in the lab's 2.3 m/s glide the raft stays within 2.6 m of where it bit); in faster water it drags and only
-slows the raft (36 m in 10 s of 5 m/s rapids against 50 m free, holding once the water slows); it takes 3 s to raise,
-and a raft at anchor is never stuck. The iron-banded log (a float, 150 hit points; the Ironworks, 50 stamps; 16
-coins) floats as a log does with 95 kg more in it: a starter raft of them weighs 2,079 kg against 1,613 kg and rides
-4 cm lower. On screen (`render/rig.ts`) the mast stands on its tabernacle with the square sail bellied by the wind and
-a pennant streaming downwind, lies along the deck on a chock when struck, and topples astern when a bridge takes it;
-the anchor's line runs from its coil over the side into the water; iron bands bind the logs. At night each lantern
-lights the river round the raft (LOOK §3): a warm point light reaching about 15 m, its glass glowing, and a warm pool
-and glints on the water. On the emulated phone in SwiftShader (one light, the `lantern` scenario at 22:00, timed against the commit before it, interleaved) a frame costs the same within the noise, 1.38 s against 1.40 s on this busy machine, with the same 113 draw calls and 144 k triangles (LOOK §7). Seven scenarios (`iron`, `sail`, `mast-bridge`, `mast-struck`, `anchor`,
-`anchor-rapids`, `lantern`), eleven sim tests and three gallery shots (38 in all). The quick balance runs without
-unlocks, so the new pieces never reach its shops: the helmsman finishes 19 of 24 rivers, the idle bot sinks within
-stretch 2 on all of them and the courier finishes 9 of 12, as before; offered them, the courier buys an iron-banded
-log as it would a log and leaves masts and anchors on the shelf (it works no station but the tiller, and a sail left
-set breaks at the first low bridge). SIM_VERSION 25.
+each a stamp unlock at the post office that puts it in the landing shops (GAME-DESIGN §4 and §7), and a light. The mast
+and sail (a top piece, 30 kg, 50 hit points; the Sailmaker, 35 stamps; 25 coins) is a station: Use sets or strikes it
+while the bear hauls for 1.5 s. Set, its 3 m² of canvas takes the wind past the raft; struck, it lies along the deck and
+hardly matters. Over a minute from rest the starter raft makes 155 m with it set in a 7 m/s tailwind against 151 m
+without it, and 100 m against 129 m in a 7 m/s headwind, so a sail is struck before a headwind and before a low bridge,
+whose deck breaks a set mast off (it topples into the river, lost). Tailwind (+40 % on a sail) is offered only once the
+raft carries a mast. The anchor (a top piece, 25 kg, 60 hit points; the Chandler, 25 stamps; 20 coins) is a station too:
+Use drops it, and 2 s after it reaches the bed it holds the raft in water up to 4 m/s (in the lab's 2.3 m/s glide the
+raft stays within 2.6 m of where it bit); in faster water it drags and only slows the raft (36 m in 10 s of 5 m/s rapids
+against 50 m free, holding once the water slows); it takes 3 s to raise, and a raft at anchor is never stuck. The
+iron-banded log (a float, 150 hit points; the Ironworks, 50 stamps; 16 coins) floats as a log does with 95 kg more in
+it: a starter raft of them weighs 2,079 kg against 1,613 kg and rides 4 cm lower. On screen (`render/rig.ts`) the mast
+stands on its tabernacle with the square sail bellied by the wind and a pennant streaming downwind, lies along the deck
+on a chock when struck, and topples astern when a bridge takes it; the anchor's line runs from its coil over the side
+into the water; iron bands bind the logs. At night each lantern lights the river round the raft (LOOK §3): a warm point
+light reaching about 15 m, its glass glowing, and a warm pool and glints on the water. On the emulated phone in
+SwiftShader (one light, the `lantern` scenario at 22:00, timed against the commit before it, interleaved) a frame costs
+the same within the noise, 1.38 s against 1.40 s on this busy machine, with the same 113 draw calls and 144 k triangles
+(LOOK §7). Seven scenarios (`iron`, `sail`, `mast-bridge`, `mast-struck`, `anchor`, `anchor-rapids`, `lantern`), eleven
+sim tests and three gallery shots (40 in all). The quick balance runs without unlocks, so the new pieces never reach its
+shops: the helmsman finishes 19 of 24 rivers, the idle bot sinks within stretch 2 on all of them and the courier
+finishes 9 of 12, as before; offered them, the courier buys an iron-banded log as it would a log and leaves masts and
+anchors on the shelf (it works no station but the tiller, and a sail left set breaks at the first low bridge).
+SIM_VERSION 26.
 
 ### M6: Polish
 
