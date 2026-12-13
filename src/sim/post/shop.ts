@@ -15,7 +15,10 @@ export interface ShopItem {
   sold: boolean;
 }
 
-/** The pool the shop draws from with these unlocks: the base pool, and what the cooper and the smithy add. */
+/**
+ * The pool the shop draws from with these unlocks: the base pool, and what the cooper, the smithy, the chandler, the
+ * sailmaker and the ironworks add.
+ */
 export function shopPool(unlocks: ReadonlySet<string>): (readonly [BuildPiece, number])[] {
   const pool = [...SHOP.pool];
   for (const [id, more] of Object.entries(SHOP_UNLOCKS)) if (unlocks.has(id)) pool.push(...more);

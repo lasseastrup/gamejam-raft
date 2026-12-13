@@ -82,7 +82,7 @@ a package in mid-air.
 |---|---|
 | **Grab** | Pick up a package or piece, place it in a snap slot, put it down, or pull something floating aboard from the raft's edge. **In the air, Grab dives**: catch a package flying past, or belly-flop into the river. With full paws, Grab in the air lets go. |
 | **Throw** | Hold to aim (an arc appears and snaps onto a dock's basket in range), release to throw. A heavy package cannot be thrown. |
-| **Use** | Take or leave a station: the **tiller**, later the anchor and sail. Also tie up to and cast off from a dock post. |
+| **Use** | Take or leave a station: the **tiller**; at the **mast** set or strike the sail, at the **anchor** drop it or haul it up. Also tie up to and cast off from a dock post. |
 
 **The tiller** is a stern sweep oar, not a rudder. A raft drifting at the river's speed has no water flowing past a
 rudder, so a rudder could not steer it, but a sculled oar can. At the tiller:
@@ -129,8 +129,15 @@ away from the tiller is a bet: that parcel, or the rock coming up?
   random package as its fee. The bear never drowns.
 
 All of this is built (M2, [BEAR §4](BEAR.md#4-the-controller)), and since M3b the rigged bear plays it in the game,
-and builds the raft by hand at the post office. Still to come with their features: the arc snapping onto baskets
-(docks), and the anchor and sail stations.
+and builds the raft by hand at the post office. Still to come with its feature: the arc snapping onto baskets
+(docks).
+
+**The mast and the anchor are stations with a job** (M5, `src/sim/raft/rig.ts`, numbers in `src/sim/rules/rig.ts`).
+Use within 1.2 m takes the bear to its spot, as at the tiller: astern of the mast and to its side toward the raft's
+middle, facing it; forward of the anchor, facing astern. It does the job as it gets there (sets or strikes the sail,
+drops the anchor or hauls it up), works at it for 0.8 s and steps off by itself, so a bear is never stuck at them.
+The mast takes 1.5 s to come up or go down; the anchor bites over 2 s and comes up over 3 s. While the bear is at
+one, or near it, the HUD says what it is doing (set, struck, down, dragging) and what Use will do.
 
 ## 4. The raft: health, cargo bay and speed in one grid
 
@@ -149,13 +156,32 @@ from a lift stat. The bear and the cargo weigh what they weigh, where they stand
 | Log bundle | float | Three 33 cm pine logs, 1 m long (480 kg/m³) | 123 | 257 | 133 | 60 | The basic piece. Floats low and steady. Drifts by as driftwood. |
 | Barrel | float | Planks on a sealed 200 l barrel lying under them | 43 | 267 | 224 | 35 | Most lift for its weight: rides high, rolls more. Bouncy against rocks. |
 | Plank deck | float | Planks on a light frame, 6 cm deep | 29 | 60 | 31 (only once awash) | 40 | Flat and grippy: cargo slides half as much. Above the water it only weighs. |
-| Iron-banded log | float | Unlock (M3a) | | | | 150 | Heavy and tough. |
+| Iron-banded log | float | Three logs bound with three iron bands (39 kg of iron) | 162 | 257 | 95 | 150 | Unlock (Ironworks). The log bundle's float, heavier and far tougher. |
 | Tiller | top, stern edge | | 15 | | | 80 | The steering station. One per raft. |
 | Cargo net | top | | 5 | | | 30 | Holds up to 2 packages fast: they cannot slide or fall. |
 | Bumper (tyre) | edge | A car tyre lashed to the side at the waterline | 10 | | | 60 | Halves rock damage to its cell; the tyre takes the rest and is gone at 0 HP. |
-| Mast and sail | top | | 30 | | | 50 | Unlock. Speed with the wind behind you. Too tall for a low bridge. |
-| Anchor | top | | 25 | | | 60 | Unlock. Use to stop dead in up to 4 m/s of current. |
-| Lantern | top | A storm lantern on a 1.2 m pole | 5 | | | 20 | Lights 15 m of river at night (not yet: for now it only weighs). |
+| Mast and sail | top | A 2.6 m pine mast in a hinged tabernacle, a 3 m² square sail on its yard | 30 | | | 50 | Unlock (Sailmaker). A station: Use sets or strikes the sail. Speed with the wind behind you; too tall for a low bridge. |
+| Anchor | top | An iron anchor and its line, coiled on the deck | 25 | | | 60 | Unlock (Chandler). A station: Use drops it or hauls it up. Stops the raft dead in up to 4 m/s of current. |
+| Lantern | top | A storm lantern on a 1.2 m pole | 5 | | | 20 | From sunset it lights about 15 m of river round the raft: the deck, the bear, the packages, the banks and the water. |
+
+**The mast, the anchor and the iron-banded log, as built** (M5, 2026-12-13; `src/sim/raft/rig.test.ts`, scenarios
+`sail`, `mast-bridge`, `mast-struck`, `anchor`, `anchor-rapids`, `iron`):
+
+- **The sail** faces along the raft (its ghost shows it so). Set, its 3 m² of canvas take the wind past them with a
+  bellied square sail's drag coefficient (1.4), on the share of it square to that wind. Drifting a minute from rest
+  down the lab river, a 7 m/s tailwind takes the starter raft 155 m with the sail set against 151 m without a mast (a
+  raft already moves with the air, so the canvas feels only the difference), and a 7 m/s headwind 100 m against 129:
+  strike it for a headwind. Struck, the mast lies along the deck on a chock, toward the longer run of deck in its
+  column, and shows the wind next to nothing (151 and 127 m). Tailwind (+40 %) is offered once the raft has a mast.
+- **The anchor**, dropped, sinks where it goes over and bites over 2 s; its line then pulls the raft back toward it
+  as a spring on the raft's mass, damped so it does not bounce, never harder than 30 kN. In the lab's 2.3 m/s glide
+  the starter raft lies within 2.6 m of where it was. In water faster than 4 m/s it cannot bite: it drags along the
+  bed (1.5 kN) and only slows the raft, which goes 2.7 m/s down the sample river's 5 m/s narrows against 4.8 m/s
+  without it, until the water slows to 3.6 m/s and it holds. A raft lying at anchor is never "stuck".
+- **The iron-banded log** displaces what the log bundle does and carries its bands' 39 kg on top: the starter raft
+  built of them weighs 2,079 kg with the bear against 1,613 kg, and its deck rides 9 cm out of the water against
+  13 cm, at 68 % of its displacement against 52 %. It takes 150 HP of knocks against the log's 60, and a worn one
+  holds together better: its bands keep its logs from spreading.
 
 What that means on the water, measured in the sim (`npm test`, `src/sim/physics/water.test.ts`; scenarios in
 `src/sim/scenarios`):
@@ -299,7 +325,10 @@ packages that are not netted).
   jumping under it meets it as a ceiling, and a bear jumping as the deck comes catches its upstream edge, hangs and
   climbs onto the bridge, from where it can drop back onto the raft as it comes out underneath. A bear standing
   taller than the deck's clearance (on a crate, say) is knocked off backward as the raft carries it under. A bridge
-  keeps 20 m from jetties, fallen trees, boulders, waterfalls and forks. Masts come with M5 and will meet the deck.
+  keeps 20 m from jetties, fallen trees, boulders, waterfalls and forks. A mast stands 2.6 m over the deck, above any
+  bridge's clearance: one that is set, or not yet all the way down, meets the deck with its head and breaks there,
+  taking its HP; it falls astern into the river and is lost (`mast-bridge`). Struck, it lies along the deck and
+  passes under (`mast-struck`), so a bridge ahead is a reason to leave the tiller in time.
 - **Whirlpools** (`WHIRLPOOLS`, M5). Where fast water (rapids, a narrows, a rock garden or a waterfall) spills into a
   glide or a bend, the slack water 10–45 m below can turn into a whirlpool: about 1.5 a river, more often further
   down (one in ten first stretches, one in five second and third ones, half of the last two). It sits 35–50 % of the way from
@@ -472,11 +501,13 @@ for fish, as a reason to leave the tiller in quiet water.
 - **Records and seeds.** Best distance and best haul are kept. Every run has a seed (`?seed=` replays a river), and
   there is a daily seed.
 
-**Built (M4):** the 8 boons above (Tailwind is offered only once sails exist; Lucky Current adds driftwood, as there
-are no crates yet), stamps by the rules above, and 6 unlocks bought with them in the stamp book, which opens from the
-title and from the run's postcard: Piggy Bank (10 stamps, 10 more starting coins), Busy Board (15, one more contract
-on every board), Cooper (20, barrels in the shops), Big Pile (30, two more logs and a barrel on the starter pile),
-Smithy (40, bumpers and lanterns in the shops) and Otter Lore (60, the Double Lash and Lucky Current boons). The
+**Built (M4):** the 8 boons above (Tailwind is offered only to a raft with a mast; Lucky Current adds driftwood, as
+there are no crates yet), stamps by the rules above, and 6 unlocks bought with them in the stamp book, which opens
+from the title and from the run's postcard: Piggy Bank (10 stamps, 10 more starting coins), Busy Board (15, one more
+contract on every board), Cooper (20, barrels in the shops), Big Pile (30, two more logs and a barrel on the starter
+pile), Smithy (40, bumpers and lanterns in the shops) and Otter Lore (60, the Double Lash and Lucky Current boons).
+M5 adds three (2026-12-13), each a new piece in the landing shops: Chandler (25, anchors), Sailmaker (35, masts and
+sails) and Ironworks (50, iron-banded logs), so the stamp book has 9. The
 summary on the postcard shows the stamps the run earned, line by line, and the next unlock with how far the stamps go
 toward it, then deliveries and pay and the river as a strip with where the run ended; it buys nothing itself. The
 save keeps stamps and unlocks.
@@ -567,7 +598,7 @@ All of these live in `src/sim/rules/` and are tuned with bots and the owner. The
 | Rock damage to a cell | 4 × max(0, v − 1)² with v the impact speed in m/s: a 3 m/s knock does 16, a 5 m/s hit 64 |
 | Strain on a pinned raft | 5 HP a second for every kN the rocks hold it back with beyond 1.5 kN, shared by the cells pressed. Pinned square on a boulder in 3.5 m/s water, the starter raft loses its knocked bow cell about 2 s later, and the cells beside it about 6 s after that. |
 | Starting coins | 20 |
-| Shop prices | log 8, barrel 12, plank 6, net 10, bumper 10, lantern 8, anchor 20, sail 25 |
+| Shop prices | log 8, barrel 12, plank 6, iron-banded log 16, net 10, bumper 10, lantern 8, anchor 20, mast and sail 25 |
 | Floating crate | 5–15 coins |
 | Unlocks | 10–60 stamps each |
 | Bot targets | The idle bot sinks within stretch 2 on at least 95 % of seeds. The helmsman reaches stretch 3 on at least 70 %. The courier reaches the harbour on 30–60 %. Over 200 rivers (M5, 2026-12-13, five stretches): idle 99 %, helmsman 90 % (the harbour on 83 %), courier 61 %, a point above its band (it was 83 % on three stretches); the 300-river balance settles it once the weather, the events and the new packages are in. |
