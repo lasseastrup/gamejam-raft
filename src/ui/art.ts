@@ -88,6 +88,9 @@ export const ICONS = {
   // Postcards and the day's river.
   postcard: line('<rect x="2.8" y="5.5" width="18.4" height="13" rx="2"/><rect x="14.6" y="8.2" width="3.8" height="4.4" rx=".5"/><path d="M5.8 9.6h5.4M5.8 12.6h5.4M5.8 15.6h3.4"/>'),
   calendar: line('<rect x="3.8" y="5.2" width="16.4" height="15" rx="2.6"/><path d="M3.8 9.8h16.4M8.4 3.2v4M15.6 3.2v4"/><path d="M7.2 15.4q2.4-1.8 4.8 0t4.8 0"/>'),
+  // The weather (ui/weather.ts): the HUD's wind gauge points its arrow the way the wind blows; the counter's forecast.
+  arrow: line('<path d="M12 19.5V5.5M6.5 11 12 5.5l5.5 5.5"/>'),
+  cloud: line('<path d="M7.5 18.5h9.8a3.7 3.7 0 0 0 .3-7.4 5.6 5.6 0 0 0-10.8 1.3 3.1 3.1 0 0 0 .7 6.1z"/>'),
 };
 
 /** The little pictures on the recipients' stamps (ui/stories.ts): every bear on the river is named for a plant. */

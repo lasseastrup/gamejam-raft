@@ -6,6 +6,7 @@
 import { AudioEngine } from '../audio/engine.ts';
 import { Cues } from '../audio/cues.ts';
 import { RiverSound } from '../audio/river.ts';
+import { WeatherSound } from '../audio/weather.ts';
 import type { QualityTier } from '../render/quality.ts';
 import type { Sim } from '../sim/sim.ts';
 import { type EndNote, formatMetres, type Hud } from '../ui/hud.ts';
@@ -78,6 +79,7 @@ export class App {
   private readonly save: SaveStore;
   private readonly loading: Loading;
   private readonly river: RiverSound;
+  private readonly weatherSound: WeatherSound;
   private readonly cues: Cues;
   /** The next run keeps this river (the address set it, or the player typed it) rather than rolling a new one. */
   private seedFixed: boolean;
@@ -97,6 +99,7 @@ export class App {
     this.seedFixed = o.params.seed !== null || o.params.daily;
     this.audio = new AudioEngine(o.tiers.active === 'phone');
     this.river = new RiverSound(this.audio);
+    this.weatherSound = new WeatherSound(this.audio);
     this.cues = new Cues(this.audio);
     this.nav = new MenuNav(this.input);
     this.nav.onSound = (s) => this.audio.play(`ui.${s}`);
@@ -303,6 +306,7 @@ export class App {
       const ear = { x: game.next.raft.p[0], z: game.next.raft.p[2], rightX: m[0] / len, rightZ: m[2] / len };
       this.cues.frame(ear);
       this.river.update(sim.river, ear, dt);
+      this.weatherSound.update(game.next.weather, game.next.tick, ear, dt);
     } else {
       this.cues.frame({ x: 0, z: 0, rightX: 1, rightZ: 0 });
       // A gamepad press counts as the first input too, where the browser allows sound from it.
@@ -385,7 +389,7 @@ export class App {
   debugLine(): string {
     const ctx = this.audio.ctx;
     if (!ctx) return 'sound: waiting for the first input';
-    const l = this.river.levels;
-    return `sound ${ctx.state} · ${this.audio.playing} voices · river ${l.calm.toFixed(2)} ${l.current.toFixed(2)} ${l.rapids.toFixed(2)} ${l.falls.toFixed(2)} · ${this.scene}`;
+    const l = this.river.levels, w = this.weatherSound.levels;
+    return `sound ${ctx.state} · ${this.audio.playing} voices · river ${l.calm.toFixed(2)} ${l.current.toFixed(2)} ${l.rapids.toFixed(2)} ${l.falls.toFixed(2)} · rain ${w.rain.toFixed(2)} wind ${w.wind.toFixed(2)} · ${this.scene}`;
   }
 }

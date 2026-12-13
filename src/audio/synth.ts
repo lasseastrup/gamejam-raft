@@ -521,6 +521,47 @@ export function ui(sr: number, kind: UiSound): Samples {
   }
 }
 
+/**
+ * Thunder (src/audio/weather.ts): near, a tearing crack and then the roll; far, only the roll, lower and softer
+ * edged. The roll is low noise swelling and fading in a few uneven waves over two to three seconds, as the sound
+ * from each part of the stroke's channel arrives in turn.
+ */
+export function thunder(sr: number, near: boolean, seed: number): Samples {
+  const r = rng(seed);
+  const d = near ? 3.2 : 3.6;
+  const out = buffer(d, sr);
+  // The rolls: when each wave of it arrives, how loud, how fast it swells and dies away.
+  const rolls: [number, number, number, number][] = [];
+  const count = near ? 4 : 5;
+  for (let k = 0; k < count; k++) {
+    const at = (near ? 0.05 : 0.15) + (k / count) * (near ? 1.5 : 1.9) + r() * 0.25;
+    rolls.push([at, (k === 0 ? 1 : 0.45 + 0.5 * r()) * (1 - 0.1 * k), 0.08 + 0.2 * r(), 0.35 + 0.45 * r()]);
+  }
+  const roll = (t: number) => {
+    let e = 0;
+    for (const [at, amp, rise, fall] of rolls) {
+      if (t < at) continue;
+      const u = t - at;
+      e += amp * Math.min(1, u / rise) * Math.exp(-Math.max(0, u - rise) / fall);
+    }
+    // The tail always dies away before the end.
+    return e * Math.min(1, (d - t) / 0.5);
+  };
+  const low = near ? 260 : 170;
+  noise(out, sr, r, 0, d, roll, { kind: 'lowpass', f: (t) => low * (1 - 0.35 * Math.min(1, t / d)), q: 0.8 }, 1);
+  noise(out, sr, r, 0, d, roll, { kind: 'bandpass', f: () => (near ? 520 : 330), q: 0.9 }, near ? 0.35 : 0.18);
+  if (near) {
+    // The crack: a bright tearing burst, a few sharp ticks in it.
+    noise(out, sr, r, 0, 0.35, (t) => Math.min(1, t / 0.004) * Math.exp(-t / 0.07), { kind: 'highpass', f: () => 1400, q: 0.7 }, 0.9);
+    for (let k = 0; k < 6; k++) {
+      const at = r() * 0.12;
+      noise(out, sr, r, at, 0.02, (t) => Math.exp(-t / 0.004), { kind: 'bandpass', f: () => 2200 + r() * 2500, q: 1.1 }, 0.6);
+    }
+    tone(out, sr, 0.02, 62, 0.8, 0.35, 38, 0.6);
+  }
+  return normalize(out, near ? 0.95 : 0.8);
+}
+
 export type NoiseColour = 'white' | 'pink' | 'brown';
 
 /**

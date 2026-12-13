@@ -2,6 +2,7 @@
 //
 //   npm run playtest -- --seed 7 --bot helmsman            the run from the post office, a shot every 10 s of game time
 //   npm run playtest -- --seed 7 --scenario narrows --every 5
+//   npm run playtest -- --seed 7 --weather storm            fixed weather (rules/weather.ts WEATHER_PRESETS)
 //   npm run playtest -- --phone | --quality medium | --dist | --software | --headed
 //   npm run playtest -- --perf               frame times against the tier's budget, at 1080p in a headed window placed
 //                                            off-screen (headless pacing is not a real browser's); --uncapped lifts vsync
@@ -30,6 +31,7 @@ const opts = args(process.argv.slice(2));
 const seed = opts.number('seed', 1);
 const bot = opts.string('bot', 'helmsman');
 const scenario = opts.string('scenario', DEFAULT_SCENARIO);
+const weather = opts.optional('weather') ?? null;
 const every = opts.number('every', 10);
 const quality = opts.optional('quality');
 const perf = opts.flag('perf');
@@ -57,7 +59,7 @@ const served = await serve({ dist: opts.flag('dist') });
 const launched = await launchBrowser({
   headed: opts.flag('headed') || perf, software: opts.flag('software'), args: perf ? perfFlags(uncapped) : [],
 });
-const query = `?seed=${seed}&scenario=${scenario}&bot=${bot}&paused${quality ? `&quality=${quality}` : ''}`;
+const query = `?seed=${seed}&scenario=${scenario}&bot=${bot}&paused${quality ? `&quality=${quality}` : ''}${weather ? `&weather=${weather}` : ''}`;
 console.log(`playtest: ${served.url}${query} on ${device.name}, ${launched.name} (${launched.gl}: ${launched.renderer})`);
 const opened = await openPage(launched.browser, served.url + query, device);
 const problems: string[] = [];
@@ -104,7 +106,7 @@ try {
   writeFileSync(join(OUT, 'replay.json'), JSON.stringify(replay));
 
   // Node plays the same seed, bot and scenario, and must land on the same hash at the same tick.
-  const node = await runHeadless({ seed, bot, scenario });
+  const node = await runHeadless({ seed, bot, scenario, weather });
   const agrees = node.hash === hash && node.ticks === final.tick;
   if (!agrees) problems.push(`Node does not reproduce the run: Node ${node.hash} at tick ${node.ticks}, Chrome ${hash} at tick ${final.tick}`);
   if (final.outcome === 'broken' || final.outcome === 'outside') problems.push(`the run broke an invariant: ${final.outcome}`);

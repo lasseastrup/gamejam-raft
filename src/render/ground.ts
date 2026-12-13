@@ -11,6 +11,7 @@ import {
 import { Rng } from '../sim/core/rng.ts';
 import { valueNoise } from './noise.ts';
 import { worley } from './water/textures.ts';
+import { RAIN_WET, RAIN_WET_GLSL } from './weather/wet.ts';
 
 /** The layers, in the texture array's order. Rock is the fifth, chosen by slope rather than by the vertex. */
 export const GROUND_LAYERS = ['grass', 'earth', 'gravel', 'sand', 'rock'] as const;
@@ -218,6 +219,7 @@ export function groundMaterial(textures: DataArrayTexture, options: { polygonOff
   }
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uGround = { value: textures };
+    shader.uniforms.uRainWet = RAIN_WET;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
 attribute vec4 aGround;
@@ -237,6 +239,7 @@ vGroundNormal = normalize(mat3(modelMatrix) * objectNormal);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform highp sampler2DArray uGround;
+${RAIN_WET_GLSL}
 varying vec4 vGround;
 varying float vWaterAbove;
 varying float vRock;
@@ -272,10 +275,13 @@ vec4 groundLayer(int i, vec2 p) { return texture(uGround, vec3(p / GROUND_TILE[i
   // Wet near and under the water: darker and glossier, the low places first.
   groundWet = 1.0 - smoothstep(0.02, 0.55, vWaterAbove + (groundHeight - 0.5) * 0.12);
   albedo *= mix(1.0, 0.58, groundWet);
+  // Rain soaks the rest (src/render/weather/wet.ts).
+  albedo *= mix(uRainWet.x, 1.0, groundWet);
   diffuseColor.rgb *= albedo;
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = mix(roughnessFactor, 0.32, groundWet * smoothstep(-0.4, 0.05, vWaterAbove));`)
+roughnessFactor = mix(roughnessFactor, 0.32, groundWet * smoothstep(-0.4, 0.05, vWaterAbove));
+roughnessFactor = mix(roughnessFactor, min(roughnessFactor, uRainWet.z), uRainWet.y);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   // A bump from the layers' heights, so pebbles and tufts catch the light.
@@ -288,6 +294,6 @@ roughnessFactor = mix(roughnessFactor, 0.32, groundWet * smoothstep(-0.4, 0.05, 
   normal = normalize(abs(det) * normal - grad);
 }`);
   };
-  material.customProgramCacheKey = () => 'ground-v1';
+  material.customProgramCacheKey = () => 'ground-v2';
   return material;
 }

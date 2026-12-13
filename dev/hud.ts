@@ -131,6 +131,14 @@ const obs = {
   build: { held: false, scripted: false, lever: null, ghost: null, cells: [], jetty: null, pile: [] },
   // The run's loop (sim/post): two of three contracts delivered, on the end cards.
   post: { contracts: [{ state: 'delivered' }, { state: 'delivered' }, { state: outcome === 'finished' ? 'delivered' : 'taken' }], moored: -1 },
+  // The weather (sim/weather): a 5 m/s headwind a little off the view's line, for the HUD's wind gauge, and the next
+  // stretch's forecast for a landing's counter.
+  viewYaw: 0,
+  weather: {
+    sky: 0.8, rain: 0, storm: 0, wet: 0, fog: [], fogHere: 0, lightning: null,
+    wind: { x: 0.9, z: 5.1, along: -5.2, speed: 5.2, base: -4.8, gust: 0.4 },
+    ahead: { stretch: 2, sky: 0.8, wind: -5.6, squall: true, fog: false, storm: true },
+  },
 } as unknown as Observation;
 const run = { seed, scenario: 'drift', river };
 
