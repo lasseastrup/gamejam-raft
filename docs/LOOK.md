@@ -385,12 +385,13 @@ file's own constants:
     paws on the oar, as the bear's on the tiller).
 
   Each fixed thing is one draw, the otters one per pose in view, a crate two and the rival's raft two; only what is
-  near the camera is drawn (the other bears within 130 m, otters within 90 m). On the phone the small things
-  (otters, crates, the rock and the log) cast no shadow and the otter family sits still in its log's mesh: in the
-  emulated phone's game camera near each encounter's scenario the frame drew 97–150 calls and at most 239 k
-  triangles, the most by the thieves, over a view that draws 148 without them (three parcels and a net aboard,
-  a jetty ahead). Gallery: `event-crate`, `event-otter-lift`
-  (and on a phone, `event-otter-lift-phone`), `event-otter-thieves`, `event-toll`, `event-rival` and `event-trader`.
+  near the camera is drawn (the other bears within 130 m, otters within 90 m). On the phone the small things (otters,
+  crates, the rock and the log) cast no shadow and the otter family sits still in its log's mesh: in the emulated
+  phone's game camera near each encounter's scenario the frame drew 81–142 calls and at most 236 k triangles (the most
+  calls with the otter aboard by a landing, the most triangles beside the rival), and the thieves cost 2 calls and
+  11 k triangles over the same view without them (122 calls: three packages and a net aboard, a jetty ahead). Gallery:
+  `event-crate`, `event-otter-lift` (and on a phone, `event-otter-lift-phone`), `event-otter-thieves`, `event-toll`,
+  `event-rival` and `event-trader`.
 - **Not built:** LODs and impostors (the budgets hold without them), Blender kits (the jetties are M4's code), life.
 
 ## 5. The bear and props on screen

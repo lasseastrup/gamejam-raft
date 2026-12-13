@@ -637,7 +637,7 @@ where the raft does); and a trader's raft swaps the most battered cell and sells
 `Snapshot.encounters`, the observation and the hash. The courier bot takes crates near its line, gives otters a lift,
 goes to scare thieves and ties up at a trader with a cell to swap; the helmsman and the idle bot ignore it all. The
 renderer builds the otters, crates, booth and rafts from primitives, and the other bears are the bear in other fur
-with a hat (LOOK §4); in the emulated phone near each encounter the frame stayed within 150 draw calls and 239 k
+with a hat (LOOK §4); in the emulated phone near each encounter the frame stayed within 142 draw calls and 236 k
 triangles. Short notes on the HUD say what each did (`src/ui/toasts.ts`), and the balance report counts what the
 encounters came to. Six scenarios (`crate`, `otter-lift`, `otter-thieves`, `toll`, `rival`, `trader`), 17 tests, seven
 gallery shots. On the restyled run screens the trader's raft has its own board: the swap for the most battered cell and
