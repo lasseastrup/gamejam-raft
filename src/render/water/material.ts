@@ -477,8 +477,12 @@ void main() {
 export const MAX_WHIRLPOOLS = 8;
 /** How many lanterns' lights the water takes: the most any tier has (Quality.lanterns). */
 export const MAX_LAMPS = 2;
-/** How much of a lantern's light the water near it scatters back, as an albedo: its warm pool. */
-const LAMP_POOL = 0.06;
+/**
+ * How much of a lantern's light the water near it scatters back, as an albedo: its warm pool. Far more than clear
+ * water would, so the pool reads round the raft from the follow camera, which sees its mirror image of the lamp hidden
+ * under the raft.
+ */
+const LAMP_POOL = 0.3;
 
 export function waterMaterial(): ShaderMaterial {
   return new ShaderMaterial({
