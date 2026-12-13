@@ -617,10 +617,10 @@ SwiftShader (one light, the `lantern` scenario at 22:00, timed against the commi
 the same within the noise, 1.38 s against 1.40 s on this busy machine, with the same 113 draw calls and 144 k triangles
 (LOOK §7). Seven scenarios (`iron`, `sail`, `mast-bridge`, `mast-struck`, `anchor`, `anchor-rapids`, `lantern`), eleven
 sim tests and three gallery shots (40 in all). The quick balance runs without unlocks, so the new pieces never reach its
-shops: the helmsman finishes 19 of 24 rivers, the idle bot sinks within stretch 2 on all of them and the courier
-finishes 9 of 12, as before; offered them, the courier buys an iron-banded log as it would a log and leaves masts and
-anchors on the shelf (it works no station but the tiller, and a sail left set breaks at the first low bridge).
-SIM_VERSION 26.
+shops: with cargo merged in, the helmsman finishes 19 of 24 rivers, as it did before, the idle bot sinks within stretch
+2 on all of them and the courier finishes 12 of 12, with 5.6 deliveries a run; the river invariants hold over 200.
+Offered them, the courier buys an iron-banded log as it would a log and leaves masts and anchors on the shelf (it works
+no station but the tiller, and a sail left set breaks at the first low bridge). SIM_VERSION 26.
 
 ### M6: Polish
 
