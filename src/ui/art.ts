@@ -89,10 +89,47 @@ export const ICONS = {
   trophy: line('<path d="M8 4.5h8v4.5a4 4 0 0 1-8 0z"/><path d="M8 6.5H5.5a2.5 2.5 0 0 0 2.6 3.4M16 6.5h2.5a2.5 2.5 0 0 1-2.6 3.4M12 13v3.5M8.5 20h7l-.8-3.5H9.3z"/>'),
   // A board's no: why a pick was refused.
   alert: line('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.6v5.2"/><circle cx="12" cy="16.3" r=".9" fill="currentColor" stroke="none"/>'),
+  // Postcards and the day's river.
+  postcard: line('<rect x="2.8" y="5.5" width="18.4" height="13" rx="2"/><rect x="14.6" y="8.2" width="3.8" height="4.4" rx=".5"/><path d="M5.8 9.6h5.4M5.8 12.6h5.4M5.8 15.6h3.4"/>'),
+  calendar: line('<rect x="3.8" y="5.2" width="16.4" height="15" rx="2.6"/><path d="M3.8 9.8h16.4M8.4 3.2v4M15.6 3.2v4"/><path d="M7.2 15.4q2.4-1.8 4.8 0t4.8 0"/>'),
   // The weather (ui/weather.ts): the HUD's wind gauge points its arrow the way the wind blows; the counter's forecast.
   arrow: line('<path d="M12 19.5V5.5M6.5 11 12 5.5l5.5 5.5"/>'),
   cloud: line('<path d="M7.5 18.5h9.8a3.7 3.7 0 0 0 .3-7.4 5.6 5.6 0 0 0-10.8 1.3 3.1 3.1 0 0 0 .7 6.1z"/>'),
 };
+
+/** The little pictures on the recipients' stamps (ui/stories.ts): every bear on the river is named for a plant. */
+export type Motif = 'leaf' | 'flower' | 'berry' | 'clover' | 'sprig';
+
+const motif = (body: string) => `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}</svg>`;
+
+export const MOTIFS: Record<Motif, string> = {
+  leaf: motif('<path d="M5.2 19C4.6 11.2 9.6 5.4 19.2 4.8c.5 8.9-5.3 14.6-14 14.2z" fill="currentColor"/><path d="M6.4 17.8 15 9.2" fill="none" stroke="rgba(0,0,0,0.28)" stroke-width="1.5" stroke-linecap="round"/>'),
+  flower: motif('<g fill="currentColor"><circle cx="12" cy="6.6" r="3.3"/><circle cx="17.1" cy="10.3" r="3.3"/><circle cx="15.2" cy="16.3" r="3.3"/><circle cx="8.8" cy="16.3" r="3.3"/><circle cx="6.9" cy="10.3" r="3.3"/></g><circle cx="12" cy="12" r="2.7" fill="#f4a63a"/>'),
+  berry: motif('<path d="M12 9.2V4.2M12 6.4l3.4-2.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><g fill="currentColor"><circle cx="8.9" cy="11.6" r="3.4"/><circle cx="15.1" cy="11.6" r="3.4"/><circle cx="12" cy="16.9" r="3.4"/></g>'),
+  clover: motif('<path d="M12 12.5c0 4 1.1 6.6 3.4 8.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><g fill="currentColor"><circle cx="12" cy="7.3" r="3.7"/><circle cx="7.5" cy="12.3" r="3.7"/><circle cx="16.5" cy="12.3" r="3.7"/></g>'),
+  sprig: motif('<path d="M7.4 21C9.6 15.4 12.4 9.4 17.2 3.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><g fill="currentColor"><ellipse cx="8.4" cy="14.6" rx="1.7" ry="3.4" transform="rotate(-42 8.4 14.6)"/><ellipse cx="13.6" cy="15.6" rx="1.7" ry="3.4" transform="rotate(58 13.6 15.6)"/><ellipse cx="11" cy="9.6" rx="1.6" ry="3.2" transform="rotate(-40 11 9.6)"/><ellipse cx="16" cy="10.4" rx="1.6" ry="3.2" transform="rotate(60 16 10.4)"/><ellipse cx="16.4" cy="4.6" rx="1.4" ry="2.6" transform="rotate(30 16.4 4.6)"/></g>'),
+};
+
+let postmarks = 0;
+
+/**
+ * A postmark for a postcard: a double ring with `place` round it, `big` over `small` in the middle, and wavy
+ * cancelling lines off to its left, all in currentColor. Each has its own path id for the text to run round.
+ */
+export function postmarkSvg(place: string, big: string, small: string): string {
+  const id = `pm-ring-${++postmarks}`;
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const ring = esc(`${place} \u00b7 Rapid Post \u00b7 `.toUpperCase());
+  const wave = (y: number) => `M22 ${y}q5-4 10 0t10 0 10 0 10 0`;
+  return `<svg viewBox="20 0 130 90" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" fill="none" stroke="currentColor">
+<defs><path id="${id}" d="M73 45a29 29 0 1 1 58 0a29 29 0 1 1-58 0"/></defs>
+<circle cx="102" cy="45" r="40" stroke-width="2.6"/><circle cx="102" cy="45" r="22" stroke-width="1.4"/>
+<path d="${wave(31)}${wave(45)}${wave(59)}" stroke-width="2.4" stroke-linecap="round"/>
+<text fill="currentColor" stroke="none" font-size="10.4" font-weight="900"><textPath href="#${id}" xlink:href="#${id}" textLength="178" lengthAdjust="spacingAndGlyphs">${ring}</textPath></text>
+<text x="102" y="50.5" fill="currentColor" stroke="none" font-size="17" font-weight="900" text-anchor="middle">${esc(big)}</text>
+<text x="102" y="60" fill="currentColor" stroke="none" font-size="6.6" font-weight="900" letter-spacing="0.5" text-anchor="middle">${esc(small.toUpperCase())}</text>
+</svg>`;
+}
 
 /** A package kind's icon (sim/rules/cargo.ts PackageKind); a parcel for any other. */
 export function kindIcon(kind: string): string {

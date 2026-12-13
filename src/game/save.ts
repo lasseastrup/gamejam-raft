@@ -1,13 +1,15 @@
-// The save (docs/ARCHITECTURE.md §7): settings now, and the records, stamps and unlocks that the run's meta
-// progression fills in. One versioned JSON object in localStorage. Whatever is read passes through migrate(), which
-// brings an old version up to this one and puts a default in place of anything missing or broken, so a damaged or
-// hand-edited save never stops the game from starting. It exports and imports as text (the tests use that).
+// The save (docs/ARCHITECTURE.md §7): settings, and what the runs add up to between them: the records, stamps and
+// unlocks, how far each recipient's postcards have got, and the best on each of the last few days' rivers. One
+// versioned JSON object in localStorage. Whatever is read passes through migrate(), which brings an old version up to
+// this one and puts a default in place of anything missing or broken, so a damaged or hand-edited save never stops
+// the game from starting. It exports and imports as text (the tests use that).
 import type { QualityTier } from '../render/quality.ts';
 import {
   ACTIONS, copyKeys, DEFAULT_KEYS, DEFAULT_PAD, type KeyBindings, PAD_ACTIONS, PAD_BINDABLE, type PadBindings,
 } from './bindings.ts';
 
-export const SAVE_VERSION = 1;
+/** 2: postcards and the day's river's best (version 1 had neither). */
+export const SAVE_VERSION = 2;
 export const SAVE_KEY = 'rapid-post.save';
 
 export type QualitySetting = 'auto' | QualityTier;
@@ -45,6 +47,23 @@ export interface Records {
   finished: number;
 }
 
+/** The best runs on one day's river (the seed made from the date: game/daily.ts). */
+export interface DailyBest {
+  /** The local date, YYYY-MM-DD. */
+  date: string;
+  seed: number;
+  /** m down the river, and the coins its deliveries paid: each the best of that day's runs. */
+  distance: number;
+  haul: number;
+  /** Runs played to an end on it. */
+  runs: number;
+}
+
+/** How many days' rivers the save remembers: the newest. */
+export const DAILY_DAYS = 7;
+/** The most cards any recipient's story has (docs/GAME-DESIGN.md §7: 3 to 5), with room to grow. */
+const MOST_CARDS = 12;
+
 export interface SaveData {
   version: number;
   settings: Settings;
@@ -53,6 +72,10 @@ export interface SaveData {
   stamps: number;
   /** What the stamps bought, by name. */
   unlocks: string[];
+  /** How many of each recipient's postcards have come, by the recipient's name (ui/postcards.ts). */
+  postcards: Record<string, number>;
+  /** The best on each of the last DAILY_DAYS days' rivers, oldest first. */
+  daily: DailyBest[];
 }
 
 export function defaultSave(): SaveData {
@@ -69,6 +92,8 @@ export function defaultSave(): SaveData {
     records: { bestDistance: 0, bestHaul: 0, runs: 0, finished: 0 },
     stamps: 0,
     unlocks: [],
+    postcards: {},
+    daily: [],
   };
 }
 
@@ -80,11 +105,16 @@ const num = (v: unknown, fallback: number, min: number, max: number): number =>
 const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
 const code = (v: unknown): string | null => (typeof v === 'string' && v.length <= 32 && /^[A-Za-z0-9]*$/.test(v) ? v : null);
 
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
- * Steps from each older version to the next, by the version they read. Version 1 is the first, so there are none
- * yet; when the shape changes, bump SAVE_VERSION and add the step from the old one here.
+ * Steps from each older version to the next, by the version they read. When the shape changes, bump SAVE_VERSION and
+ * add the step from the old one here.
  */
-const MIGRATIONS: Record<number, (data: Loose) => Loose> = {};
+const MIGRATIONS: Record<number, (data: Loose) => Loose> = {
+  // Version 1 had no postcards and no daily river: an old save starts with neither.
+  1: (data) => ({ ...data, postcards: {}, daily: [] }),
+};
 
 /** Any parsed JSON (or nothing) as this version's save, every field checked. */
 export function migrate(raw: unknown): SaveData {
@@ -143,6 +173,27 @@ export function migrate(raw: unknown): SaveData {
   out.stamps = Math.floor(num(data.stamps, 0, 0, 1e9));
   if (Array.isArray(data.unlocks)) {
     out.unlocks = [...new Set(data.unlocks.filter((u): u is string => typeof u === 'string' && u.length > 0 && u.length <= 64))];
+  }
+  // Names the game does not know are kept (a newer build's recipients); the page reads only the ones it has stories for.
+  if (isObject(data.postcards)) {
+    for (const [name, n] of Object.entries(data.postcards)) {
+      const cards = Math.floor(num(n, 0, 0, MOST_CARDS));
+      if (name.length > 0 && name.length <= 64 && cards > 0) out.postcards[name] = cards;
+    }
+  }
+  if (Array.isArray(data.daily)) {
+    const byDate = new Map<string, DailyBest>();
+    for (const d of data.daily) {
+      if (!isObject(d) || typeof d.date !== 'string' || !DATE.test(d.date)) continue;
+      byDate.set(d.date, {
+        date: d.date,
+        seed: Math.floor(num(d.seed, 0, 0, 0xffffffff)),
+        distance: num(d.distance, 0, 0, 1e7),
+        haul: num(d.haul, 0, 0, 1e9),
+        runs: Math.floor(num(d.runs, 0, 0, 1e9)),
+      });
+    }
+    out.daily = [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-DAILY_DAYS);
   }
   return out;
 }
@@ -232,6 +283,33 @@ export class SaveStore {
       if (run.finished) d.records.finished++;
       d.records.bestDistance = Math.max(d.records.bestDistance, Math.round(run.distance));
       d.records.bestHaul = Math.max(d.records.bestHaul, run.haul);
+    });
+    return best;
+  }
+
+  /** The best on `date`'s river so far, or null if no run on it has ended. */
+  daily(date: string): DailyBest | null {
+    return this.data.daily.find((d) => d.date === date) ?? null;
+  }
+
+  /**
+   * Counts a run on `date`'s river (seed `seed`) toward that day's best, forgetting all but the newest DAILY_DAYS
+   * days; returns whether it went further than any run on that river before it.
+   */
+  recordDaily(date: string, seed: number, run: RunResult): boolean {
+    const before = this.daily(date);
+    const best = before !== null && before.seed === seed && run.distance > before.distance + 0.5;
+    this.update((d) => {
+      // A day's river is one seed: an entry for another (an older build's) starts afresh.
+      let day = d.daily.find((x) => x.date === date && x.seed === seed);
+      if (!day) {
+        d.daily = d.daily.filter((x) => x.date !== date);
+        day = { date, seed, distance: 0, haul: 0, runs: 0 };
+        d.daily.push(day);
+      }
+      day.runs++;
+      day.distance = Math.max(day.distance, Math.round(run.distance));
+      day.haul = Math.max(day.haul, run.haul);
     });
     return best;
   }

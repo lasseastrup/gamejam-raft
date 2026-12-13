@@ -550,23 +550,39 @@ who delivers the post. `src/ui/style.css` holds it; `dev/hud.html` shows every s
   room left of the strip and its post office mark. On a phone held upright it is one line under the distance and the
   round buttons (the clock, the coins, how many to deliver and how far the next is) and the hint moves below it; on a
   phone on its side it keeps to the corner with its list folded into that line. It hides under menus.
-- **The postcard** fits the screen. Narrow, its summary scrolls between the stats and the buttons; from 640 px it is
-  two columns as tall as the taller side (up to the screen): the title, the stats and the buttons down the left, the
-  summary down the right. The summary opens with the run's stamps: a perforated red stamp with the count, which drops
-  in 0.45 s after the card shows and lands with the coin's ring at 560 ms, a chip for each line that paid, the next
-  unlock with a bar, and Spend stamps. Then the river as a strip in the HUD's look (docks ticked where something was
-  delivered, the bear where the run ended), the deliveries with what each paid, and what failed or was left aboard.
+- **The postcard** (the end card) fits the screen. Narrow, its summary scrolls between the stats and the buttons; from
+  640 px it is two columns as tall as the taller side (up to the screen): the title, the stats and the buttons down the
+  left, the summary down the right. The summary opens with the run's stamps: a perforated red stamp with the count,
+  which drops in 0.45 s after the card shows and lands with the coin's ring at 560 ms, a chip for each line that paid,
+  the next unlock with a bar, and Spend stamps. Then the postcards the run brought ("A postcard for you"), the river as
+  a strip in the HUD's look (docks ticked where something was delivered, the bear where the run ended), the deliveries
+  with what each paid, and what failed or was left aboard. On today's river the River cell becomes "Today's river: best
+  1,240 m", and a run that beats the day's best gets a green "Best today!" by its distance.
+- **A postcard from a recipient** is a slip of warmer paper, a little askew (alternate cards lean the other way), with a
+  soft shadow: who wrote it and where they live in bold over a soft line, the words at 15.5 px, which card of how many
+  in small capitals, and the signature in teal on the right after a dash. In its top corner is the bear's own stamp,
+  perforated, their plant (a leaf, a flower, berries, clover or a sprig) in paper on their colour, and over its edge a
+  red postmark printed with multiply: a double ring with their home and RAPID POST round it, the card's number in the
+  middle and three wavy cancelling lines. On the end card each drops in from 0.75 s (then every 0.35 s) and its postmark
+  lands half a second later with the stamp's thump; it presses like a button, opening that bear's story.
 - **The stamp book** opens from the title (a Stamps button beside Settings, the count on a red badge at its corner)
-  and from the postcard: a big stamp with the stamps to spend and how runs earn them, the next unlock with its bar,
-  then every unlock as a row with its price on a red chip, a lock and the price where the stamps don't reach yet (the
-  row shakes when pressed), or owned in green; the records at the bottom.
+  and from the end card, on two tabs as Settings has. Stamps: a big stamp with the stamps to spend and how runs earn
+  them, the next unlock with its bar, then every unlock as a row with its price on a red chip, a lock and the price
+  where the stamps don't reach yet (the row shakes when pressed), or owned in green; the records at the bottom.
+  Postcards: a teal tile with how many of the 64 have come and how a bear is moved to write, then every bear as a row:
+  their stamp (blank and grey before their first card), their name, home and a few words on who they are, and on the
+  right a pip for each card (teal once come) over how many are still to come, or green with "every card" once their
+  story is told. A row opens the bear's story: their big stamp and name, each card come as it came (the head names
+  only which card), a dashed sealed place for each still to come, and buttons to the bears before and after.
+- **Today's river** is a paper button on the title under the river's number, a calendar icon and the day's best on a
+  teal tag ("best 1,240 m"), none before the first run on it.
 - **Type.** No web fonts: the system's rounded face where there is one (`ui-rounded` on Apple, then Nunito or
   Segoe), heavy weights for titles and buttons, at least 13 px for any text on a phone.
 - **Phones.** Everything fits portrait (390 px wide) and landscape (390 px tall): the title becomes a column top and
   bottom so the raft shows between; in landscape, cards pack into two columns. Controls are at least 44 px and stay
   inside the safe areas.
 - **Focus.** A keyboard or gamepad player sees a thick amber ring on the focused control; a finger or a mouse does
-  not. Menus open with a short rise and fade; with `prefers-reduced-motion`, menus, the postcard's stamps, the
-  shakes and the refusal tag simply appear.
-- **Pictures** are SVG drawn in code (`src/ui/art.ts`): the bear stamp, line icons, the strip's marks. The home
-  screen icons are drawn from the same bear by `node tools/icons.ts`.
+  not. Menus open with a short rise and fade; with `prefers-reduced-motion`, menus, the end card's stamps, the
+  recipients' cards and their postmarks, the shakes and the refusal tag simply appear.
+- **Pictures** are SVG drawn in code (`src/ui/art.ts`): the bear stamp, line icons, the strip's marks, the recipients'
+  stamp plants and the postmark. The home screen icons are drawn from the same bear by `node tools/icons.ts`.

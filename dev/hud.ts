@@ -1,9 +1,11 @@
 // Every HUD state on one page (docs/ARCHITECTURE.md §7): the run's HUD and its hints on each device, the pause card,
-// the ends of a run with their summaries, the run's boards (one with a pick refused), the title, the stamp book and
-// each Settings tab, over a painted stand-in for the river, without running the game. ?state= picks one (the links at
-// the bottom go through them), ?clean hides the links for a screenshot, ?seed= picks the river the strip shows. Built
-// from the game's own classes, so it shows what the game shows; a touch screen gets the touch look, as in the game.
+// the ends of a run with their summaries and postcards (one on today's river), the run's boards (one with a pick
+// refused), the title, the stamp book's two tabs and a bear's story, and each Settings tab, over a painted stand-in for
+// the river, without running the game. ?state= picks one (the links at the bottom go through them), ?clean hides the
+// links for a screenshot, ?seed= picks the river the strip shows. Built from the game's own classes, so it shows what
+// the game shows; a touch screen gets the touch look, as in the game.
 import '../src/ui/style.css';
+import { today } from '../src/game/daily.ts';
 import { Input } from '../src/game/input.ts';
 import { SaveStore } from '../src/game/save.ts';
 import { TouchControls } from '../src/game/touch.ts';
@@ -12,11 +14,12 @@ import { CHOICE } from '../src/sim/input.ts';
 import type { Observation } from '../src/sim/observe.ts';
 import { finishLine, runSections } from '../src/sim/post/map.ts';
 import type { PostSnapshot } from '../src/sim/post/post.ts';
-import { type RunSummary, stampsFor } from '../src/sim/post/stamps.ts';
+import { postcardsFor, type RunSummary, stampsFor } from '../src/sim/post/stamps.ts';
 import { BOONS, RECIPIENTS } from '../src/sim/rules/post.ts';
 import { generatedRiver } from '../src/sim/river/generate.ts';
 import { Hud } from '../src/ui/hud.ts';
 import { MenuNav } from '../src/ui/nav.ts';
+import { bankPostcards } from '../src/ui/postcards.ts';
 import { RunScreens } from '../src/ui/screens.ts';
 import { keycap, SettingsScreen } from '../src/ui/settings.ts';
 import { StampBook } from '../src/ui/stampbook.ts';
@@ -31,6 +34,7 @@ const STATES: Record<string, string> = {
   'hud-swim': 'swimming',
   pause: 'paused',
   'end-finished': 'arrived (a new best)',
+  'end-daily': 'today\'s river (two postcards)',
   'end-sunk': 'sunk',
   'end-wrecked': 'wrecked',
   'end-timeout': 'out of time',
@@ -39,6 +43,8 @@ const STATES: Record<string, string> = {
   'board-refused': 'a pick refused',
   title: 'the title',
   stamps: 'the stamp book',
+  postcards: 'the postcards',
+  story: 'a bear\'s story',
   'settings-sound': 'settings: sound',
   'settings-graphics': 'settings: graphics',
   'settings-controls': 'settings: controls',
@@ -74,20 +80,31 @@ const nav = new MenuNav(input);
 hud.nav = nav;
 hud.device = input.device;
 hud.glyph = (a) => keycap(input.device, a, input.keys, input.pad, null);
-hud.endNote = () => ({ newBest: state === 'end-finished' });
+const day = today();
+hud.endNote = () => ({
+  newBest: state === 'end-finished',
+  daily: state === 'end-daily' ? { name: 'Today\'s river', best: Math.round(s), newBest: true } : null,
+});
 const save = new SaveStore(null);
-// Stamps to spend, one unlock owned and some runs behind, so the summary and the stamp book show each kind of row.
+// Stamps to spend, one unlock owned and some runs behind, so the summary and the stamp book show each kind of row;
+// postcards from a few bears (one story told to its end), and three runs on today's river.
 save.update((d) => {
   d.stamps = 24;
   d.unlocks = ['purse'];
-  d.records = { bestDistance: 812, bestHaul: 46, runs: 14, finished: 3 };
+  d.records = { bestDistance: 1312, bestHaul: 46, runs: 14, finished: 3 };
+  d.postcards = { 'Granny Bramble': 2, 'Auntie Clover': 1, 'the Hazel twins': 4, 'Captain Juniper': 3, 'Widow Thistle': 1, 'Doctor Willow': 2 };
+  d.daily = [{ date: day.date, seed: day.seed, distance: 1240, haul: 38, runs: 3 }];
 });
 const settings = new SettingsScreen(ui, { save, nav, input, tiers: { active: 'high', auto: 'high', url: null }, installHelp: null });
 const stampBook = new StampBook(ui, { save, nav, sound: () => {} });
-const title = new TitleScreen(ui, nav, { play: () => {}, rolled: () => {}, settings: () => settings.openOn(), stamps: () => stampBook.show(), install: () => {} });
+const title = new TitleScreen(ui, nav, {
+  play: () => {}, daily: () => {}, rolled: () => {}, settings: () => settings.openOn(), stamps: () => stampBook.show(), install: () => {},
+});
 title.setStamps(save.data.stamps);
+title.setDaily(save.daily(day.date)?.distance ?? null);
 
-const outcome = state.startsWith('end-') ? state.slice(4) : null;
+// Today's river ends at the harbour too.
+const outcome = state === 'end-daily' ? 'finished' : state.startsWith('end-') ? state.slice(4) : null;
 const length = generatedRiver(seed).harbour + 20;
 const s = outcome === 'finished' ? length + 1 : outcome ? length * 0.42 : 214;
 // What the hints read of the bear (ui/hud.ts hintFor): on the river, nothing in reach to grab or use.
@@ -156,9 +173,10 @@ const post = {
 (obs as unknown as { post: object }).post = { ...obs.post, docks, sections: runSections(gen, gen.river.length) };
 const runScreens = new RunScreens(ui, nav);
 const finish = finishLine(gen.river, gen);
+// The second arrived damaged (no postcard for that), but whole on today's river, so two bears write back there.
 const deliveries = [
   { contract: 0, kind: 'letters', recipient: postDocks[0].recipient ?? '', how: 'basket' as const, condition: 1, paid: 16, s: postDocks[0].s },
-  { contract: 1, kind: 'parcel', recipient: postDocks[1].recipient ?? '', how: 'dock' as const, condition: 0.8, paid: 10, s: postDocks[1].s },
+  { contract: 1, kind: 'parcel', recipient: postDocks[1].recipient ?? '', how: 'dock' as const, condition: state === 'end-daily' ? 1 : 0.8, paid: 10, s: postDocks[1].s },
 ];
 const stretchesPassed = outcome === 'finished' ? 3 : 1;
 const summary: RunSummary = {
@@ -169,11 +187,20 @@ const summary: RunSummary = {
   undelivered: outcome === 'finished' ? 0 : 1, pay: 26, coins: 31, spent: 18, basketThrows: 1, boons: ['strong'],
   strip: { sections: runSections(gen, gen.river.length), docks: docks.map((d) => ({ ...d, delivered: d.id === postDocks[0].id || d.id === postDocks[1].id ? 1 : 0 })), end: Math.min(s, finish) },
   stamps: stampsFor({ deliveries, basketThrows: 1, stretchesPassed, reachedHarbour: outcome === 'finished' }),
+  postcards: postcardsFor({ deliveries }),
 };
-hud.endExtra = () => summaryBlock(summary, save, () => stampBook.show());
+// As the app does at a run's end: its postcards banked on the save, then shown on the summary.
+const cards = outcome ? bankPostcards(save, summary) : [];
+hud.endExtra = () => summaryBlock(summary, save, {
+  openStamps: () => stampBook.show(),
+  postcards: cards,
+  openStory: (who) => stampBook.show('postcards', who),
+});
 
-if (state === 'title') title.show(seed, 'Best 812 m · 14 runs · 3 to the harbour');
+if (state === 'title') title.show(seed, 'Best 1,312 m · 14 runs · 3 to the harbour');
 else if (state === 'stamps') stampBook.show();
+else if (state === 'postcards') stampBook.show('postcards');
+else if (state === 'story') stampBook.show('postcards', 'Captain Juniper');
 else if (state.startsWith('settings-')) settings.openOn(state.slice(9) as 'sound' | 'graphics' | 'controls');
 const tick = () => {
   hud.update(obs, run);
