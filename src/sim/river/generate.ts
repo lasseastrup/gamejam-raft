@@ -360,6 +360,7 @@ function chain(rng: Rng, detail: Rng, discharge: number, biomes: readonly BiomeI
     const lean = BIOMES[biome].kinds;
     let kind: SegmentKind = 'glide';
     let bends = 0;
+    const need = STRETCHES.bends[Math.min(k, STRETCHES.bends.length - 1)];
     for (;;) {
       add(kind, k);
       if (kind === 'bend') bends++;
@@ -367,8 +368,10 @@ function chain(rng: Rng, detail: Rng, discharge: number, biomes: readonly BiomeI
       kind = pick(rng, FOLLOWS[kind].map(([next, w]) => [next, w * (ramp[next] ?? 1) * (lean[next] ?? 1)] as const));
       // A fork is long: one starting near the stretch's end would carry it far past, so the water glides on instead.
       if (kind === 'fork' && s + SEGMENTS.fork.length[1] > end + STRETCHES.forkOver) kind = 'glide';
-      // A stretch still owing a bend bends here if this could be its last segment.
-      if (bends < STRETCHES.bends && s + SEGMENTS[kind].length[1] >= end) kind = 'bend';
+      // A stretch still owing bends bends here if after this segment there might be too little room for the rest. Its
+      // first glide and a bend (220 m at most) never fill a stretch (240 m at least), so none ends owing one.
+      const owed = need - bends;
+      if (owed > 0 && s + SEGMENTS[kind].length[1] + (owed - 1) * SEGMENTS.bend.length[1] >= end) kind = 'bend';
     }
     add(k < STRETCHES.count - 1 ? 'landing' : 'harbour', -1);
   }
@@ -576,7 +579,7 @@ function placeWhirlpools(rng: Rng, segments: readonly Segment[], river: Polyline
     const biome = segments.find((seg) => seg.stretch === stretch)!.biome;
     if (roll >= WHIRLPOOLS.chance[Math.min(stretch, WHIRLPOOLS.chance.length - 1)] * BIOMES[biome].whirlpools) continue;
     const reach = core * WHIRLPOOLS.reach;
-    const spots: { s: number; d: number }[] = [];
+    const spots: { s: number; d: number; k: number }[] = [];
     for (let k = 1; k < segments.length; k++) {
       const seg = segments[k];
       if (seg.stretch !== stretch || (seg.kind !== 'glide' && seg.kind !== 'bend') || !WHIRLPOOL_ABOVE.includes(segments[k - 1].kind)) continue;
@@ -586,13 +589,13 @@ function placeWhirlpools(rng: Rng, segments: readonly Segment[], river: Polyline
       const to = Math.min(seg.s + WHIRLPOOLS.zone[1], seg.s + seg.length - 10);
       for (let s = seg.s + WHIRLPOOLS.zone[0]; s <= to; s += 2) {
         const d = side * across * river.halfWidth(s);
-        if (whirlpoolFits(river, s, d, core, reach)) spots.push({ s, d });
+        if (whirlpoolFits(river, s, d, core, reach)) spots.push({ s, d, k });
       }
     }
     // From the spot picked, the first that leaves a line past it.
     const first = Math.floor(pick * spots.length);
     for (let n = 0; n < spots.length; n++) {
-      const { s, d } = spots[(first + n) % spots.length];
+      const { s, d, k } = spots[(first + n) % spots.length];
       const c = river.centre(s);
       river.sample(c.x - c.tz * d, c.z + c.tx * d, probe);
       const speed = Math.max(WHIRLPOOLS.speed[0], Math.min(WHIRLPOOLS.speed[1], spin * hypot(probe.flowX, probe.flowZ)));
@@ -602,6 +605,11 @@ function placeWhirlpools(rng: Rng, segments: readonly Segment[], river: Polyline
       };
       const view = withWhirlpools(river, [{ ...w, id: 0, x: c.x - c.tz * d, z: c.z + c.tx * d }]);
       if (!hasClearLine(view, Math.max(0, s - 20), Math.min(river.length, s + 20), STARTER_CLEARANCE, 0.3)) continue;
+      // Nor the line into a boulder field just below, which a raft lines up for from 10 m above it: at the foot of a
+      // tight bend, a whirlpool there could leave it no way to cross to the field's line in time (seed 500).
+      const below = segments[k + 1];
+      if (below && (SEGMENTS[below.kind].boulders > 0 || below.fork) &&
+        !hasClearLine(view, below.s - 10, below.s + below.length, STARTER_CLEARANCE, (1.6 * BOULDERS.lineCross) / below.speed)) continue;
       out.push(w);
       break;
     }
