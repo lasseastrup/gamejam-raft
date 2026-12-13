@@ -1,13 +1,16 @@
 // The title screen (docs/LOOK.md §9): the game's stamp over the river the next run will float down, Play, the
-// river's number (type one, or roll the dice for another), the stamp book and Settings side by side, and Install where
-// the browser offers it. The world behind it is the real run at its first tick, the water moving and the sim paused
-// until Play.
+// river's number (type one, or roll the dice for another), Today's river (the day's seed, with the best run on it so
+// far: game/daily.ts), the stamp book and Settings side by side, and Install where the browser offers it. The world
+// behind it is the real run at its first tick, the water moving and the sim paused until Play.
+import { MAX_SEED } from '../game/daily.ts';
 import { BEAR, ICONS } from './art.ts';
-import { iconButton, textButton } from './hud.ts';
+import { formatMetres, iconButton, textButton } from './hud.ts';
 import type { MenuNav, Screen } from './nav.ts';
 
 export interface TitleActions {
   play(seed: number): void;
+  /** A run on today's river (game/daily.ts). */
+  daily(): void;
   /** A new river number was rolled: the world behind may follow it. */
   rolled(seed: number): void;
   settings(): void;
@@ -15,9 +18,6 @@ export interface TitleActions {
   stamps(): void;
   install(): void;
 }
-
-/** The largest river number the input takes (seeds are 32-bit; ten digits would overflow). */
-const MAX_SEED = 999999999;
 
 export function randomSeed(): number {
   return 1 + Math.floor(Math.random() * MAX_SEED);
@@ -32,6 +32,8 @@ export class TitleScreen {
   private readonly records: HTMLParagraphElement;
   private readonly playButton: HTMLButtonElement;
   private readonly stampCount: HTMLSpanElement;
+  private readonly dailyBest: HTMLElement;
+  private readonly dailyButton: HTMLButtonElement;
   /** The last number the dice or the game put in the field. */
   private rolledSeed = -1;
 
@@ -75,6 +77,11 @@ export class TitleScreen {
     const dice = iconButton('btn icon', ICONS.dice, 'Roll another river', () => this.roll());
     dice.dataset.sound = 'toggle';
     row.append(label, this.seedInput, dice);
+    // The day's river, with the best run on it so far in a tag on the button (nothing before the first).
+    this.dailyButton = textButton('btn daily', ICONS.calendar, 'Today\'s river', () => this.actions.daily());
+    this.dailyButton.dataset.sound = 'start';
+    this.dailyBest = document.createElement('small');
+    this.dailyButton.append(this.dailyBest);
     this.installButton = textButton('btn', ICONS.screen, 'Install', () => this.actions.install());
     this.installButton.hidden = true;
     // The stamp book and Settings share a row, so the menu keeps its height on a phone on its side.
@@ -85,7 +92,7 @@ export class TitleScreen {
     this.stampCount.className = 'count';
     stamps.append(this.stampCount);
     pair.append(stamps, textButton('btn', ICONS.gear, 'Settings', () => this.actions.settings()));
-    menu.append(this.playButton, row, pair, this.installButton);
+    menu.append(this.playButton, row, this.dailyButton, pair, this.installButton);
     this.records = document.createElement('p');
     this.records.className = 'records';
     bottom.append(menu, this.records);
@@ -113,6 +120,12 @@ export class TitleScreen {
     this.screen.root.hidden = true;
     document.body.classList.remove('on-title');
     this.nav.close(this.screen);
+  }
+
+  /** The best run on today's river so far, in metres, or null before the first ends. */
+  setDaily(best: number | null): void {
+    this.dailyBest.textContent = best === null ? '' : `best ${formatMetres(best)}`;
+    this.dailyButton.setAttribute('aria-label', best === null ? 'Today\'s river: a new one every day' : `Today's river: best ${formatMetres(best)}`);
   }
 
   /** The stamps to spend, on the stamp book's button (none shown at nought). */

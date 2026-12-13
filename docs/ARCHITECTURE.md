@@ -60,12 +60,13 @@ src/sim/                        pure TypeScript: no DOM, no three.js; runs in No
 src/render/                     three.js: view, quality, look, sky, camera, layers, terrain and ground, props and
                                 docks, raft, cargo; water/, post/, fx/; bear/ (M2)
 src/game/                       the browser: the loop, input (keyboard, gamepad, touch) and its bindings, the
-                                window.__game test API, URL parameters, the save, the app (title, menus, records,
-                                sound around the run), installing
+                                window.__game test API, URL parameters, the save, the day's river (daily.ts), the
+                                app (title, menus, records, sound around the run), installing
 src/ui/                         HUD, title, Settings, loading screen, menu navigation and the debug menu (DOM),
                                 the run's boards, ledger and summary (screens.ts and its parts, answer.ts for what
                                 a pick came to), the stamp book (stampbook.ts), stamps and unlocks on the save
-                                (stamps.ts), style.css, art.ts (the interface's SVG drawings)
+                                (stamps.ts), postcards on the save and drawn (postcards.ts; the recipients' stories
+                                are content, in stories.ts), style.css, art.ts (the interface's SVG drawings)
 src/audio/                      the sound engine, the made sounds, the river's layers, the cues from the run
 dev/                            a page per part: water, bear, raft, river, hud
 tools/                          sim, balance, playtest, perf, session and rp, shots, smoke, checks, check
@@ -126,9 +127,10 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
     spares it); Use again casts off. Tying up at the harbour with nothing more owed there ends the run `finished`;
     so does passing the pier's end by `RUN.pastPier`.
   - *Summary and stamps*: `Sim.summary()` (`post/stamps.ts RunSummary`): deliveries, failures, pay, coins, the
-    river as a strip with where the run ended, and the stamps by `stampsFor` (pure). *Unlocks* are
-    `SimOptions.unlocks` (recorded in the replay as `Replay.unlocks`); the page keeps stamps and unlocks in the
-    save.
+    river as a strip with where the run ended, the stamps by `stampsFor` (pure), and `postcards`, the recipients who
+    write back by `postcardsFor` (pure; `POSTCARDS`: a delivery at least that whole, one card a recipient a run).
+    The sim names who; which card and its words are the page's. *Unlocks* are `SimOptions.unlocks` (recorded in the
+    replay as `Replay.unlocks`); the page keeps stamps, unlocks and postcards in the save.
   - What it shows: `Snapshot.post` (`PostSnapshot`: phase, leg, hour, launched, coins, the open board and its
     `offers`, the contracts taken, boons, the dock moored at), and `Observation.post` (`PostObservation`: the
     snapshot plus every dock's post, basket and deck as `DockView`, the run's sections, and `deck`, the raft's cells
@@ -480,11 +482,16 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
 
 ## 7. Save data, UI and audio
 
-- **Save data** (`src/game/save.ts`). One versioned JSON object in `localStorage` (`rapid-post.save`): settings
-  (quality, volumes, mute, key and gamepad bindings, hints), records (best distance, best haul, runs, runs to the
-  harbour), stamps and unlocks. `migrate()` reads any save (older versions step through `MIGRATIONS`, damaged
-  fields fall back to defaults, a newer version is read as far as understood), and `SaveStore` keeps it:
-  `update(change)` writes and tells listeners, `recordRun()`, `exportText()` and `importText()` (which tests use).
+- **Save data** (`src/game/save.ts`). One versioned JSON object in `localStorage` (`rapid-post.save`), version 2:
+  settings (quality, volumes, mute, key and gamepad bindings, hints), records (best distance, best haul, runs, runs to
+  the harbour), stamps and unlocks, `postcards` (how many of each recipient's cards have come, by name: names without
+  a story are kept for a newer build, counts are capped at 12) and `daily` (the best on each of the last `DAILY_DAYS`,
+  7, days' rivers, oldest first: date, seed, best distance, best haul, runs). Version 1 had neither; its step in
+  `MIGRATIONS` starts an old save with no postcards and no daily bests. `migrate()` reads any save (older versions
+  step through `MIGRATIONS`, damaged fields fall back to defaults, a newer version is read as far as understood), and
+  `SaveStore` keeps it: `update(change)` writes and tells listeners, `recordRun()`, `recordDaily(date, seed, run)`
+  (the day's best; another seed for that date starts it afresh), `daily(date)`, `exportText()` and `importText()`
+  (which tests use).
   A browser that will not keep it (a private window) plays on with defaults. To add a field: give it a default in
   `defaultSave()`, sanitize it in `migrate()`, and if an old field changes meaning, bump `SAVE_VERSION` and add a
   step to `MIGRATIONS`.
@@ -500,8 +507,8 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   reach the game's own pause instead of going back, and `nav.pause()` does the same for a button on it. Every
   button, input, link or `[data-nav]` in an open screen is reachable, unless its `tabIndex` is -1;
   `nav.adjustable(el, fn)` gives left and right to a slider. `src/game/app.ts` decides when screens open: the title
-  (skipped when the address drives the page), pause, the end of a run, Settings, the stamp book. Every HUD state has
-  a page in `dev/hud.html` (`?state=`).
+  (skipped when the address drives the page or asks for `?daily`), pause, the end of a run, Settings, the stamp
+  book. Every HUD state has a page in `dev/hud.html` (`?state=`).
 - **The run's screens** (`src/ui/screens.ts`, `board.ts`, `shop.ts`, `boons.ts`, `answer.ts`, `summary.ts`,
   `stampbook.ts`, `stamps.ts`). While `Snapshot.post.board` is open and the player drives, `RunScreens` opens one
   screen through `MenuNav` with what `offers` holds; a press calls `Game.choose(code)`, which sends the code in the
@@ -514,13 +521,24 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   for a contract put back, and for a refusal the back sound, the row's shake and the sim's reason on the board for
   3.5 s (from its `bought` and `contract` events; where an event gives none, the offer's price, the coins and `take`
   say why). Rows the sim would refuse stay pressable, faded, so it can say why. The ledger in the corner shows the
-  clock, the coins and what is owed where. The end card carries `summaryBlock(run, save, openStamps)`
-  (`Hud.endExtra`): the stamps the run earned and, on the player's own run (`save` given), the stamps to spend, the
-  next unlock and a button to the stamp book (`openStamps`), then the river strip, the deliveries and the failures; it
-  buys nothing. `StampBook` (off the title and the postcard) lists every unlock and buys them; `ui/stamps.ts` banks a
-  run's stamps on the save (`bankRun`) and spends them (`buyUnlock`), and the app passes the unlocks owned to the next
-  run (`RunSetup.unlocks`; none on a page an address or a tool drives, so those runs are the same everywhere). The
-  screens hold no rules: what is offered, taken or refused is the sim's.
+  clock, the coins and what is owed where. The end card carries `summaryBlock(run, save, { openStamps, postcards,
+  openStory })` (`Hud.endExtra`): the stamps the run earned and, on the player's own run (`save` given), the stamps to
+  spend, the next unlock and a button to the stamp book, then each postcard the run brought (a button to that bear's
+  story), the river strip, the deliveries and the failures; it buys nothing. `StampBook` (off the title and the end
+  card) has two tabs: Stamps lists every unlock and buys them; Postcards lists every bear (`collection()`: the cards
+  that have come and those to come) and opens one's story, card by card, with sealed places for those to come
+  (`show('postcards', name)` opens it straight away; LB and RB turn to the next bear). `ui/stamps.ts` banks a run's
+  stamps on the save (`bankRun`) and spends them (`buyUnlock`), and the app passes the unlocks owned to the next run
+  (`RunSetup.unlocks`; none on a page an address or a tool drives, so those runs are the same everywhere).
+  `ui/postcards.ts` banks a run's cards (`bankPostcards`: each name the sim gave moves that story on by a card until it
+  is told) and draws them; the words, homes and stamps are content in `ui/stories.ts`, keyed by the recipient's name,
+  never in the sim. The screens hold no rules: what is offered, taken or refused is the sim's.
+- **The day's river** (`src/game/daily.ts`). The page makes a seed from the local date: `dailySeed('YYYY-MM-DD')`,
+  FNV-1a over the date and a murmur finaliser into 1 to `MAX_SEED` (tests pin its values, as changing it changes
+  every day's river). The sim is handed it like any seed and never reads the clock. Today's river on the title and
+  `?daily` start a run on it (`?daily` skips the title but is the player's own run, unlocks and all), and Go again
+  keeps it. Any run of the player's on today's seed (or yesterday's, for a run that went on past midnight: `dayOf`)
+  counts toward that day's best (`SaveStore.recordDaily`), which the title's button and the end card show.
 - **The sky's hour** follows the run's clock (`Snapshot.post.hour`, in five-minute steps, since each new hour
   re-bakes the light), unless `?time=` or `window.__game.setTime` set it.
 - **Audio** (`src/audio/`). One `AudioContext`, made on the first touch, click or key (and resumed after the phone
@@ -535,9 +553,10 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   distance, panned. The cues (`cues.ts`) read each tick's sim and bear events and the snapshots (footsteps from the
   bear's stride, creaks from the raft rocking under load, splashdowns from falls, the coin on a delivery) through
   `Game.onTick`; ticks in a burst (a tool stepping) make no sound. The menus' sounds come from `MenuNav` and from the
-  screens once a press has done its work (the board's answer, the stamp book's stamp); the postcard rings the coin as
-  its stamps land (`STAMPS_LAND_MS`, 560 ms after it shows, on the player's own run when it earned any). The sim
-  never makes a sound.
+  screens once a press has done its work (the board's answer, the stamp book's stamp); the end card rings the coin as
+  its stamps land (`STAMPS_LAND_MS`, 560 ms after it shows, on the player's own run when it earned any), and each new
+  postcard's postmark lands with the stamp's thump (`POSTMARK_LAND_MS`, 1250 ms, then every `POSTMARK_STEP_MS`,
+  350 ms, the times style.css strikes them). The sim never makes a sound.
 - **Loading** (`src/ui/loading.ts`). `#loading` in `index.html` shows before any script; the boot names its
   stages on it and waits for whatever the first frame needs: wrap such a promise (a model) in `track()`. It
   returns as a veil while a new river is carved. A failed boot writes "Something went wrong: ..." into it.

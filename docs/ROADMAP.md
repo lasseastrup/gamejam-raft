@@ -507,6 +507,18 @@ reaches stretch 3 on 95 % (the harbour on 93 %); the invariants hold. Six galler
 and four tests. SIM_VERSION 17, with M4's deliveries merged in. Still to come for M5: weather, five stretches and common forks, events, otters,
 boons, pieces and packages, postcards and the daily seed, and the balance over 300 rivers.
 
+**Progress (2026-12-13): postcards and the daily seed.** Each of the 16 recipients tells a small story over 3 to 5
+postcards, 64 in all, written in their own voices (`src/ui/stories.ts`: content, not rules). A run that brings a
+recipient a package whole earns that recipient's next card, one a recipient a run (`POSTCARDS`; the sim reports who as
+`RunSummary.postcards` and the page picks the card), so a story unfolds over several visits to a cabin (GAME-DESIGN §7
+says why). The end card shows each new card with the bear's stamp and a postmark that strikes with the stamp's thump,
+and opens that bear's story; the stamp book has a Postcards tab with every bear, the cards each has sent and the count
+to come. Today's river on the title, and `?daily`, start a run on a seed the page makes from the local date (the sim
+never reads the clock), and the save keeps the best on each of the last 7 days' rivers, shown on the title's button and
+the end card. Save version 2 (a version-1 save starts with no postcards and no daily bests). Eighteen new tests; the
+sim's hashes are unchanged (the summary is not hashed). Still to come for M5: weather, five stretches and common forks,
+events, otters, boons, pieces and packages, and the balance over 300 rivers.
+
 ### M6: Polish
 
 **Build:**

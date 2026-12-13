@@ -439,6 +439,24 @@ summary on the postcard shows the stamps the run earned, line by line, and the n
 toward it, then deliveries and pay and the river as a strip with where the run ended; it buys nothing itself. The
 save keeps stamps and unlocks.
 
+**Built (M5): postcards and the day's river.** Each of the 16 recipients tells a story over 3 to 5 cards, 64 in all
+(`src/ui/stories.ts`), in their own words and signed: Granny Bramble's jam war with Widow Thistle over the hedge,
+Captain Juniper's leaky boat, Old Burdock who has never seen the sea until the ferryman takes him, a little bear
+teaching her snail to carry letters. A few stories cross, and each reads on its own in any order of runs. The rule
+(`POSTCARDS` in `src/sim/rules/post.ts`, reported by the sim as `RunSummary.postcards`): **a run that brings a recipient
+a package whole earns that recipient's next card, one card a recipient a run** however many packages they got, and a
+sunk run keeps its cards as it keeps its stamps. Whole, because a card is a thank-you and careful carrying is the game
+(today a package is whole or broken, and a broken or ruined one fails its contract, so every delivery is whole; the rule
+is ready for packages that arrive part-damaged). One a run, so a story unfolds over several visits to that cabin rather
+than on one lucky river, and a run that reaches many cabins hears from many bears: with a few deliveries a run, a story
+is told over the 3 to 5 runs that reach its cabin, and the whole collection over a few dozen runs. The end card shows
+each new card (the words, who wrote it and from where, their stamp with a postmark struck over it, which card of how
+many) and opens that bear's story in the stamp book, whose Postcards tab lists every bear with the cards they have sent
+and the count still to come. **The daily seed**: Today's river on the title (or `?daily`) starts a run on the river made
+from the local date, the same for everyone that day, and any run on it counts toward the day's best; the save keeps the
+best distance and haul on each of the last 7 days' rivers, and the title's button and the end card show it ("Today's
+river: best 1,240 m", "Best today!" when a run beats an earlier one).
+
 **Why "one more run":**
 
 - Runs are short: a full run takes 12 to 15 minutes, and most failures come at 4 to 8 minutes.
@@ -474,8 +492,9 @@ and the hints show the player's own keys or buttons, by the device last used.
 
 **Menus** work with every input. Keyboard: arrows (or the bound movement keys), Enter or Space, Esc back. Gamepad:
 d-pad or stick, A, B back, LB and RB for tabs, Start resumes. Touch and mouse press directly. The title comes
-first (Play, the river's number, which is the seed, with a dice to roll another, and Settings); a run ends on a card
-with Go again (a new river unless the number was chosen) and Title.
+first (Play, the river's number, which is the seed, with a dice to roll another, Today's river, the stamp book and
+Settings); a run ends on a card with Go again (a new river unless the number was chosen or the river is the day's)
+and Title.
 
 ## 9. Camera
 

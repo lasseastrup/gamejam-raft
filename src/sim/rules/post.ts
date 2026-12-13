@@ -93,6 +93,16 @@ export const BOON_CHOICES = 3;
 /** Stamps a run pays (§7), even a failed one. */
 export const STAMPS = { delivery: 1, basket: 1, stretch: 2, harbour: 5 } as const;
 
+/**
+ * Postcards (§7). Each recipient tells a story over a few cards (src/ui/stories.ts), sent one at a time: a run that
+ * delivers a recipient a package at least `condition` whole earns that recipient's next card, and no more than
+ * `perRecipient` a run however many packages they got. Whole, because a card is a thank-you and careful carrying is
+ * the game (today every delivery is whole: a broken or ruined package fails its contract). One a run, so a story
+ * unfolds over several visits to that cabin rather than on one lucky river, and a run that reaches many cabins hears
+ * from many bears. Stamps are paid even for a failed run; so are cards.
+ */
+export const POSTCARDS = { condition: 1, perRecipient: 1 } as const;
+
 export interface UnlockSpec {
   id: string;
   name: string;
