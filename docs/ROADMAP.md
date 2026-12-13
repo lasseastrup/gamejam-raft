@@ -11,7 +11,7 @@ milestone starts or ends.
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
 | M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main; then the rigged bear in the game, every run starting at the post office with the raft built by hand, the debug menu in the game, and the playground on the real controller; the river camera and the view's yaw built, and streaming chunks measured and not needed yet (see below). Still to do: the done-when playtests with all of it together |
 | M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass; contracts, deliveries, mooring, the landing's counter (boons, shop, contracts), the summary, stamps and unlocks, and the courier bot, whose harbour rate (83 %) is above its band; the run's boards, the ledger and the postcard restyled, with the stamp book (see below) |
-| M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes; five stretches, common forks and the night; the weather (sky, wind, squalls, fog banks and the dusk storm), on screen and in the sound, merged into main; the courier reaches the harbour on 61 %, a point above its band (see below); postcards and the daily seed; heavy, perishable, live and express packages and 22 boons, with the courier's fixes for them (81 % over 100 rivers, see below); the mast and sail, the anchor, the iron-banded log and the lanterns' light (see below); the events (treasure crates, a stranded otter, thieving otters, a toll bridge, a rival courier, a trader's raft) built 2026-12-13 and merged into main (see below) |
+| M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes; five stretches, common forks and the night; the weather (sky, wind, squalls, fog banks and the dusk storm), on screen and in the sound, merged into main; the courier reaches the harbour on 61 %, a point above its band (see below); postcards and the daily seed; heavy, perishable, live and express packages and 22 boons, with the courier's fixes for them (81 % over 100 rivers, see below); the mast and sail, the anchor, the iron-banded log and the lanterns' light (see below); the events (treasure crates, a stranded otter, thieving otters, a toll bridge, a rival courier, a trader's raft) built 2026-12-13 and merged into main (see below); harder last stretches put the courier in its band (55 % over 60 rivers, see below) |
 | M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play, the stamp book, a pause on the run's boards for touch; 2026-12-13 the juice (the hit-stop, splinters, splashes by the impact, drips, the basket's slow beat, coins to the ledger, the stamp's thump, the rumble), music made in code, and fixes for touch and phones on their side (see below); a real phone, a real gamepad and a listen still to come |
 
 After M0, M1, M2 and M3a can run at the same time, each in its own branch, because each owns its own folders:
@@ -647,6 +647,22 @@ off a shop's, and the courier lets a trader's raft go by while it owes fish, hon
 packages that wall it in on its way to a crate or a thief. With the pieces merged in, a riding otter keeps off a mast's
 or an anchor's cell, as the packages do; with the juice, an otter's fare thumps the ledger's stamp down as a delivery's
 does. Still to come for M5: the balance over 300 rivers. SIM_VERSION 28 (merged after the juice, which took 27).
+
+**Progress (2026-12-13): the courier's band.** With the weather, the events and the new packages in, the courier still
+reached the harbour on 82 % of 60 rivers, against its 30–60 %. The last two stretches are now the run's test
+(GAME-DESIGN §5): each is longer (a quarter and two fifths longer than the first three, `STRETCHES.longer`), owes more
+bends (two and three; one that reaches its end still owing a bend runs on into it), and its bends run 1.5 and 1.8
+times as fast as a bend elsewhere (`STRETCHES.swift`), so the water carries a raft onto the outside bank, where the
+trees fall: the glacier valley has 4 a km and the red-rock canyon 2, from 2.1 and 1.2. Rivers are 1.9–2.3 km (2.1 on
+average). The first three stretches are as they were, so the idle bot's and the helmsman's lines, which they hold, do
+not move. Tried first and dropped: every late kind more likely and the late water quicker (forced bends crowded out
+the rocks and falls, and quicker water thinned the boulders, which keep a line a raft can follow: 53 %, with the last
+stretches' waterfalls and whirlpools all but gone), and fast bends alone (67 %). Over 60 rivers the courier now reaches the harbour on
+55 % (25 of its 27 failures in bends), the helmsman reaches stretch 3 on 90 % and the harbour on 68 %, the idle bot
+sinks within stretch 2 on 97 %, and the river invariants hold over 1,000. The balance tool held the helmsman to the
+harbour on 80 % of rivers, which on a 1 km river was M3a's line; it now holds it to that line as M3a wrote it, through
+1 km (90 %). The glacier's gallery shot moved with its river. The browser playtest now also checks every shot's frame
+against its tier's draw calls and triangles (PLAYTESTING §4), for M3b's done-when. SIM_VERSION 29.
 
 ### M6: Polish
 

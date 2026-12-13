@@ -323,7 +323,10 @@ function chain(rng: Rng, detail: Rng, discharge: number, biomes: readonly BiomeI
     const rule = SEGMENTS[kind];
     const length = rng.range(rule.length[0], rule.length[1]);
     const width = rng.range(rule.width[0], rule.width[1]);
-    let speed = rng.range(rule.speed[0], rule.speed[1]);
+    // A bend in the last stretches runs faster than its kind (STRETCHES.swift): where the river turns, fast water is
+    // what carries a raft onto the outside bank and its fallen trees.
+    const swift = kind === 'bend' && stretch >= 0 ? STRETCHES.swift[Math.min(stretch, STRETCHES.swift.length - 1)] : 1;
+    let speed = rng.range(rule.speed[0], rule.speed[1]) * swift;
     // The section carries the discharge: Q = 2/3 × width × depth × speed over a rounded bed.
     let depth = discharge / ((2 / 3) * width * speed);
     if (depth < RIVER.depth[0] || depth > RIVER.depth[1]) {
@@ -354,7 +357,7 @@ function chain(rng: Rng, detail: Rng, discharge: number, biomes: readonly BiomeI
   };
   add('office', -1);
   for (let k = 0; k < STRETCHES.count; k++) {
-    const end = s + rng.range(STRETCHES.length[0], STRETCHES.length[1]);
+    const end = s + rng.range(STRETCHES.length[0], STRETCHES.length[1]) * STRETCHES.longer[Math.min(k, STRETCHES.longer.length - 1)];
     const ramp = STRETCHES.ramp[Math.min(k, STRETCHES.ramp.length - 1)];
     biome = biomes[k];
     const lean = BIOMES[biome].kinds;
@@ -364,12 +367,13 @@ function chain(rng: Rng, detail: Rng, discharge: number, biomes: readonly BiomeI
     for (;;) {
       add(kind, k);
       if (kind === 'bend') bends++;
-      if (s >= end) break;
+      if (s >= end && bends >= need) break;
       kind = pick(rng, FOLLOWS[kind].map(([next, w]) => [next, w * (ramp[next] ?? 1) * (lean[next] ?? 1)] as const));
       // A fork is long: one starting near the stretch's end would carry it far past, so the water glides on instead.
       if (kind === 'fork' && s + SEGMENTS.fork.length[1] > end + STRETCHES.forkOver) kind = 'glide';
       // A stretch still owing bends bends here if after this segment there might be too little room for the rest. Its
-      // first glide and a bend (220 m at most) never fill a stretch (240 m at least), so none ends owing one.
+      // first glide and a bend (220 m at most) never fill a stretch (240 m at least), so a second bend always fits; a
+      // third may not, and the stretch then runs on past its end into it (the break above waits for it).
       const owed = need - bends;
       if (owed > 0 && s + SEGMENTS[kind].length[1] + (owed - 1) * SEGMENTS.bend.length[1] >= end) kind = 'bend';
     }

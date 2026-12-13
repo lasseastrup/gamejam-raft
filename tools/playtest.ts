@@ -15,8 +15,8 @@
 //
 // Writes tmp/playtests/<date>-<seed>-<bot>-<scenario>/: report.md, report.json, replay.json, shots/*.png, and
 // contact.png with every shot on one sheet. Node then plays the same seed and bot and must reach the same hash.
-// Exits 1 on page or console errors, a blank or frozen frame, a broken invariant (outcome broken or outside), or a
-// hash that Node does not reproduce.
+// Exits 1 on page or console errors, a blank or frozen frame, a shot's frame over the tier's draw calls or triangles
+// (docs/LOOK.md §7), a broken invariant (outcome broken or outside), or a hash that Node does not reproduce.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -57,6 +57,9 @@ interface Shot {
   s: number;
   note: string;
   event: boolean;
+  /** The shot's frame, every pass: what the tier's budget counts (docs/LOOK.md §7). */
+  draws: number;
+  triangles: number;
 }
 
 const started = Date.now();
@@ -74,16 +77,19 @@ try {
   const page = opened.page;
   await waitForGame(page);
   let previous: Buffer | null = null;
+  let tier = '';
   const shoot = async (note: string, event = false) => {
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     const state = await page.evaluate(() => window.__game!.state());
+    const drawn = await page.evaluate(() => window.__game!.metrics());
+    tier = drawn.tier;
     const file = `shots/${String(shots.length).padStart(3, '0')}.png`;
     const png = await page.screenshot({ path: join(OUT, file) });
     const dead = looksAlive(pictureStats(decodePng(png)));
     if (dead) problems.push(`${file}: ${dead}`);
     if (previous && previous.equals(png)) problems.push(`${file}: frozen (the same picture as the shot before)`);
     previous = png;
-    shots.push({ file, time: state.time, s: state.raft.s, note, event });
+    shots.push({ file, time: state.time, s: state.raft.s, note, event, draws: drawn.drawCalls, triangles: drawn.triangles });
   };
 
   await shoot('start');
@@ -117,6 +123,22 @@ try {
   const agrees = node.hash === hash && node.ticks === final.tick;
   if (!agrees) problems.push(`Node does not reproduce the run: Node ${node.hash} at tick ${node.ticks}, Chrome ${hash} at tick ${final.tick}`);
   if (final.outcome === 'broken' || final.outcome === 'outside') problems.push(`the run broke an invariant: ${final.outcome}`);
+
+  // Every shot's frame against the tier's budget: draw calls and triangles do not depend on the machine, so a whole
+  // run of them says whether the river stays within budget all the way down. A shot's frame is the second after a
+  // step, with the clock still, so it is not one that re-bakes the sky for the clock (LOOK §7 counts that apart).
+  const most = (key: 'draws' | 'triangles') => shots.reduce((a, b) => (b[key] > a[key] ? b : a));
+  const peakDraws = most('draws'), peakTriangles = most('triangles');
+  let drawnLine = `at most ${peakDraws.draws} draws (${peakDraws.file}) and ${Math.round(peakTriangles.triangles / 1000)}k ` +
+    `triangles (${peakTriangles.file}) over ${shots.length} shots (${tier})`;
+  if (isQualityTier(tier)) {
+    const budget = QUALITY_BUDGETS[tier];
+    drawnLine += `, against ${budget.drawCalls} and ${budget.triangles / 1000}k`;
+    if (peakDraws.draws > budget.drawCalls) problems.push(`${peakDraws.file}: ${peakDraws.draws} draw calls, over the ${tier} budget of ${budget.drawCalls}`);
+    if (peakTriangles.triangles > budget.triangles) {
+      problems.push(`${peakTriangles.file}: ${Math.round(peakTriangles.triangles / 1000)}k triangles, over the ${tier} budget of ${budget.triangles / 1000}k`);
+    }
+  }
 
   // Real time, for frame times: the same seed again, played by the bot for 5 s once the first frames have settled.
   await page.evaluate((o) => window.__game!.reset(o), { seed, scenario, bot });
@@ -163,6 +185,7 @@ try {
     perf ? `- Frame times (5 s at real speed, headed off-screen${uncapped ? ', uncapped' : ''}): ${perfText}` :
       `- Frame times (5 s at real speed, headless, so indicative): ${perfText}`,
     ...(budgetLine ? [`- Budget: ${budgetLine}`] : []),
+    `- Drawn: ${drawnLine}`,
     `- Problems: ${problems.length ? '' : 'none'}`,
     ...problems.map((p) => `  - ${p}`),
     '',
@@ -174,7 +197,7 @@ try {
     '',
     'contact.png has them all on one sheet.',
     '',
-    ...shots.map((s) => `- ${s.file}: ${s.time.toFixed(1)} s, ${Math.round(s.s)} m, ${s.note}`),
+    ...shots.map((s) => `- ${s.file}: ${s.time.toFixed(1)} s, ${Math.round(s.s)} m, ${s.note} (${s.draws} draws, ${Math.round(s.triangles / 1000)}k triangles)`),
     '',
   ].join('\n'));
 
@@ -198,6 +221,7 @@ try {
   console.log(`  ${summary}`);
   console.log(`  ${perfText}`);
   if (budgetLine) console.log(`  ${budgetLine}`);
+  console.log(`  drawn: ${drawnLine}`);
   console.log(`  ${shots.length} shots; contact.png, report.md and replay.json in ${OUT}`);
   failed = problems.length > 0;
 } catch (e) {

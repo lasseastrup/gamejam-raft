@@ -54,26 +54,35 @@ export const FOLLOWS: Record<SegmentKind, readonly (readonly [SegmentKind, numbe
 
 /**
  * A run (docs/GAME-DESIGN.md §2): the post office's pool at the head of the river, then `count` stretches about
- * `length` m long, a landing between each two and the harbour after the last. A stretch starts with a glide and
- * chains segments as FOLLOWS allows, each kind's chance scaled by that stretch's `ramp` (the last entry for any
- * stretch past them): the first two wind, the first with no waterfall and little fast water, the third forks most
- * often, and the last two run to rocks, rapids, narrows and falls. A fork that would run more than `forkOver` m past
- * its stretch's end glides instead. Each stretch bends at least `bends` times (by stretch, the last entry for any past
- * them): one that still owes bends when its next segment could leave too little room for them bends there, so no
- * stretch is free of fallen trees, and the first two, where a raft nobody steers must founder, hold several.
+ * `length` m long (times `longer`, by stretch), a landing between each two and the harbour after the last. A stretch
+ * starts with a glide and chains segments as FOLLOWS allows, each kind's chance scaled by that stretch's `ramp` (the
+ * last entry for any stretch past them): the first two wind, the first with no waterfall and little fast water, the
+ * third forks most often, and the last two run to rocks, rapids, narrows, falls and bends. A fork that would run more
+ * than `forkOver` m past its stretch's end glides instead. Each stretch bends at least `bends` times (by stretch, the
+ * last entry for any past them): one that still owes bends when its next segment could leave too little room for
+ * them bends there, and one that reaches its end still owing a bend runs on into it, so no stretch is free of fallen
+ * trees, and the first two, where a raft nobody steers must founder, hold several.
+ *
+ * The last two are the run's test (§10: the courier bot, which gets through the first three on about four rivers in
+ * five, should reach the harbour on 30–60 %). Their biomes grow few trees, so they bend more (twice and three times)
+ * to have some, their bends run `swift` times as fast as a bend elsewhere, and they are `longer`, so the bends come on
+ * top of their rocks, rapids and falls rather than in their place. The first three are as they were, so the idle
+ * bot's and the helmsman's lines, which they hold, do not move.
  */
 export const STRETCHES = {
   count: 5,
-  bends: [2, 2, 1],
+  bends: [2, 2, 1, 2, 3],
   length: [240, 300],
   ramp: [
     { falls: 0, narrows: 0.5, rapids: 0.7, bend: 1.5, fork: 0.5 },
     { falls: 0.8, bend: 1.8, fork: 0.7 },
     { fork: 2.5 },
-    { rocks: 1.4, rapids: 1.4, narrows: 1.3, falls: 1.3 },
-    { rocks: 1.6, rapids: 1.6, narrows: 1.5, falls: 1.5 },
+    { rocks: 1.4, rapids: 1.4, narrows: 1.3, falls: 1.3, bend: 1.3 },
+    { rocks: 1.6, rapids: 1.6, narrows: 1.5, falls: 1.5, bend: 1.5 },
   ] as readonly Partial<Record<SegmentKind, number>>[],
   forkOver: 120,
+  swift: [1, 1, 1, 1.5, 1.8],
+  longer: [1, 1, 1, 1.25, 1.4],
 } as const;
 
 /**

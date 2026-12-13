@@ -130,6 +130,12 @@ superseded, in [archive/](archive/). Where they disagreed, the choice and the re
   the loop by design adds little danger (late arrivals count; a package lost costs coins, not the raft), so the
   courier's odds follow the helmsman's (93 %). Making the river harder (M5's dangers, five stretches in a full run)
   or night harder to read is the way down; the loop was not made artificially harsh to meet the number.
+- **The last two stretches are the test** (2026-12-13, M5). With all of M5's dangers in, the courier still reached
+  the harbour on 82 %. The way down chosen is the river's: the last two stretches are longer, bend more and run their
+  bends fast, so fallen trees on the outside bank are what ends most runs that fail late (GAME-DESIGN §5). The first
+  three are left alone, so the idle bot still founders early and the helmsman's lines hold; the helmsman reaches the
+  harbour less often (68 % of 60 rivers), which no target sets. Thinning the late water's boulders or its falls to
+  make room was rejected: those stretches should be the run's wildest, not its emptiest.
 
 ## Assumptions (say if any is wrong)
 

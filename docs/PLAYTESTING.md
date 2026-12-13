@@ -86,8 +86,9 @@ the most important document after the architecture. Commands marked with a miles
 
 - **`npm run balance`** checks the done lines: on full runs of generated rivers the M4 targets of
   [GAME-DESIGN §10](GAME-DESIGN.md#10-first-version-numbers) (the idle bot sinks within stretch 2 on at least
-  95 %, the helmsman reaches stretch 3 on at least 70 %, the courier reaches the harbour on 30–60 %); on `--quick`,
-  that the courier finishes some run and delivers something. It reports hits, cells lost, for the courier its
+  95 %, the helmsman reaches stretch 3 on at least 70 %, the courier reaches the harbour on 30–60 %) and M3a's (the
+  helmsman gets through 1 km on at least 80 %); on `--quick`, the helmsman through 1 km on 75 % of its 24 rivers and
+  the courier finishing some run and delivering something. It reports hits, cells lost, for the courier its
   deliveries, pay and stamps, and for each bot what the encounters came to (crates, otters aboard and paid,
   thieves and thefts, tolls, the race's legs, trader visits). It fails if a rules change moves the outcomes out of
   range. Its report says which segment kinds the failures ended in, which is where to tune.
@@ -111,14 +112,16 @@ at the same tick, and the same seed runs 5 s at real speed for frame times (head
 
 It writes `tmp/playtests/<date>-<seed>-<bot>-<scenario>/`:
 
-- `report.md` and `report.json`: the summary, frame times, draw calls, problems, the events and every shot;
+- `report.md` and `report.json`: the summary, frame times, draw calls, problems, the events and every shot with
+  its frame's draw calls and triangles;
 - `shots/*.png`: at the start, every 10 s, at each event (at most one every 3 s) and at the end;
 - `contact.png`: every shot on one sheet with captions, so one picture shows the whole run (`contact.html` is the
   same sheet for a browser);
 - `replay.json`: the run, for `npm run replay` or `?replay=`.
 
-It fails on page or console errors, a blank or frozen frame, a broken invariant (the raft broken or outside the
-river), or a hash Node does not reproduce.
+It fails on page or console errors, a blank or frozen frame, a shot whose frame draws more calls or triangles than
+its tier's budget allows (LOOK §7: they do not depend on the machine, so a whole run checks the budget all the way
+down the river), a broken invariant (the raft broken or outside the river), or a hash Node does not reproduce.
 
 **Performance** (M1). Headless frame pacing is not a real browser's, so budgets are measured in a headed Chrome
 window placed off-screen (it keeps drawing at full rate though nobody sees it):

@@ -247,7 +247,7 @@
       "seed": 3,
       "weather": "clear",
       "hours": 13,
-      "place": { "pos": [-25.7, 1.9, -1162.3], "target": [-38.1, -4.7, -1198.5], "fov": 55 },
+      "place": { "pos": [76, -0.9, -1183.7], "target": [92.3, -7.6, -1218.4], "fov": 55 },
       "ticks": 60,
       "note": "the glacier valley: grey-green turf, scree, snow on the tops, milky teal water"
     },

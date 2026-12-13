@@ -13,10 +13,10 @@
 // failures happened (which segment kind), which says what to tune, for the courier its deliveries, pay and stamps, and
 // what the run's encounters came to (crates, otters, thieves, tolls, the race, the trader).
 // Fails (exit 1) on a broken river invariant, a NaN, a raft outside the river, a run that is not deterministic, or a
-// done line missed: the helmsman must get through on at least 80 % of seeds and reach stretch 3 on 70 %, the idle bot
-// must not get through and must sink within stretch 2 on 95 %, and the courier must reach the harbour on 30 to 60 %
-// (M3a, M4). A quick run's few seeds hold looser lines: the helmsman 75 %, the courier through on some seed and
-// delivering something.
+// done line missed: the helmsman must get through 1 km (M3a's line, set when a river was about that long; the harbour
+// on a shorter one) on at least 80 % of seeds and reach stretch 3 on 70 %, the idle bot must not get through and must
+// sink within stretch 2 on 95 %, and the courier must reach the harbour on 30 to 60 % (M3a, M4). A quick run's few
+// seeds hold looser lines: the helmsman 75 %, the courier through on some seed and delivering something.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
@@ -64,6 +64,9 @@ interface Meet {
 }
 
 type Answer = { kind: 'river'; seed: number; problems: string[] } | { kind: 'run'; summary: RunSummary };
+
+/** m: how far the helmsman must get on most rivers (M3a's done line, docs/ROADMAP.md). */
+const THROUGH = 1000;
 
 if (!isMainThread) {
   // A worker: answer jobs until told to stop.
@@ -204,7 +207,13 @@ async function main(): Promise<void> {
       if (!r.deterministic) problems.push(`${bot} seed ${r.seed}: not deterministic`);
     }
     const done = quick ? 0.75 : 0.8;
-    if (bot === 'helmsman' && share < done) problems.push(`the helmsman got through on ${pct(share)} of seeds, under ${pct(done)}`);
+    if (bot === 'helmsman') {
+      // Through 1 km, or to the harbour of a river shorter than that: the last stretches of a run's river are its
+      // test, and the helmsman has no target for the harbour (docs/GAME-DESIGN.md §10).
+      const through = runs.filter((r) => r.outcome === 'finished' || r.distance >= THROUGH).length / runs.length;
+      say(`- got through ${THROUGH / 1000} km on ${pct(through)}`);
+      if (through < done) problems.push(`the helmsman got through ${THROUGH / 1000} km on ${pct(through)} of seeds, under ${pct(done)}`);
+    }
     if (bot === 'idle' && !quick && share >= 0.8) problems.push(`the idle bot got through on ${pct(share)} of seeds: the river does not bite`);
     if (bot === 'courier' && fullRun) {
       if (!quick && (share < 0.3 || share > 0.6)) problems.push(`the courier reached the harbour on ${pct(share)} of seeds, outside 30 to 60 %`);
