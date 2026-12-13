@@ -223,10 +223,6 @@ export class Cues {
       case 'end':
         this.play(e.outcome === 'finished' ? 'ui.fanfare' : 'ui.sad', { bus: 'effects', gain: 0.8, exact: true });
         return false;
-      case 'delivered':
-        // A delivery pays: the coin's ring, brighter for a throw into the basket.
-        this.play('ui.coin', { bus: 'effects', gain: e.how === 'basket' ? 0.85 : 0.65, rate: e.how === 'basket' ? 1.12 : 1, exact: true });
-        return false;
       default:
         return false;
     }

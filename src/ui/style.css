@@ -514,12 +514,34 @@ body.input-keyboard .run-row.nav-focus, body.input-gamepad .run-row.nav-focus { 
 }
 .run-ledger svg { flex: none; width: 16px; height: 16px; }
 .run-ledger-top { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.run-ledger-top > span { display: inline-flex; align-items: center; gap: 4px; }
+.run-ledger-top > span, .run-ledger-rest > span { display: inline-flex; align-items: center; gap: 4px; }
+.run-ledger-top > .run-ledger-rest { display: contents; }
 .run-clock.dusk { color: var(--amber-light); }
 .run-clock.dark { color: #9fc3ff; }
 .run-coins { color: var(--amber-light); }
 .run-tied { padding: 1px 7px; border-radius: 999px; font-size: 11px; background: rgba(251, 243, 226, 0.16); }
-.run-ledger-top > .run-ledger-next { display: none; }
+.run-ledger-rest > .run-ledger-next { display: none; }
+/* The run's stamps so far: a little stamp that thumps down as a delivery or a stretch earns more (src/ui/rewards.ts). */
+.run-stamp .stamp-badge { width: 24px; height: 24px; margin: -4px 0; filter: drop-shadow(0 1px 2px rgba(6, 24, 28, 0.35)); }
+.run-stamp .stamp-badge i { padding: 2px; -webkit-mask-size: auto, 4px 4px; mask-size: auto, 4px 4px; }
+.run-stamp .stamp-badge i > span { font-size: 11px; }
+.run-stamp.thump .stamp-badge { animation: thump 0.5s cubic-bezier(0.3, 1.4, 0.6, 1); }
+@keyframes thump {
+  from { transform: scale(2.4) rotate(-24deg); opacity: 0; }
+  38% { transform: scale(0.84) rotate(-3deg); opacity: 1; }
+  52% { transform: scale(1.06) rotate(-9deg) translateX(-1.5px); }
+  68% { transform: scale(0.98) rotate(-4deg) translateX(1.5px); }
+  to { transform: rotate(-6deg); }
+}
+.run-coins.bump > svg { animation: coin-bump 0.24s ease-out; }
+@keyframes coin-bump { 35% { transform: scale(1.45); } to { transform: none; } }
+/* A delivery's coins, flying from the basket to the ledger (src/ui/rewards.ts), over everything but the menus. */
+.coin-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.coin-fly {
+  position: absolute; left: 0; top: 0; width: 24px; height: 24px; margin: -12px 0 0 -12px; will-change: transform;
+  filter: drop-shadow(0 2px 2px rgba(6, 24, 28, 0.35));
+}
+.coin-fly svg { display: block; width: 100%; height: 100%; }
 .run-ledger ul {
   margin: 6px 0 0; padding: 6px 0 0; list-style: none; border-top: 1px solid rgba(251, 243, 226, 0.16);
   font-size: 12.5px; font-weight: 600;
@@ -529,7 +551,7 @@ body.input-keyboard .run-row.nav-focus, body.input-gamepad .run-row.nav-focus { 
 .run-ledger li .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-ledger li small { font-size: 12px; font-weight: 800; opacity: 0.8; font-variant-numeric: tabular-nums; }
 .run-ledger li.passed { opacity: 0.5; }
-body.on-title .run-ledger, body.menu-open .run-ledger { visibility: hidden; }
+body.on-title .run-ledger, body.menu-open .run-ledger, body.on-title .coin-layer, body.menu-open .coin-layer { visibility: hidden; }
 
 /*
  * The summary on the end card: the stamps with the next unlock (first, where they land in view), the river strip and
@@ -662,7 +684,7 @@ body.on-title .run-ledger, body.menu-open .run-ledger { visibility: hidden; }
   }
   .run-ledger-top { gap: 12px; font-size: 14px; }
   .run-ledger ul { display: none; }
-  .run-ledger-top > .run-ledger-next { display: inline-flex; }
+  .run-ledger-rest > .run-ledger-next { display: inline-flex; }
   .run-head-icon { width: 44px; height: 44px; border-radius: 14px; }
   .run-head-icon svg { width: 26px; height: 26px; }
   .run-head h1 { font-size: 23px; }
@@ -683,7 +705,7 @@ body.on-title .run-ledger, body.menu-open .run-ledger { visibility: hidden; }
   /* The ledger keeps to the corner, its list folded to one line so it stays clear of the hint. */
   .run-ledger ul { display: none; }
   .run-ledger-top { flex-wrap: wrap; row-gap: 3px; }
-  .run-ledger-top > .run-ledger-next { display: inline-flex; flex-basis: 100%; font-size: 12.5px; font-weight: 700; }
+  .run-ledger-rest > .run-ledger-next { display: inline-flex; flex-basis: 100%; font-size: 12.5px; font-weight: 700; }
 }
 @media (max-width: 560px) {
   /* Narrow rows: a state chip shows only its tick (the row's green says the rest), and the stats sit tighter. */
@@ -697,5 +719,6 @@ body.on-title .run-ledger, body.menu-open .run-ledger { visibility: hidden; }
 
 /* Motion is a flourish: where the player asks for less, menus, stamps and shakes simply appear (docs/LOOK.md §9). */
 @media (prefers-reduced-motion: reduce) {
-  .screen-in, .end-card .stamp-badge, .run-row.nope, .run-row.stamped .run-row-icon, .run-say-in { animation: none; }
+  .screen-in, .end-card .stamp-badge, .run-row.nope, .run-row.stamped .run-row-icon, .run-say-in,
+  .run-stamp.thump .stamp-badge, .run-coins.bump > svg { animation: none; }
 }

@@ -11,6 +11,7 @@ import type { EndNote, Hud } from '../ui/hud.ts';
 import type { Loading } from '../ui/loading.ts';
 import { painted } from '../ui/loading.ts';
 import { MenuNav } from '../ui/nav.ts';
+import { Rewards } from '../ui/rewards.ts';
 import { RunScreens } from '../ui/screens.ts';
 import { StampBook } from '../ui/stampbook.ts';
 import { bankRun, ownedUnlocks } from '../ui/stamps.ts';
@@ -60,6 +61,8 @@ export class App {
   readonly stampBook: StampBook;
   /** The run's boards (contracts, the landing's counter) and the ledger in the corner. */
   readonly runScreens: RunScreens;
+  /** A delivery's coins flying to the ledger, and its stamp thumping down. */
+  readonly rewards: Rewards;
   /** A tool used window.__game: the run is not the player's (no records, no pausing when the tab hides). */
   toolTouched = false;
   scene: Scene = 'loading';
@@ -104,6 +107,13 @@ export class App {
     this.runScreens = new RunScreens(o.ui, this.nav);
     this.runScreens.onChoose = (code) => this.game.choose(code);
     this.runScreens.onSound = (s) => this.audio.play(`ui.${s}`);
+    this.rewards = new Rewards(o.ui);
+    // The stamp thumps; the first coin to land rings (brighter for a basket), and the rest tink up the scale.
+    this.rewards.onSound = (r) => {
+      if (r.kind === 'stamp') this.audio.play('ui.stamp', { bus: 'effects', gain: 0.75, exact: true });
+      else if (r.first) this.audio.play('ui.coin', { bus: 'effects', gain: r.basket ? 0.85 : 0.65, rate: r.basket ? 1.12 : 1, exact: true });
+      else this.audio.play('ui.coin', { bus: 'effects', gain: 0.25, rate: 1.25 + 0.06 * r.k, exact: true });
+    };
 
     this.hud.actions = {
       resume: () => this.resume(),
@@ -155,6 +165,7 @@ export class App {
     });
     this.game.onTick = (sim, snap) => {
       this.cues.tick(sim, snap);
+      if (this.game.prev) this.rewards.tick(sim, this.game.prev, snap);
       // A press on a board hears what came of it once the sim has had it (the coin only for a purchase made).
       this.runScreens.answer(this.game.sentChoice, snap.post, sim.events);
     };
@@ -295,6 +306,10 @@ export class App {
       this.recorded = sim;
       this.recordEnd(sim);
     }
+    // The coins on their way to the ledger, and its stamp, as they land in it.
+    this.rewards.frame(sim, game.shownTime, game.view.rig.camera, game.view.renderer.domElement, this.runScreens.ledgerTargets);
+    this.runScreens.coinsAway = this.rewards.away;
+    this.runScreens.stamps = this.rewards.stamps;
     // A board is open: the player picks on its screen, unless a bot or a replay drives or another menu is up.
     const picking = this.playersRun() && !sim.outcome && !this.title.open && !this.busy;
     this.runScreens.update(game.next.post, sim.observe(), picking);
@@ -319,6 +334,7 @@ export class App {
     this.game.view.rig.shakeScale = motion ? 1 : 0;
     this.game.juice.motion = motion;
     this.haptics.enabled = s.vibration;
+    this.rewards.still = reducedMotion();
     this.hud.setMuted(s.muted);
     this.hud.hints = s.hints;
     this.input.keys = s.keys;

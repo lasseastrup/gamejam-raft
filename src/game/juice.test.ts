@@ -68,6 +68,7 @@ function page(): { game: Game; rates: number[] } {
   const view = {
     rig: { setEvents() {}, snap() {} },
     setRiver() {},
+    ticked() {},
     resize() {},
     setTime() {},
     render(_p: unknown, _n: unknown, _a: number, _dt: number, _t: number, rate = 1) {

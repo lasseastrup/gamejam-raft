@@ -158,6 +158,7 @@ export class Game {
     this.prev = prev;
     this.next = next;
     this.juice.tick(sim, prev, next);
+    this.view.ticked(prev, next);
     this.onTick?.(sim, this.next);
     if (sim.outcome) this.onEnd();
   }

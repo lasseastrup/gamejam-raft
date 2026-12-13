@@ -12,6 +12,8 @@ import { BearView } from './bear/bearView.ts';
 import { BiomeLooks } from './biomes.ts';
 import { CameraRig } from './camera.ts';
 import { CargoView } from './cargo.ts';
+import { Impacts } from './fx/impacts.ts';
+import { Splinters } from './fx/splinters.ts';
 import { SprayView } from './fx/spray.ts';
 import { isLookKey, LOOK, type LookKey } from './look.ts';
 import { Pipeline, type PostFrame } from './post/pipeline.ts';
@@ -65,6 +67,8 @@ export class View {
   private terrain: TerrainView | null = null;
   private props: PropsView | null = null;
   private spray: SprayView | null = null;
+  private splinters: Splinters | null = null;
+  private impacts: Impacts | null = null;
   /** Keeps the water's colour, the air and the grade to the biome the camera is in. */
   private biomeLooks: BiomeLooks | null = null;
   private readonly raft = new RaftView();
@@ -161,7 +165,9 @@ export class View {
     this.props = new PropsView(river, this.terrain.ground, { trees: q.trees, rocks: q.rocks, grass: q.grass, reach: q.propReach, lean: q.leanProps }, this.terrain.textures);
     this.rig.setWorld(river, this.terrain.ground);
     this.spray = new SprayView(river, this.quality.spray, this.quality.spray / 900, this.waterTextures.foam);
-    this.scene.add(this.water.group, this.terrain.group, this.props.group, this.spray.mesh);
+    this.splinters = new Splinters(river, this.quality.splinters);
+    this.impacts = new Impacts(river, this.spray, this.splinters);
+    this.scene.add(this.water.group, this.terrain.group, this.props.group, this.spray.mesh, this.splinters.mesh);
     this.rig.snap();
   }
 
@@ -177,7 +183,13 @@ export class View {
       this.scene.remove(this.spray.mesh);
       this.spray.dispose();
     }
+    if (this.splinters) {
+      this.scene.remove(this.splinters.mesh);
+      this.splinters.dispose();
+    }
     this.water = this.terrain = this.props = this.spray = null;
+    this.splinters = null;
+    this.impacts = null;
   }
 
   setTime(hours: number): void {
@@ -219,6 +231,11 @@ export class View {
 
   setTiming(on: boolean): void {
     this.pipeline.timer.enabled = on;
+  }
+
+  /** After each sim tick, with the snapshots before and after it: what the tick knocked, splashed and broke. */
+  ticked(prev: Snapshot, next: Snapshot): void {
+    this.impacts?.ticked(prev, next);
   }
 
   /**
@@ -277,6 +294,9 @@ export class View {
     if (this.spray && eye.distanceTo(this.lastEye) > 40) this.spray.prewarm(eye.x, eye.z);
     this.lastEye.copy(eye);
     this.spray?.step(gameDt, eye.x, eye.z);
+    this.splinters?.step(gameDt);
+    // What the ticks since the last frame hit, set going as old as it is now.
+    this.impacts?.spawn(next.tick, a);
     this.draw(time, surface);
     this.renderCpu = performance.now() - started;
     this.cpuTimes.push(this.renderCpu);
@@ -373,6 +393,7 @@ export class View {
     post.grade.warmth = LOOK.warmth + LOOK.nightWarmth * night;
     post.grade.shadowTint = LOOK.shadowTint;
     const spray = this.spray, sky = this.sky;
+    this.splinters?.update();
     this.pipeline.render(this.scene, camera, post, (copy, size) => {
       water?.setFrame(copy, size, camera);
       spray?.update(sky.sunDir, sky.sunLight, sky.skyLight, copy, size);

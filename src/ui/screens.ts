@@ -4,7 +4,8 @@
 // snapshot offers and hands back choice codes (sim/input.ts CHOICE) for the page to send in the next InputFrame. The
 // sim keeps running meanwhile (the clock runs at a landing); the page holds the bear still (game.ts). A press is
 // answered once the sim has had it (answer()): its sound says what came of it, and a pick the sim refused shakes its
-// row and says why on the board. Also the ledger in the corner: the clock, the coins and what is owed where.
+// row and says why on the board. Also the ledger in the corner: the clock, the coins, the run's stamps and what is
+// owed where (its coins and stamp count as the page's rewards land in them: src/ui/rewards.ts).
 import type { EventLog } from '../sim/core/events.ts';
 import { CHOICE } from '../sim/input.ts';
 import type { Observation } from '../sim/observe.ts';
@@ -17,6 +18,7 @@ import { renderBoons } from './boons.ts';
 import { iconButton } from './hud.ts';
 import type { MenuNav, NavSound, Screen } from './nav.ts';
 import { renderShop } from './shop.ts';
+import { stampBadge } from './summary.ts';
 
 /** How long the board says why a pick was refused (ms). */
 const SAY_MS = 3500;
@@ -36,6 +38,15 @@ export class RunScreens {
   private readonly nav: MenuNav;
   private readonly card: HTMLDivElement;
   private readonly ledger: HTMLDivElement;
+  /** The ledger's parts, each changed only when what it shows does (the coins and the stamp keep their animations). */
+  private readonly ledgerClock: HTMLSpanElement;
+  private readonly ledgerCoins: HTMLSpanElement;
+  private readonly ledgerStamp: HTMLSpanElement;
+  private readonly ledgerRest: HTMLSpanElement;
+  private readonly ledgerList: HTMLUListElement;
+  /** Coins on their way to the ledger and not counted in it yet, and the stamps it shows (src/ui/rewards.ts). */
+  coinsAway = 0;
+  stamps = 0;
   /** Why the last pick was refused, over the foot for a few seconds; kept across redraws. */
   private readonly sayLine: HTMLDivElement;
   private sayUntil = 0;
@@ -82,6 +93,20 @@ export class RunScreens {
     this.ledger = document.createElement('div');
     this.ledger.className = 'run-ledger';
     this.ledger.setAttribute('aria-live', 'off');
+    const top = document.createElement('div');
+    top.className = 'run-ledger-top';
+    this.ledgerClock = document.createElement('span');
+    this.ledgerCoins = document.createElement('span');
+    this.ledgerCoins.className = 'run-coins';
+    this.ledgerStamp = document.createElement('span');
+    this.ledgerStamp.className = 'run-stamp';
+    this.ledgerStamp.hidden = true;
+    this.ledgerRest = document.createElement('span');
+    this.ledgerRest.className = 'run-ledger-rest';
+    top.append(this.ledgerClock, this.ledgerCoins, this.ledgerStamp, this.ledgerRest);
+    this.ledgerList = document.createElement('ul');
+    this.ledgerList.hidden = true;
+    this.ledger.append(top, this.ledgerList);
     parent.append(this.ledger, root);
   }
 
@@ -229,10 +254,32 @@ export class RunScreens {
     const ahead = owed.map((c) => (obs.post.docks[c.dock]?.s ?? 0) - obs.raft.s).filter((d) => d > 0);
     const short = owed.length
       ? `<span class="run-ledger-next">${ICONS.parcel}${owed.length} to deliver${ahead.length ? ` · ${Math.round(Math.min(...ahead))}\u00a0m` : ''}</span>` : '';
-    const text = `<div class="run-ledger-top"><span class="run-clock${late}">${ICONS.clock}${clock}</span><span class="run-coins">${ICONS.coin}${post.coins}</span>` +
-      `${post.moored >= 0 ? '<span class="run-tied">tied up</span>' : ''}${short}</div>${lines.length ? `<ul>${lines.join('')}</ul>` : ''}`;
-    if (text !== this.ledgerText) this.ledger.innerHTML = this.ledgerText = text;
+    set(this.ledgerClock, `${ICONS.clock}${clock}`, `run-clock${late}`);
+    set(this.ledgerCoins, `${ICONS.coin}<b>${Math.max(0, post.coins - this.coinsAway)}</b>`);
+    this.ledgerStamp.hidden = this.stamps <= 0;
+    set(this.ledgerStamp, stampBadge(String(this.stamps)));
+    set(this.ledgerRest, `${post.moored >= 0 ? '<span class="run-tied">tied up</span>' : ''}${short}`);
+    const list = lines.join('');
+    this.ledgerList.hidden = !list;
+    if (list !== this.ledgerText) this.ledgerList.innerHTML = this.ledgerText = list;
   }
+
+  /** The ledger's coin count and its stamp, for the rewards flying to them (src/ui/rewards.ts). */
+  get ledgerTargets(): { coins: HTMLElement; stamp: HTMLElement } {
+    return { coins: this.ledgerCoins, stamp: this.ledgerStamp };
+  }
+}
+
+/** The markup each of the ledger's parts was last given. */
+const shownHtml = new WeakMap<HTMLElement, string>();
+
+/** Sets an element's markup (and class) only when it changes, so what animates on it is left alone. */
+function set(el: HTMLElement, html: string, className?: string): void {
+  if (shownHtml.get(el) !== html) {
+    el.innerHTML = html;
+    shownHtml.set(el, html);
+  }
+  if (className !== undefined && el.className !== className) el.className = className;
 }
 
 /** The row a pick came from (board.ts, shop.ts and boons.ts key their rows so). */

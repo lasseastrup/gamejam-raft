@@ -57,6 +57,7 @@ function tick(): void {
   sim.step(input);
   prev = next;
   next = sim.snapshot();
+  view.ticked(prev, next);
 }
 
 function waterTime(alpha: number): number {
