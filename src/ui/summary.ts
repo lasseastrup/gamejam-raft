@@ -1,19 +1,33 @@
 // The run's summary on the end card (docs/GAME-DESIGN.md §7): the river as a strip with its docks (ticked where
 // something was delivered) and where the run ended, what was delivered and what it paid, what failed, the stamps the
-// run earned by §7's rules, and the next unlock with its progress bar. It reads the sim's RunSummary and the save;
-// the unlocks themselves are bought in the stamp book (ui/stampbook.ts), which the card opens.
+// run earned by §7's rules with the next unlock and its progress bar, and the postcards the run brought. It reads the
+// sim's RunSummary and the save; the unlocks are bought, and the postcards kept, in the stamp book (ui/stampbook.ts),
+// which the card opens.
 import type { SaveStore } from '../game/save.ts';
 import type { RunSummary } from '../sim/post/stamps.ts';
 import { BEAR, ICONS, kindIcon, MARKS } from './art.ts';
+import { type EarnedCard, postcardHtml } from './postcards.ts';
 import { unlockOffers } from './stamps.ts';
+import { storyOf } from './stories.ts';
+
+export interface SummaryOptions {
+  /** The stamp book, from the button under the stamps. */
+  openStamps?: () => void;
+  /** The cards the run brought, banked on the save (ui/postcards.ts bankPostcards). */
+  postcards?: readonly EarnedCard[];
+  /** A bear's story in the stamp book, from their card. */
+  openStory?: (recipient: string) => void;
+}
 
 /**
  * The summary block. On the player's own run (`save` given) it shows the stamps to spend and the next unlock, kept up
- * as the save changes, and a button to the stamp book (`openStamps`).
+ * as the save changes, a button to the stamp book, and each postcard the run brought.
  */
-export function summaryBlock(run: RunSummary, save: SaveStore | null, openStamps: (() => void) | null = null): HTMLDivElement {
+export function summaryBlock(run: RunSummary, save: SaveStore | null, o: SummaryOptions = {}): HTMLDivElement {
   const box = document.createElement('div');
   box.className = 'run-summary';
+  const cards = postcards(o.postcards ?? [], o.openStory ?? null);
+  if (cards) box.append(cards);
   box.append(strip(run), deliveries(run));
   const tally = document.createElement('div');
   tally.className = 'run-stamps';
@@ -23,6 +37,7 @@ export function summaryBlock(run: RunSummary, save: SaveStore | null, openStamps
   const next = document.createElement('div');
   next.className = 'run-next';
   if (save) tally.append(next);
+  const openStamps = o.openStamps;
   if (save && openStamps) {
     // Made once, so the focus can come back to it from the stamp book.
     const spend = document.createElement('button');
@@ -44,6 +59,34 @@ export function summaryBlock(run: RunSummary, save: SaveStore | null, openStamps
       else draw();
     });
   }
+  return box;
+}
+
+/**
+ * The postcards the run brought, each as it came: a button to that bear's story in the stamp book where there is one
+ * to open. They drop in after the stamps, one after another, each postmark landing with the stamp's thump (app.ts).
+ */
+function postcards(earned: readonly EarnedCard[], open: ((recipient: string) => void) | null): HTMLDivElement | null {
+  const shown = earned.flatMap((c) => {
+    const story = storyOf(c.recipient);
+    return story && story.cards[c.index] ? [{ story, index: c.index }] : [];
+  });
+  if (!shown.length) return null;
+  const box = document.createElement('div');
+  box.className = 'run-postcards';
+  box.innerHTML = `<h2 class="subhead">${ICONS.postcard}${shown.length === 1 ? 'A postcard for you' : `${shown.length} postcards for you`}</h2>`;
+  shown.forEach(({ story, index }, i) => {
+    const card = document.createElement(open ? 'button' : 'div');
+    card.className = 'postcard';
+    card.style.setProperty('--i', String(i));
+    card.innerHTML = postcardHtml(story, index);
+    if (card instanceof HTMLButtonElement && open) {
+      card.type = 'button';
+      card.title = 'Read the story so far';
+      card.addEventListener('click', () => open(story.recipient));
+    }
+    box.append(card);
+  });
   return box;
 }
 

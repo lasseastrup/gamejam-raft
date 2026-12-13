@@ -3,13 +3,13 @@ import { createBot } from '../bots/index.ts';
 import { ticksFor } from '../core/time.ts';
 import { BTN, CHOICE, decode, encode, type InputFrame, NEUTRAL, quantize, sameInput } from '../input.ts';
 import { Player, Recorder } from '../replay.ts';
-import { CLOCK, COINS, CONTRACTS, PURSE, STAMPS, UNLOCKS } from '../rules/post.ts';
+import { CLOCK, COINS, CONTRACTS, POSTCARDS, PURSE, STAMPS, UNLOCKS } from '../rules/post.ts';
 import { RUN } from '../rules/run.ts';
 import { generatedRiver } from '../river/generate.ts';
 import { Sim } from '../sim.ts';
 import { aimAtBasket } from './aim.ts';
 import { offerContracts, recipients } from './contracts.ts';
-import { stampsFor, unlockSet } from './stamps.ts';
+import { postcardsFor, stampsFor, unlockSet } from './stamps.ts';
 import { Rng } from '../core/rng.ts';
 
 /** Steps `sim` `n` ticks with `input`. */
@@ -71,6 +71,25 @@ describe('stamps', () => {
     expect(unlockSet(['purse', 'nonsense', 'otter'])).toEqual(new Set(['purse', 'otter']));
     for (const u of UNLOCKS) expect(u.cost).toBeGreaterThanOrEqual(10);
     for (const u of UNLOCKS) expect(u.cost).toBeLessThanOrEqual(60);
+  });
+});
+
+describe('postcards', () => {
+  const line = (recipient: string, condition = 1) =>
+    ({ contract: 0, kind: 'parcel', recipient, how: 'dock' as const, condition, paid: 10, s: 10 });
+
+  it('come one a recipient a run, from every recipient a package reached whole, in the order of the deliveries', () => {
+    expect(POSTCARDS.perRecipient).toBe(1);
+    const cards = postcardsFor({ deliveries: [line('Old Burdock'), line('Granny Bramble'), line('Old Burdock'), line('Doctor Willow')] });
+    expect(cards).toEqual(['Old Burdock', 'Granny Bramble', 'Doctor Willow']);
+    expect(postcardsFor({ deliveries: [] })).toEqual([]);
+  });
+
+  it('need the package whole enough: a damaged one pays less and earns no card', () => {
+    const cards = postcardsFor({ deliveries: [line('Mr Fennel', POSTCARDS.condition - 0.2), line('Mrs Heather', POSTCARDS.condition)] });
+    expect(cards).toEqual(['Mrs Heather']);
+    // A recipient who got a damaged package and then a whole one still writes.
+    expect(postcardsFor({ deliveries: [line('Mr Fennel', 0.5), line('Mr Fennel')] })).toEqual(['Mr Fennel']);
   });
 });
 
@@ -232,7 +251,7 @@ describe('the run\'s loop in the sim', () => {
     sim.dispose();
   });
 
-  it('sums the run up: deliveries, pay, stamps and where it ended', async () => {
+  it('sums the run up: deliveries, pay, stamps, postcards and where it ended', async () => {
     const sim = await Sim.create({ seed: 1, scenario: 'dock-throw' });
     const bot = createBot('courier', 1);
     for (let i = 0; i < ticksFor(40) && !sim.outcome; i++) sim.step(bot.next(sim.observe()));
@@ -240,6 +259,9 @@ describe('the run\'s loop in the sim', () => {
     expect(s.deliveries.length).toBeGreaterThanOrEqual(1);
     expect(s.pay).toBe(s.deliveries.reduce((sum, d) => sum + d.paid, 0));
     expect(s.stamps.total).toBe(stampsFor(s).total);
+    // Both packages go to the first dock's recipient: one card from them, however many arrived.
+    expect(s.postcards).toEqual([...new Set(s.deliveries.map((d) => d.recipient))]);
+    expect(s.postcards).toHaveLength(1);
     expect(s.strip.docks.length).toBe(sim.river.docks.length);
     expect(s.distance).toBeGreaterThan(0);
     sim.dispose();

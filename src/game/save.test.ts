@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bindKey, bindPad, DEFAULT_KEYS, DEFAULT_PAD } from './bindings.ts';
-import { defaultSave, type KeyValueStore, migrate, SAVE_KEY, SAVE_VERSION, SaveStore } from './save.ts';
+import { DAILY_DAYS, defaultSave, type KeyValueStore, migrate, SAVE_KEY, SAVE_VERSION, SaveStore } from './save.ts';
 
 /** localStorage as a map, optionally refusing to write (a private window, a full disk). */
 function memory(refuse = false): KeyValueStore & { map: Map<string, string> } {
@@ -104,6 +104,86 @@ describe('the save', () => {
     expect(s.recordRun({ distance: 300, haul: 0, finished: false })).toBe(true);
     expect(s.recordRun({ distance: 200, haul: 10, finished: true })).toBe(false);
     expect(s.data.records).toEqual({ bestDistance: 300, bestHaul: 10, runs: 2, finished: 1 });
+  });
+
+  it('brings a version 1 save up to this one: everything kept, no postcards and no daily river yet', () => {
+    expect(SAVE_VERSION).toBe(2);
+    const v1 = {
+      version: 1,
+      settings: { muted: true, volume: { master: 0.4 }, quality: 'phone' },
+      records: { bestDistance: 920, bestHaul: 38, runs: 9, finished: 2 },
+      stamps: 17,
+      unlocks: ['purse', 'board'],
+      // Never in a real version 1 save: the step starts the new fields afresh whatever is there.
+      postcards: { 'Granny Bramble': 3 },
+    };
+    const storage = memory();
+    storage.map.set(SAVE_KEY, JSON.stringify(v1));
+    const d = new SaveStore(storage).data;
+    expect(d.version).toBe(SAVE_VERSION);
+    expect(d.settings.muted).toBe(true);
+    expect(d.settings.volume.master).toBe(0.4);
+    expect(d.settings.quality).toBe('phone');
+    expect(d.records).toEqual(v1.records);
+    expect(d.stamps).toBe(17);
+    expect(d.unlocks).toEqual(['purse', 'board']);
+    expect(d.postcards).toEqual({});
+    expect(d.daily).toEqual([]);
+  });
+
+  it('keeps postcards and the days\' rivers through a round trip', () => {
+    const storage = memory();
+    const a = new SaveStore(storage);
+    a.update((d) => {
+      d.postcards['Granny Bramble'] = 2;
+      d.postcards['Old Burdock'] = 1;
+    });
+    a.recordDaily('2026-12-13', 571629496, { distance: 812.4, haul: 30, finished: false });
+    const b = new SaveStore(storage);
+    expect(b.data).toEqual(a.data);
+    expect(b.data.postcards).toEqual({ 'Granny Bramble': 2, 'Old Burdock': 1 });
+    expect(b.data.daily).toEqual([{ date: '2026-12-13', seed: 571629496, distance: 812, haul: 30, runs: 1 }]);
+    const c = new SaveStore(memory());
+    expect(c.importText(b.exportText())).toBe(true);
+    expect(c.data).toEqual(b.data);
+  });
+
+  it('drops damaged postcards and days', () => {
+    const d = migrate({
+      version: 2,
+      postcards: { 'Granny Bramble': 2.8, 'Old Burdock': -1, '': 3, 'Mr Fennel': 'lots', 'Doctor Willow': 999 },
+      daily: [
+        { date: '2026-12-13', seed: 5, distance: 300, haul: 12, runs: 2 },
+        { date: 'yesterday', seed: 6, distance: 100 },
+        { date: '2026-12-12', seed: 7, distance: -40, haul: 'x', runs: 1.5 },
+        'nonsense',
+      ],
+    });
+    expect(d.postcards['Granny Bramble']).toBe(2);
+    expect(d.postcards['Doctor Willow']).toBeLessThanOrEqual(12);
+    expect(Object.keys(d.postcards).sort()).toEqual(['Doctor Willow', 'Granny Bramble']);
+    expect(d.daily.map((x) => x.date)).toEqual(['2026-12-12', '2026-12-13']);
+    expect(d.daily[0]).toEqual({ date: '2026-12-12', seed: 7, distance: 0, haul: 0, runs: 1 });
+    expect(migrate({ version: 2, postcards: [1, 2], daily: { a: 1 } })).toMatchObject({ postcards: {}, daily: [] });
+  });
+
+  it('keeps the best on each day\'s river, and only the last few days', () => {
+    const s = new SaveStore(memory());
+    expect(s.daily('2026-12-13')).toBeNull();
+    // The first run of the day sets the mark; it is not a better one.
+    expect(s.recordDaily('2026-12-13', 42, { distance: 600, haul: 20, finished: false })).toBe(false);
+    expect(s.recordDaily('2026-12-13', 42, { distance: 500, haul: 35, finished: false })).toBe(false);
+    expect(s.recordDaily('2026-12-13', 42, { distance: 1240.4, haul: 10, finished: true })).toBe(true);
+    expect(s.daily('2026-12-13')).toEqual({ date: '2026-12-13', seed: 42, distance: 1240, haul: 35, runs: 3 });
+    // The day's runs count toward the records as any run does, but only through recordRun.
+    expect(s.data.records.runs).toBe(0);
+    for (let day = 1; day <= DAILY_DAYS + 3; day++) {
+      s.recordDaily(`2027-01-${String(day).padStart(2, '0')}`, day, { distance: day * 10, haul: 0, finished: false });
+    }
+    expect(s.data.daily).toHaveLength(DAILY_DAYS);
+    expect(s.data.daily[0].date).toBe(`2027-01-${String(4).padStart(2, '0')}`);
+    expect(s.data.daily.at(-1)!.date).toBe('2027-01-10');
+    expect(s.daily('2026-12-13')).toBeNull();
   });
 
   it('carries on when the browser will not keep it', () => {

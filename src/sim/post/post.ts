@@ -25,7 +25,7 @@ import { aimAtBasket } from './aim.ts';
 import { type Contract, deckSpot, offerContracts, recipients, takesPost } from './contracts.ts';
 import { officeEnd, runSections, type Section, sectionAt } from './map.ts';
 import { bestSlot, type ShopItem, stockShop } from './shop.ts';
-import { type RunSummary, stampsFor } from './stamps.ts';
+import { postcardsFor, type RunSummary, stampsFor } from './stamps.ts';
 
 export type Phase = 'office' | 'stretch' | 'landing' | 'harbour';
 /** The board open for picks: the post office's contracts, or a landing's counter (shop, boons, contracts). */
@@ -395,7 +395,7 @@ export class Post {
         end: meta.distance,
       },
     };
-    return { ...run, stamps: stampsFor(run) };
+    return { ...run, stamps: stampsFor(run), postcards: postcardsFor(run) };
   }
 
   hash(h: Hasher): void {

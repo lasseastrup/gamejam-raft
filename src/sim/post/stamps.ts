@@ -1,6 +1,7 @@
-// What a run comes to (docs/GAME-DESIGN.md §7): its summary, the stamps it pays (a pure function of the summary, so
-// the page and the tools count the same) and the unlocks stamps buy, which a run takes as SimOptions.unlocks.
-import { STAMPS, UNLOCKS } from '../rules/post.ts';
+// What a run comes to (docs/GAME-DESIGN.md §7): its summary, the stamps it pays and the recipients who write back
+// (pure functions of the summary, so the page and the tools count the same) and the unlocks stamps buy, which a run
+// takes as SimOptions.unlocks.
+import { POSTCARDS, STAMPS, UNLOCKS } from '../rules/post.ts';
 import type { Section } from './map.ts';
 
 export interface DeliveryLine {
@@ -43,6 +44,11 @@ export interface RunSummary {
   /** The river as a strip: its sections, its docks (and what was delivered to each), and where the raft ended. */
   strip: { sections: Section[]; docks: { s: number; kind: string; side: number; recipient: string | null; delivered: number }[]; end: number };
   stamps: StampTally;
+  /**
+   * The recipients whose story this run moves on, a name for each card earned (postcardsFor), in the order of the
+   * deliveries. Which card that is, and its words, are the page's (the save keeps how far each story has got).
+   */
+  postcards: string[];
 }
 
 export interface StampTally {
@@ -59,6 +65,23 @@ export function stampsFor(run: Pick<RunSummary, 'deliveries' | 'basketThrows' | 
     { what: 'reached the harbour', count: run.reachedHarbour ? 1 : 0, stamps: run.reachedHarbour ? STAMPS.harbour : 0 },
   ];
   return { total: lines.reduce((sum, l) => sum + l.stamps, 0), lines };
+}
+
+/**
+ * The postcards a run earns (POSTCARDS): one for each recipient it delivered a package to at least POSTCARDS.condition
+ * whole, up to POSTCARDS.perRecipient a recipient, in the order the summary lists the deliveries.
+ */
+export function postcardsFor(run: Pick<RunSummary, 'deliveries'>): string[] {
+  const out: string[] = [];
+  const count = new Map<string, number>();
+  for (const d of run.deliveries) {
+    if (d.condition < POSTCARDS.condition) continue;
+    const n = count.get(d.recipient) ?? 0;
+    if (n >= POSTCARDS.perRecipient) continue;
+    count.set(d.recipient, n + 1);
+    out.push(d.recipient);
+  }
+  return out;
 }
 
 /** The known unlocks among `ids`, as a set (unknown ones are dropped, so an old save cannot break a run). */

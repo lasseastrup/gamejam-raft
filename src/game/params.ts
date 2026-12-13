@@ -27,7 +27,12 @@ export interface Params {
    * ?ghost or ?speed. The title screen is skipped then, so tools start straight in the run.
    */
   driven: boolean;
-  /** ?title shows the title screen even so, ?title=0 skips it; null decides by `driven`. */
+  /**
+   * ?daily: the run is on today's river (game/daily.ts), started straight away like a link to a seed. Unlike ?seed it
+   * is the player's own run in every way (their unlocks, the day's best), so it does not count as `driven`.
+   */
+  daily: boolean;
+  /** ?title shows the title screen even so, ?title=0 skips it; null decides by `driven` and `daily`. */
   title: boolean | null;
 }
 
@@ -60,6 +65,7 @@ export function readParams(search: string): Params {
     ghost: q.get('ghost') || null,
     weather: isWeatherName(q.get('weather')) ? q.get('weather') as WeatherName : null,
     driven: DRIVING_PARAMS.some((name) => q.has(name)),
+    daily: flag('daily'),
     title: q.has('title') ? flag('title') : null,
   };
 }
