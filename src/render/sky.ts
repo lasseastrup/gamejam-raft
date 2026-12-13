@@ -5,6 +5,10 @@
 //
 // Shadows: on desktops the sun casts cascaded shadow maps that cover the whole view (three's SunLight: two cascades,
 // fitted to the camera each frame, no material patching); on phones one map follows the raft.
+//
+// The weather (src/render/weather/sky.ts) lays over the clear sky at use time: more cloud, a grey deck and its grey
+// light, the sun dimmed behind it. It is part of what the bake shows, so it comes in quantized steps; lightning only
+// lights the sky, the haze and the hemisphere light for a moment, and is never baked.
 import {
   CircleGeometry, Color, CubeCamera, DirectionalLight, HalfFloatType, HemisphereLight, LinearMipmapLinearFilter,
   MathUtils, Mesh, MeshBasicMaterial, PMREMGenerator, Scene, Vector3, WebGLCubeRenderTarget, type WebGLRenderer,
@@ -15,6 +19,7 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { LOOK } from './look.ts';
 import type { Quality } from './quality.ts';
 import { horizonRadiance, type SkyParams, skyIrradiance } from './skyModel.ts';
+import { CLEAR_SKY, patchSky, type SkyWeather, weatherLight } from './weather/sky.ts';
 
 /** Where the sun is at a time of day (hours). North is +z, so the river (flowing toward -z) runs into the light. */
 export function sunDirection(hours: number, out = new Vector3()): Vector3 {
@@ -49,6 +54,14 @@ export class SkyRig {
   readonly skyLight = new Color();
   /** The horizon's radiance: the colour distance fades into. */
   readonly fogColor = new Color();
+  /** The weather the sky shows (set with setWeather), and the deck's colours under it. */
+  private weather: SkyWeather = { ...CLEAR_SKY };
+  private readonly deck = { zenith: new Color(), horizon: new Color() };
+  /** The sky's light and the horizon as the weather leaves them, before a flash of lightning adds to them. */
+  private readonly baseSkyLight = new Color();
+  private readonly baseFog = new Color();
+  /** Lightning now: its light (the sky's units) and the way to it. */
+  private readonly flashLight = new Color();
   /** The exposure for the light as it is now: the eye adapting over the day. */
   exposure = LOOK.exposure;
   /** Valley mist density at the river, thicker at dawn. */
@@ -67,6 +80,7 @@ export class SkyRig {
     this.renderer = renderer;
     this.scene = scene;
     this.sky = new Sky();
+    patchSky(this.sky);
     this.sky.scale.setScalar(10000);
     this.sky.renderOrder = -1;
     scene.add(this.sky);
@@ -128,8 +142,11 @@ export class SkyRig {
     u.rayleigh.value = LOOK.rayleigh;
     u.mieCoefficient.value = LOOK.mie;
     u.mieDirectionalG.value = LOOK.mieG;
-    u.cloudCoverage.value = LOOK.cloudCoverage;
-    u.cloudDensity.value = 0.5;
+    // Weather: a fair sky gathers cloud, and a grey one is full of it under its deck.
+    const w = this.weather;
+    const cloud = Math.max(w.cover, w.grey);
+    u.cloudCoverage.value = LOOK.cloudCoverage + (1 - LOOK.cloudCoverage) * cloud * 0.8;
+    u.cloudDensity.value = 0.5 + 0.45 * cloud;
     u.cloudScale.value = 0.00025;
 
     // Warmer and dimmer toward the horizon, gone below it.
@@ -146,12 +163,26 @@ export class SkyRig {
     this.skyLight.setRGB(sky[0], sky[1], sky[2]).multiplyScalar(LOOK.env);
     const horizon = horizonRadiance(this.sunDir, this.params());
     this.fogColor.setRGB(horizon[0], horizon[1], horizon[2]);
+    if (w.grey > 0 || w.storm > 0) {
+      // The grey deck's light, worked out from the clear day's on level ground, and the sun behind it.
+      const clear = this.sunLight.clone().multiplyScalar(el).add(this.skyLight);
+      this.sun.intensity *= weatherLight(w, clear, this.skyLight, this.fogColor, this.deck);
+      this.sunLight.copy(this.sun.color).multiplyScalar(this.sun.intensity);
+    }
+    u.uOvercast.value = w.grey;
+    u.uStorm.value = w.storm;
+    (u.uDeckZenith.value as Color).copy(this.deck.zenith);
+    (u.uDeckHorizon.value as Color).copy(this.deck.horizon);
+    // The sun's disc goes behind the deck long before it is closed: a sliver of it is still blinding.
+    u.showSunDisc.value = Math.max(0, 1 - 3 * w.grey);
+    this.baseSkyLight.copy(this.skyLight);
+    this.baseFog.copy(this.fogColor);
     // Mist lies in the valley at dawn and burns off by mid-morning; a little gathers again at dusk.
     const dawn = (1 - MathUtils.smoothstep(hours, 6.5, 9.5)) * (hours < 13 ? 1 : 0) + MathUtils.smoothstep(hours, 17.5, 20) * 0.4;
     this.mist = LOOK.mist * (1 + LOOK.mistDawn * dawn);
 
     // The land's brightness: its albedo under the sun and the sky (what it bounces back up).
-    const level = this.sunLight.clone().multiplyScalar(el).add(this.skyLight);
+    const level = this.sunLight.clone().multiplyScalar(el).add(this.baseSkyLight);
     const luminance = 0.2126 * level.r + 0.7152 * level.g + 0.0722 * level.b;
     this.exposure = LOOK.exposure * Math.pow(LOOK.exposureRef / Math.max(0.5, luminance), LOOK.exposureAdapt);
     const land = new Color(LAND_ALBEDO[0] * level.r, LAND_ALBEDO[1] * level.g, LAND_ALBEDO[2] * level.b).multiplyScalar(1 / Math.PI);
@@ -159,11 +190,48 @@ export class SkyRig {
     this.hemi.groundColor.copy(land).multiplyScalar(LOOK.bounce);
     this.scene.environmentIntensity = LOOK.env;
     // The bake costs a few milliseconds: only when what it shows has changed.
-    const key = [hours, LOOK.turbidity, LOOK.rayleigh, LOOK.mie, LOOK.mieG, LOOK.cloudCoverage, LOOK.sun, LOOK.env, LOOK.bounce].join(',');
+    const key = [
+      hours, LOOK.turbidity, LOOK.rayleigh, LOOK.mie, LOOK.mieG, LOOK.cloudCoverage, LOOK.sun, LOOK.env, LOOK.bounce,
+      w.cover, w.grey, w.storm, LOOK.overcastSun, LOOK.overcastLight, LOOK.stormLight,
+    ].join(',');
     if (key !== this.bakedKey) {
       this.bakedKey = key;
       this.bake();
     }
+    this.applyFlash();
+  }
+
+  /**
+   * The weather the sky shows from now on (each value quantized by the caller: every change re-bakes the light).
+   * True if it changed, and the light was worked out again.
+   */
+  setWeather(w: Readonly<SkyWeather>): boolean {
+    const was = this.weather;
+    if (w.cover === was.cover && w.grey === was.grey && w.storm === was.storm) return false;
+    this.weather = { cover: w.cover, grey: w.grey, storm: w.storm };
+    this.setTime(this.hours);
+    return true;
+  }
+
+  /**
+   * Lightning this frame: `light` is the flash's radiance in the sky's units (black for none), `toward` the way to the
+   * strike. It lights the sky toward it, the haze, the sky's light the water and spray read, and the hemisphere light
+   * for everything else; nothing is re-baked.
+   */
+  setFlash(light: Color, toward: Vector3): void {
+    if (light.equals(this.flashLight) && light.g === 0) return;
+    this.flashLight.copy(light);
+    (this.sky.material.uniforms.uFlashDir.value as Vector3).copy(toward);
+    this.applyFlash();
+  }
+
+  private applyFlash(): void {
+    const f = this.flashLight;
+    (this.sky.material.uniforms.uFlash.value as Color).copy(f);
+    // The sky glows a little all over and brightly toward the strike: level ground gets a share of it.
+    this.hemi.color.copy(f).multiplyScalar(0.35);
+    this.skyLight.copy(this.baseSkyLight).add(this.hemi.color);
+    this.fogColor.copy(f).multiplyScalar(0.2).add(this.baseFog);
   }
 
   /** Re-bakes the reflections and the environment light from the sky as it is now. */
@@ -172,6 +240,9 @@ export class SkyRig {
     // The sun's disc stays out of the bake: the water draws its own glitter, and a disc in the cube map doubles it.
     const disc = u.showSunDisc.value;
     u.showSunDisc.value = 0;
+    // Nor a flash of lightning: it lasts a moment, and the bake until the next.
+    const flash = (u.uFlash.value as Color).clone();
+    (u.uFlash.value as Color).setRGB(0, 0, 0);
     this.skyScene.add(this.sky);
     this.cubeCamera.update(this.renderer, this.skyScene);
     this.env?.dispose();
@@ -179,6 +250,7 @@ export class SkyRig {
     this.scene.environment = this.env.texture;
     this.scene.add(this.sky);
     u.showSunDisc.value = disc;
+    (u.uFlash.value as Color).copy(flash);
   }
 
   /** Keeps the light on what the camera looks at, and the clouds moving. */

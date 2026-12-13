@@ -91,15 +91,15 @@ export class WaterView {
     this.group.add(this.falls.group);
   }
 
-  /** Steps the wakes around (x, z) by `dt` seconds, pushed by `sources`, and hands them to the material. */
-  stepRipples(renderer: WebGLRenderer, x: number, z: number, surfaceY: number, dt: number, sources: readonly RippleSource[]): void {
+  /** Steps the wakes around (x, z) by `dt` seconds, pushed by `sources` and dented by `rain` (0..1), for the material. */
+  stepRipples(renderer: WebGLRenderer, x: number, z: number, surfaceY: number, dt: number, sources: readonly RippleSource[], rain = 0): void {
     const sim = this.ripples;
     const u = this.material.uniforms;
     if (!sim) {
       (u.uRippleRect.value as Vector4).w = 0;
       return;
     }
-    sim.update(renderer, x, z, surfaceY, dt, sources);
+    sim.update(renderer, x, z, surfaceY, dt, sources, rain, LOOK.rainRings);
     u.uRipples.value = sim.texture;
     (u.uRippleRect.value as Vector4).set(sim.centre.x, sim.centre.y, RIPPLE_SIZE, 1);
     (u.uRippleTexel.value as Vector2).set(1 / sim.texels, 1 / sim.texels);

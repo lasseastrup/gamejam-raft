@@ -11,7 +11,7 @@ export interface LookSpec {
   min: number;
   max: number;
   /** The lab's panel groups sliders by this. */
-  group: 'Light' | 'Sky' | 'Air' | 'Water' | 'Surface' | 'Foam' | 'Post';
+  group: 'Light' | 'Sky' | 'Air' | 'Water' | 'Surface' | 'Foam' | 'Post' | 'Weather';
   /** What it does, for the lab's tooltips. */
   note: string;
 }
@@ -69,6 +69,18 @@ export const LOOK_SPEC = {
   warmth: { v: 0.03, min: -0.3, max: 0.3, group: 'Post', note: 'Grading: warm (+) or cool (−) white balance' },
   shadowTint: { v: 0.04, min: -0.2, max: 0.3, group: 'Post', note: 'Grading: cool shadows (+), warm highlights' },
   vignette: { v: 0.18, min: 0, max: 1, group: 'Post', note: 'Darker corners' },
+
+  // The weather's look (src/render/weather/): read where the weather is drawn, over whatever the biome set.
+  overcastSun: { v: 0.12, min: 0, max: 1, group: 'Weather', note: "The sun's light under a closed grey sky, as a share of a clear one's" },
+  overcastLight: { v: 0.34, min: 0.05, max: 1, group: 'Weather', note: "The grey sky's light on level ground, as a share of a clear day's sun and sky" },
+  stormLight: { v: 0.16, min: 0.02, max: 0.6, group: 'Weather', note: "The storm's light on level ground, as a share of a clear day's" },
+  rainHaze: { v: 0.2, min: 0.02, max: 1, group: 'Weather', note: 'How far the haze reaches in a downpour, as a share of a dry day' },
+  rainStreaks: { v: 1, min: 0, max: 3, group: 'Weather', note: "How strongly the rain's streaks show" },
+  rainRings: { v: 1, min: 0, max: 3, group: 'Weather', note: 'How deep raindrops dent the water (the rings they leave)' },
+  wetDark: { v: 0.62, min: 0.2, max: 1, group: 'Weather', note: 'Rain-soaked ground and rock: albedo × this' },
+  wetGloss: { v: 0.6, min: 0.05, max: 1, group: 'Weather', note: 'Rain-soaked ground and rock: their roughness' },
+  fogBank: { v: 0.022, min: 0, max: 0.08, group: 'Weather', note: "1/m: how thick a fog bank is at its heart (the sim's density 1)" },
+  flash: { v: 1, min: 0, max: 4, group: 'Weather', note: "Lightning's flash" },
 } satisfies Record<string, LookSpec>;
 
 export type LookKey = keyof typeof LOOK_SPEC;
