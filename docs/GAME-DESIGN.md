@@ -346,10 +346,10 @@ packages that are not netted).
 | Letters | 3 kg | 8 | Ruined after 2 s wet |
 | Parcel | 12 kg | 15 | None |
 | Fragile (jam jars, a vase) | 8 kg | 30 | Breaks on a hit over 4 m/s, so only a basket throw is safe |
-| Heavy (an anvil, a stove) | 50 kg | 35 | Two paws, slow walk, cannot be thrown: you must moor |
-| Perishable (fish, honey) | 10 kg | 25 | Pay drops 20 % a minute |
-| Live (a crate of chickens) | 15 kg | 40 | It wobbles. Drop it and the chickens run loose on the deck. |
-| Express (any of the above) | | × 1.5 | Must arrive before the next landing |
+| Heavy (a stove, an anvil) | 50 kg | 35 | Sinks. Two paws, slow walk, cannot be thrown: you must moor and heave it onto the dock |
+| Perishable (fish, honey) | 10 kg | 25 | Pay drops by a fifth of it a minute; spoiled at nothing |
+| Live (a crate of chickens) | 15 kg | 40 | It wobbles. Knock or drop it and the chickens run loose on the deck; pays by the share caught |
+| Express (any of the above) | | × 1.5 | Must arrive before the next landing, or it fails late |
 
 **Deliveries, built (M4)** (`src/sim/post/`; the `dock-throw`, `mooring` and `landing` scenarios). A contract names
 a recipient at a dock downstream (a stretch's dock or the harbour's pier), and pays more the farther it goes (up to
@@ -357,8 +357,30 @@ a recipient at a dock downstream (a stretch's dock or the harbour's pier), and p
 both × its condition (a ruined letter or broken jar pays nothing). In the river it is lost: a parcel floats and can
 be fished out, letters cannot. Passing a recipient's dock by 15 m fails the contract. An aimed throw within 20° of a
 basket and half its range of it bends into it. Use at a dock's post (within 3 m: a rope's throw) ties the raft up:
-it holds there for walking a package over or a still throw, and Use again casts off. Heavy, perishable, live and
-express packages are still to come.
+it holds there for walking a package over or a still throw, and Use again casts off.
+
+**Heavy, perishable, live and express, built (M5)** (`src/sim/cargo/`, the chickens in `cargo/live.ts`, and
+`src/sim/post/`; numbers in `CARRY`, `LIVE`, `EXPRESS` and `PERISHABLE`; the `heavy-moor`, `perishable`, `chickens`,
+`express-late` and `menagerie` scenarios). A board's contracts are letters and parcels most (24 % each), then fragile
+(14 %), perishable and live (13 % each) and heavy (12 %), and a fifth of them go express. Each names what it is: a
+stove or an anvil, fish or honey.
+
+- **Heavy** goes in both paws, at 60 % of the bear's pace and with no jumping, and Throw only sets it down. Set down
+  facing a dock's deck from a raft tied up alongside (the deck at most 0.6 m above the bear's feet, its edge within
+  1.3 m), the bear heaves it up onto the deck: tie up, carry it to the deck's edge by the dock, face the dock and set
+  it down. In the river it sinks.
+- **Perishable**: from the launch (or from when it is taken, at a landing) what it pays falls by a fifth of its pay a
+  minute, and at nothing it has spoiled and the contract fails. It goes only to a dock of the stretch ahead, so it
+  can arrive while it is still worth something. The contract keeps what it is worth now (`worth`); the boards and
+  the HUD do not show it yet (still to come, with each new kind's name and an express package's deadline).
+- **Live**: a crate on the deck shuffles every 2.5 s or so, up to 6 cm and 10°, from the run's own random stream,
+  never off the deck or into another package. A jolt over 3 m/s (a drop of half a metre, a hard knock, any throw but
+  one into a basket) bursts it, and its four chickens run loose: small birds that hop every 1.4 s or so and shy from
+  the deck's edge, though one hop in ten goes any way at all. In the water or 30 m from the raft a chicken is lost.
+  Grab within 0.9 m of one puts it back in its crate. The crate pays by the share of the four in it when it arrives,
+  and fails (`escaped`) once none is left. A net holds a crate still and shut.
+- **Express**: any kind, × 1.5 pay, due before the next landing: still aboard once the raft passes the end of the
+  stretch it was offered for, it fails (`late`). Like perishables, express goes only to docks of the stretch ahead.
 
 **Built so far** (`src/sim/cargo/`, numbers in `src/sim/rules/cargo.ts`; the `laden`, `knock`, `soaked` and `drop`
 scenarios). Every package is a box of real size and mass, so the water decides what floats: the heavy one sinks,
@@ -402,18 +424,33 @@ its speed for four reaches downstream: an eddy to moor in. Recipients, throwing 
 **Options for M5**, from the first plan: a fishing rod piece (cast in calm eddies) and fish bears on the banks who pay
 for fish, as a reason to leave the tiller in quiet water.
 
-**Boons** (pick 1 of 3 at each landing; 8 in M4, 20 or more in M5):
+**Boons** (pick 1 of 3 at each landing; 8 in M4, 22 in M5; the numbers are `BOON` in `src/sim/rules/post.ts`, and
+an unlock named here must be bought before the boon is offered):
 
-| Boon | Effect |
-|---|---|
-| Sticky Paws | Reach +60 % |
-| Strong Arm | Throw range +40 % |
-| Tar Pot | Pieces take 30 % less damage |
-| Beaver Pal | Every cell regains 10 HP each stretch |
-| Tailwind | Sail +40 % |
-| Honey Rush | Bear speed +15 % |
-| Double Lash | Nets hold 3 packages |
-| Lucky Current | 50 % more driftwood and floating crates |
+| Boon | Effect | Unlock |
+|---|---|---|
+| Sticky Paws | Reach +60 % | |
+| Strong Arm | Throw range +40 % | |
+| Tar Pot | Pieces take 30 % less damage | |
+| Beaver Pal | Every cell regains 10 HP each stretch | |
+| Tailwind | Sail +40 % (offered once sails exist) | |
+| Honey Rush | Bear speed +15 % | |
+| Double Lash | Nets hold 3 packages | Otter Lore |
+| Lucky Current | 50 % more driftwood and floating crates | Otter Lore |
+| Big Basket | Baskets catch 60 % wider | |
+| Eagle Eye | A throw bends into a basket from 75 % further off and 75 % wider of it | |
+| Feather Touch | Fragile goods break only on a knock 75 % harder (7 m/s) | |
+| Wax Seal | Letters stay dry three times as long (6 s wet) | |
+| Quick Knots | Tie up at a post from 60 % further off | |
+| Steady Oar | The oar pulls 30 % harder | |
+| Deep Pockets | Carry one more contract | |
+| Strong Back | Carry heavy packages at a normal walk | |
+| Ice Box | Perishables spoil half as fast | Cold Larder |
+| Hen Whisperer | Chicken crates sit still and never burst | Cold Larder |
+| Thrifty | Shop prices down a quarter | Counting House |
+| Tip Jar | Every delivery pays 3 coins more | Counting House |
+| Express Lane | Express contracts pay × 2 instead of × 1.5 | Franking Machine |
+| Postmark | One more stamp for every delivery | Franking Machine |
 
 **Between runs**
 
@@ -436,6 +473,11 @@ stamps, 10 more starting coins), Busy Board (15, one more contract on every boar
 shops), Big Pile (30, two more logs and a barrel on the starter pile), Smithy (40, bumpers and lanterns in the
 shops) and Otter Lore (60, the Double Lash and Lucky Current boons). The summary shows deliveries and pay, the river
 as a strip with where the run ended, and the stamps; the save keeps stamps and unlocks.
+
+**Built (M5):** the 14 boons after Lucky Current in the table, each with a test in `src/sim/post/packages.test.ts`,
+and three more unlocks that bring six of them: Cold Larder (25 stamps: Ice Box and Hen Whisperer), Counting House
+(35: Thrifty and Tip Jar) and Franking Machine (50: Express Lane and Postmark). Postmark's stamps show on the
+summary as a line of their own. Thrifty takes a quarter off the shop at once and at every landing after.
 
 **Why "one more run":**
 
@@ -524,5 +566,10 @@ All of these live in `src/sim/rules/` and are tuned with bots and the owner. The
 | Starting coins | 20 |
 | Shop prices | log 8, barrel 12, plank 6, net 10, bumper 10, lantern 8, anchor 20, sail 25 |
 | Floating crate | 5–15 coins |
+| Contracts on a board | letters 24 %, parcel 24 %, fragile 14 %, perishable 13 %, live 13 %, heavy 12 %; 20 % of them express |
+| Heavy package | 60 % of the bear's pace, no jumping; heaved onto a dock's deck up to 0.6 m above its feet, within 1.3 m |
+| Perishable | Pay falls by 20 % of it a minute from the launch |
+| Crate of chickens | 4 chickens. Shuffles every 2.5 s or so, up to 6 cm and 10°; bursts on a jolt over 3 m/s. A chicken hops every 1.4 s or so (2.4 m/s up, 1.3 m/s along); Grab catches one within 0.9 m |
+| Express | × 1.5 pay, due before the next landing |
 | Unlocks | 10–60 stamps each |
 | Bot targets | The idle bot sinks within stretch 2 on at least 95 % of seeds. The helmsman reaches stretch 3 on at least 70 %. The courier reaches the harbour on 30–60 %. Over 200 rivers (M4, 2026-12-12): idle 95 %, helmsman 95 %, courier 83 % (above its band). |

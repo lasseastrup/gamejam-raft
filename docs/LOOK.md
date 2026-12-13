@@ -295,6 +295,14 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
 - **Raft pieces.** Chunky logs with bark, rope lashings, barrels with iron bands. At half HP they show cracks and
   loose lashings.
 - **Packages.** Taped cardboard with a label showing the destination's icon. They go dark and saggy when wet.
+  - **Built** (`src/render/cargo.ts`): each drawn as what it is, in code, at the sim's size: letters tied with twine,
+    a taped parcel, an open crate of jam jars, a black iron stove or an anvil with a steel face, a blue fish box of ice
+    or a tray of glazed honey pots, a slatted crate with a chicken's head poking out for each bird in it (its top slat
+    knocked askew once it has burst). Express ones wear a red ribbon with a bow and a yellow tag; netted ones the net's
+    cords. Wet ones darken and gloss, ruined ones go grey. Loose chickens are small white birds that peck now and then
+    on their feet and beat their wings in a hop. Every paint is one texel of a small palette texture (colour, and
+    roughness with metalness), so a package is one mesh and one draw call, and the loose chickens two in all.
+    Gallery: `packages-deck`, `chickens-loose`.
 
 ## 6. Effects and sound
 

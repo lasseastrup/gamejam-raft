@@ -49,7 +49,7 @@ src/sim/                        pure TypeScript: no DOM, no three.js; runs in No
   physics/                      the Rapier world, buoyancy and drag, colliders from the field
   raft/                         grid, pieces, lift and load, damage, connectivity, building
   bear/                         the controller and its moves (states/), swimming, stations, carrying, throwing
-  cargo/                        packages, nets, conditions
+  cargo/                        packages, nets, conditions; live.ts: chickens loose from a burst crate
   structures/                   what stands by the river and the run uses: the post office's slipway
   post/                         the run's loop: phases, the clock, contracts and deliveries, mooring, the boards
                                 (contracts, shop, boons), stamps and unlocks
@@ -262,6 +262,12 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   the raft does: the jolt (a package's change of velocity in one step, less gravity's) is what breaks fragile goods.
   When a cell breaks off, what was held on it is set loose where it was, moving as the raft was. Packages have their
   own collision group (`GROUPS.cargo`, which meets everything), and the raft's damage ignores them.
+  A crate of chickens held on the deck shuffles now and then (`Cargo.wobble`): it is taken off the raft's body,
+  moved a few centimetres where `roomFor` finds the deck clear, and held again, at times drawn from the run's own
+  stream (`cargo:wobble`). Burst by a jolt, it lets its chickens out (`cargo/live.ts`): each is a small ball of its
+  own (rotations locked, CCD on, in `GROUPS.cargo`) that rides the deck as any loose body does and hops by itself,
+  its timing and direction from another stream (`cargo:chickens`); the bear's controller walks through them as
+  through loose packages, and Grab takes one out of the world and back into its crate.
 - **Everything afloat** (loose pieces and driftwood) uses the same buoyancy and drag, so it drifts the way the river
   says. A package in the water is simpler: lift by the share of its height under the surface and drag toward the
   water's motion, so it floats or sinks by its density and drifts with the current.
