@@ -94,9 +94,11 @@ the most important document after the architecture. Commands marked with a miles
 ## 4. Browser playtests
 
 `npm run playtest -- --seed 7 --bot helmsman` launches the installed Chrome through playwright-core, headless.
-Options: `--scenario narrows`, `--every 5` (seconds of game time between shots, default 10), `--phone`,
-`--quality medium`, `--weather storm` (a preset for the whole run: §8), `--dist` (the build), `--software`
-(SwiftShader), `--headed`.
+Options: `--scenario narrows`, `--every 5` (seconds of game time between shots, default 10), `--chunk 100` (ticks
+stepped between drawn frames, default 25), `--phone`, `--quality medium`, `--weather storm` (a preset for the whole
+run: §8), `--dist` (the build), `--software` (SwiftShader), `--headed`. A run plays until the sim ends it (at most
+`RUN.maxSeconds`, 25 minutes of game time). On SwiftShader a frame costs about a second, so a five-stretch run drawn
+every 25 ticks takes over an hour on a busy machine; `--every 30 --chunk 100` draws a quarter as many frames.
 
 On the dev machine headless Chrome gets the RTX 3080 through ANGLE and Direct3D 11, with no extra flags (checked
 2026-12-11 with playwright-core 1.66), so playtests run headless on the GPU. A machine without a GPU falls back to
