@@ -21,6 +21,8 @@ export interface RunSetup {
   ghost?: string | null;
   /** What the player's stamps bought (rules/post.ts UNLOCKS): the run starts with them. A replay brings its own. */
   unlocks?: readonly string[];
+  /** Fixed weather by name (rules/weather.ts), null for the seed's own; left out, the game's `weather`. A replay brings its own. */
+  weather?: string | null;
 }
 
 export type Driver = 'player' | 'bot' | 'replay';
@@ -35,11 +37,17 @@ export class Game {
   next: Snapshot | null = null;
   driver: Driver = 'player';
   recorder: Recorder | null = null;
+  /** The weather new runs get (?weather, __game.setWeather): a preset's name, or null for each seed's own. */
+  weather: string | null = null;
   /** Set by ?record: the end card offers the replay. */
   offerReplay = false;
   /** The sim's rules as the debug menu has them, where they differ from the code (by path): a run on them is tuned. */
   private tuning: Record<string, number | boolean> = {};
   private bot: Bot | null = null;
+  /** The bot driving the run, by name (null: none). */
+  get botName(): string | null {
+    return this.bot?.name ?? null;
+  }
   private player: Player | null = null;
   private held: { input: InputFrame; ticks: number } | null = null;
   private generation = 0;
@@ -76,7 +84,8 @@ export class Game {
     const seed = replay ? replay.seed : setup.seed;
     const scenario = replay ? replay.scenario : setup.scenario;
     const unlocks = replay ? (replay.unlocks ?? []) : (setup.unlocks ?? []);
-    const sim = await Sim.create({ seed, scenario, ghost: setup.ghost ?? null, unlocks });
+    const weather = replay ? (replay.weather ?? null) : setup.weather === undefined ? this.weather : setup.weather;
+    const sim = await Sim.create({ seed, scenario, ghost: setup.ghost ?? null, unlocks, weather });
     if (gen !== this.generation) {
       sim.dispose();
       return;
@@ -89,7 +98,7 @@ export class Game {
     this.held = null;
     this.choices.length = 0;
     this.skyHour = -1;
-    this.recorder = new Recorder(sim.seed, sim.scenario, [...sim.unlocks]);
+    this.recorder = new Recorder(sim.seed, sim.scenario, [...sim.unlocks], sim.weatherName);
     this.recorder.tune(this.tuning);
     this.hud.setTuned(this.recorder.isTuned);
     this.prev = this.next = sim.snapshot();

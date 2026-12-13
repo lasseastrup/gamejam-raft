@@ -1,5 +1,6 @@
 // URL parameters (docs/PLAYTESTING.md §8): how agents and the owner start the page in a given state.
 import { isQualityTier, type QualityTier } from '../render/quality.ts';
+import { isWeatherName, type WeatherName } from '../sim/rules/weather.ts';
 import { DEFAULT_SCENARIO } from '../sim/scenarios/index.ts';
 
 export interface Params {
@@ -19,6 +20,8 @@ export interface Params {
   replay: string | null;
   /** A piece (?ghost=log) whose ghost the sim shows from a fixed spot on the deck, to look at the build ghost. */
   ghost: string | null;
+  /** Fixed weather for every run (?weather=rain: rules/weather.ts WEATHER_PRESETS); null for each seed's own. */
+  weather: WeatherName | null;
   /**
    * The address drives the page (a tool, or a link to a seed): any of ?seed, ?scenario, ?bot, ?paused, ?replay,
    * ?ghost or ?speed. The title screen is skipped then, so tools start straight in the run.
@@ -55,6 +58,7 @@ export function readParams(search: string): Params {
     record: flag('record'),
     replay: q.get('replay') || null,
     ghost: q.get('ghost') || null,
+    weather: isWeatherName(q.get('weather')) ? q.get('weather') as WeatherName : null,
     driven: DRIVING_PARAMS.some((name) => q.has(name)),
     title: q.has('title') ? flag('title') : null,
   };
