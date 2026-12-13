@@ -434,9 +434,10 @@ file's own constants:
   flight and 0.08 s after (0.6 s at most), on the page's clock only (`juice.ts`); each delivery pops its coins out of
   the basket or the dock (one coin per 4 paid, 3 to 8), which fly on a curve to the ledger's coin count and ring as
   they land, the first brighter for a basket, the count ticking up with them (`src/ui/rewards.ts`); and the ledger's
-  stamp thumps down with the stamp's sound 0.3 s after. Also the coin's ring on a purchase once the sim has made it
-  and as the postcard's stamps land, the stamp's thump on an unlock bought, and each new postcard's postmark striking
-  with a thump and a tap in the hand. With reduced motion the coins and the stamp only count.
+  stamp thumps down with the stamp's sound 0.3 s after (as it does for a stretch passed or a stranded otter's fare).
+  Also the coin's ring on a purchase once the sim has made it and as the postcard's stamps land, the stamp's thump on
+  an unlock bought, and each new postcard's postmark striking with a thump and a tap in the hand. With reduced motion
+  the coins and the stamp only count.
 - **The rumble** (M6, `src/game/haptics.ts`): the gamepad in hand rumbles, or the phone being touched buzzes, on a
   big knock (70 to 160 ms by its size), a cell broken off, a basket catch (a light tap), the raft lost (half a
   second) and a postmark striking; never twice within 90 ms unless stronger, and only on the player's own run.

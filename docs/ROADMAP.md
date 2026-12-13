@@ -645,7 +645,8 @@ its pieces (`dev/hud.html?state=board-trader`). With the new packages merged in,
 carry (12 kg at most: never a stove, an anvil or a crate of chickens), Thrifty takes a quarter off the trader's goods as
 off a shop's, and the courier lets a trader's raft go by while it owes fish, honey or an express package, and hops over
 packages that wall it in on its way to a crate or a thief. With the pieces merged in, a riding otter keeps off a mast's
-or an anchor's cell, as the packages do. Still to come for M5: the balance over 300 rivers. SIM_VERSION 27.
+or an anchor's cell, as the packages do; with the juice, an otter's fare thumps the ledger's stamp down as a delivery's
+does. Still to come for M5: the balance over 300 rivers. SIM_VERSION 27.
 
 ### M6: Polish
 
