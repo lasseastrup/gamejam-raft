@@ -46,6 +46,8 @@ export class NightSky extends Mesh<BoxGeometry, ShaderMaterial> {
         uHorizon: { value: new Color(0.16, 0.22, 0.42) },
         uZenith: { value: new Color(0.035, 0.06, 0.16) },
         uStars: { value: 1 },
+        uOpen: { value: 1 },
+        uMoonShow: { value: 1 },
       },
       vertexShader: /* glsl */`
         varying vec3 vWorldPosition;
@@ -62,6 +64,8 @@ export class NightSky extends Mesh<BoxGeometry, ShaderMaterial> {
         uniform vec3 uHorizon;
         uniform vec3 uZenith;
         uniform float uStars;
+        uniform float uOpen;
+        uniform float uMoonShow;
         varying vec3 vWorldPosition;
 
         // A sinless hash, so every GPU draws the same stars.
@@ -76,7 +80,7 @@ export class NightSky extends Mesh<BoxGeometry, ShaderMaterial> {
           vec3 dir = normalize(vWorldPosition - cameraPosition);
           float up = max(dir.y, 0.0);
           // Brighter toward the horizon, where the air glows with the last of the light and the land's lamps.
-          vec3 col = mix(uHorizon, uZenith, sqrt(up));
+          vec3 col = mix(uHorizon, uZenith, sqrt(up)) * uOpen;
           // Stars: one at a random point in some of the cells of a 3D grid around the eye, faint near the horizon.
           vec3 q = dir * 420.0;
           vec3 cell = floor(q);
@@ -90,7 +94,7 @@ export class NightSky extends Mesh<BoxGeometry, ShaderMaterial> {
           float c = max(dot(dir, uMoonDir), 0.0);
           float disc = smoothstep(0.99975, 0.99988, c);
           float halo = pow(c, 900.0) * 0.5 + pow(c, 40.0) * 0.06;
-          col += uMoonColor * (disc * 9.0 + halo);
+          col += uMoonColor * (disc * 9.0 + halo) * uMoonShow;
           // Below the horizon the land hides the sky: keep only a little for the bake's lower half.
           col *= mix(0.35, 1.0, smoothstep(-0.05, 0.02, dir.y));
           gl_FragColor = vec4(col * uNight, 1.0);
@@ -100,12 +104,17 @@ export class NightSky extends Mesh<BoxGeometry, ShaderMaterial> {
     this.frustumCulled = false;
   }
 
-  /** Sets how far into the night it is (0 hides it), where the moon is, and how bright the night sky and stars are. */
-  set(night: number, moonDir: Vector3, brightness: number, stars: number): void {
+  /**
+   * Sets how far into the night it is (0 hides it), where the moon is, and how bright the night sky and stars are;
+   * under the weather (sky.ts), how much of the sky's blue shows past the grey deck (`open`) and of the moon (`moon`).
+   */
+  set(night: number, moonDir: Vector3, brightness: number, stars: number, open = 1, moon = 1): void {
     const u = this.material.uniforms;
     u.uNight.value = night * brightness;
     (u.uMoonDir.value as Vector3).copy(moonDir);
     u.uStars.value = stars;
+    u.uOpen.value = open;
+    u.uMoonShow.value = moon;
     this.visible = night > 0;
   }
 }

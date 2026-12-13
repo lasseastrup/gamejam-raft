@@ -9,7 +9,9 @@ import type { BearObservation, CargoObservation, RaftObservation } from '../sim/
 import type { PostSnapshot } from '../sim/post/post.ts';
 import type { RunSummary } from '../sim/post/stamps.ts';
 import { type Replay, replayIn, SIM_VERSION } from '../sim/replay.ts';
+import { isWeatherName, WEATHER_NAMES } from '../sim/rules/weather.ts';
 import { DEFAULT_SCENARIO, SCENARIOS } from '../sim/scenarios/index.ts';
+import type { WeatherSnapshot } from '../sim/weather/weather.ts';
 import { capturedErrors, capturedWarnings } from './errors.ts';
 import type { Game } from './game.ts';
 
@@ -29,6 +31,8 @@ export interface GameState {
   cargo: CargoObservation[];
   /** The run's loop: phase, clock, coins, the open board and its offers, contracts, boons, mooring. */
   post: PostSnapshot;
+  /** The weather at the raft, and the preset the run has (null: its seed's own). */
+  weather: WeatherSnapshot & { name: string | null };
   /** Once the run has ended, its summary (deliveries, pay, stamps, where it ended). */
   summary: RunSummary | null;
   viewYaw: number;
@@ -57,6 +61,11 @@ export interface GameApi {
   /** A pick on the open board (sim/input.ts CHOICE: CONTRACT + i, SHOP + i, BOON + i, DONE), sent with the next tick. */
   choose(code: number): void;
   reset(options?: { seed?: number; scenario?: string; bot?: string | null; unlocks?: string[] }): Promise<GameState>;
+  /**
+   * Restarts the river (the same seed and scenario) with fixed weather by name (rules/weather.ts WEATHER_PRESETS:
+   * clear, overcast, rain, fog, headwind, tailwind, storm, ...), or its seed's own with null; later runs keep it.
+   */
+  setWeather(name: string | null): Promise<GameState>;
   setTime(hours: number): void;
   /** Changes one look number live (src/render/look.ts); returns the new value. */
   tune(key: string, value: number): number;
@@ -113,6 +122,7 @@ export function installTestApi(game: Game, restartSeed: () => number, ready: Pro
       bear: obs.bear,
       cargo: obs.cargo,
       post: game.next?.post ?? s.snapshot().post,
+      weather: { ...(game.next?.weather ?? s.snapshot().weather), name: s.weatherName },
       summary: s.outcome ? s.summary() : null,
       viewYaw: obs.viewYaw,
       riverLength: s.river.length,
@@ -166,6 +176,14 @@ export function installTestApi(game: Game, restartSeed: () => number, ready: Pro
         bot: options.bot === undefined ? null : options.bot,
         unlocks: options.unlocks ?? [],
       });
+      game.draw();
+      return state();
+    },
+    async setWeather(name) {
+      if (name !== null && !isWeatherName(name)) throw new Error(`unknown weather "${name}" (known: ${WEATHER_NAMES.join(', ')})`);
+      const s = game.sim;
+      game.weather = name;
+      await game.reset({ seed: s?.seed ?? restartSeed(), scenario: s?.scenario ?? DEFAULT_SCENARIO, bot: game.botName, weather: name });
       game.draw();
       return state();
     },

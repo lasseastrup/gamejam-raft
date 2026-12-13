@@ -1,7 +1,8 @@
 // The last full-screen pass but anti-aliasing: ambient occlusion on everything but the water, the air (distance haze
-// tinted by the sky, valley mist, the glow of haze toward the sun), exposure, bloom, tone mapping, the grade and a
-// vignette, then sRGB with a little dither against banding (docs/LOOK.md §3).
-import { Color, Matrix4, NoBlending, ShaderMaterial, Vector2, Vector3 } from 'three';
+// tinted by the sky, valley mist, the glow of haze toward the sun, fog banks on the river), exposure, bloom, tone
+// mapping, the grade and a vignette, then sRGB with a little dither against banding (docs/LOOK.md §3).
+import { Color, Matrix4, NoBlending, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
+import { FOG_GLSL, FOG_SIGMA, MAX_FOG_BLOBS } from '../weather/fog.ts';
 
 const vertexShader = /* glsl */ `
 varying vec2 vUv;
@@ -43,6 +44,7 @@ uniform float uMistBase;
 uniform float uSunGlow;
 uniform float uFrame;
 varying vec2 vUv;
+${FOG_GLSL}
 
 #include <common>
 #include <packing>
@@ -69,15 +71,14 @@ void main() {
     col *= mix(1.0, 1.0 - (1.0 - ao) * uAO, scene.a);
   }
 
+  vec4 vp = uProjInverse * vec4(vUv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+  vp /= vp.w;
+  vec3 world = (uCameraWorld * vec4(vp.xyz, 1.0)).xyz;
+  vec3 eye = uEye;
+  vec3 ray = world - eye;
+  float dist = length(ray);
+  vec3 dir = ray / dist;
   if (depth < 1.0) {
-    float viewZ = perspectiveDepthToViewZ(depth, uNear, uFar);
-    vec4 vp = uProjInverse * vec4(vUv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
-    vp /= vp.w;
-    vec3 world = (uCameraWorld * vec4(vp.xyz, 1.0)).xyz;
-    vec3 eye = uEye;
-    vec3 ray = world - eye;
-    float dist = length(ray);
-    vec3 dir = ray / dist;
     // Distance haze, and mist thickest down at the river and thinning with height (an exponential atmosphere,
     // integrated along the ray in closed form).
     float haze = max(dist - uFogNear, 0.0) * uFogDensity;
@@ -90,6 +91,11 @@ void main() {
     float toward = max(dot(dir, uSunDir), 0.0);
     vec3 inscatter = uFogColor + uSunColor * uSunGlow * (pow(toward, 8.0) * 0.6 + pow(toward, 48.0) * 1.4) * 0.02;
     col = col * T + inscatter * (1.0 - T);
+  }
+  if (uFogCount > 0) {
+    // Fog banks lying on the river (src/render/weather/fog.ts), in front of the sky as much as of the hills.
+    float T = exp(-fogBanks(eye, dir, depth < 1.0 ? dist : 3000.0));
+    col = col * T + uFogBankColor * (1.0 - T);
   }
 
   col *= uExposure;
@@ -143,6 +149,10 @@ export function compositeMaterial(): ShaderMaterial {
       uMistBase: { value: 0 },
       uSunGlow: { value: 0.6 },
       uFrame: { value: 0 },
+      uFogBlobs: { value: Array.from({ length: MAX_FOG_BLOBS }, () => new Vector4()) },
+      uFogCount: { value: 0 },
+      uFogSigma: { value: new Vector2(FOG_SIGMA.across, FOG_SIGMA.up) },
+      uFogBankColor: { value: new Color() },
       toneMappingExposure: { value: 1 },
     },
     blending: NoBlending,

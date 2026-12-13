@@ -218,8 +218,59 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   of what the adapting curve asks at full night (`nightExposure`), and the grade loses 45 % of its saturation and
   cools (`nightSaturation`, `nightWarmth`), so the night looks dark and blue while the water, the raft and the banks
   still read. Lanterns' light comes with the lantern piece.
-- **Not built:** light shafts, lanterns' light, weather (`setWeather`, `?weather`: skipped in M1; rain, overcast
-  and fog banks come with M5's weather) and dynamic resolution (the budgets hold without it).
+- **Not built:** light shafts, lanterns' light and dynamic resolution (the budgets hold without it). Weather,
+  skipped in M1, came with M5 (below).
+
+**What M5's weather built** (`src/render/weather/`, 2026-12-12). All of it is read from `Snapshot.weather` between
+the last two ticks ([GAME-DESIGN §7](GAME-DESIGN.md#7-roguelike-different-every-run-better-every-run) has the
+weather itself) and laid over whatever the biome set. The numbers are the `Weather` group in `look.ts` and each
+file's own constants:
+
+- **The grey deck** (`weather/sky.ts`). A fair sky gathers cloud: Sky.js's coverage goes up to 0.8 of the way to
+  full, and its density from 0.5 to 0.95. From 0.35 grey a deck closes over it, drawn in Sky.js's shader from its
+  own cloud noise flattened onto a plane overhead: 1.25 times its mean radiance at the zenith and 0.8 at the
+  horizon, cool, and darker underneath in the storm. The CPU works out the same deck's light, so the haze, the
+  ambient light and the bake agree with what the player sees:
+  - under a closed deck the sun keeps 5 % of its light (`overcastSun`), and its disc is gone by a third grey;
+  - its shadows fade out as its light falls from 25 % to 10 % of a clear day's, too weak to read against the grey
+    sky's, and its glitter on the water with them (the glitter is the disc mirrored, and the disc is gone); once
+    the shadows are gone their map is not drawn at all, which saves more draw calls than the rain costs;
+  - level ground gets 34 % of a clear day's light (`overcastLight`), and 16 % in the storm (`stormLight`);
+  - the grey keeps a quarter of the clear light's hue, so a grey dusk is still a dusk;
+  - the exposure follows the grey light only as far as the eye adapts over the day (`exposureAdapt`), so a grey
+    day reads at about two thirds of a clear one's brightness and the storm at about half; a flash never moves it;
+  - at night the deck covers the moon as it does the sun: its light, its shadows, its glitter and its disc; the
+    night sky's blue gives way to the deck as it closes, and its stars go with any cloud. The night is already as
+    dark as it can be and still read, so after dark the storm's light comes 60 % of the way back to the grey's
+    (`stormNight`): at 22:00 in the lab a rainy night reads at 95 % of a clear one's brightness, a stormy night at
+    about four fifths, and a flash lights it at least to a clear night's.
+
+  The sky's values move in 20 steps and hold a step until well past it, so the environment is re-baked a few times
+  as a squall comes on, never every frame.
+- **Rain** (`weather/rain.ts`): streaks instanced through a box 30 m wide and 22 m tall that travels with the camera,
+  11 m ahead of it, wrapped in the vertex shader. There are 7000 on high, 4500 on medium and 1800 on phones, fewer in
+  lighter rain. They fall at 8.5 m/s, slanted by the wind and blurred over 55 ms, 1.2 cm wide (or a pixel and a half
+  further off, fading instead of thinning) and lit by the sky's light. One draw call on `LAYER_FX`. In a downpour the
+  haze starts at half its distance and swallows the view at 20 % of a dry day's (`rainHaze`).
+- **Rings on the water.** The ripple field's wave step dents the surface where a drop lands: 1.6 drops per m² a second
+  in a downpour, one at a time in each metre-square cell, each a dent 15 cm in radius or a texel and a half, whichever
+  is wider. They thin out toward the field's edge, so the rings fade into the water beyond it (`rainRings` scales
+  them).
+- **The wet** (`weather/wet.ts`): one uniform that the ground's and the rocks' materials share. Soaked (20 s of
+  hard rain; 150 s to dry), the land darkens to 62 % (`wetDark`) and its roughness drops toward 0.6 (`wetGloss`);
+  glossier read as frost on the grass.
+- **Fog banks** (`weather/fog.ts`, drawn in the composite). Each bank is a row of Gaussian puffs on the river's
+  centreline, one every 20 m, spread 15 m across and 12 m up (σ), their middles 2 m above the water. The composite
+  takes their density along every pixel's ray in closed form (an erf, no marching), sky pixels too, and fades toward
+  the bank's colour, a pale, slightly cool version of the haze. A thick bank's heart takes 0.022 per metre
+  (`fogBank`): looking down the river through a 170 m bank, 2 % of what lies past it shows; across one, 44 %. It thins
+  round the raft, by 55 % there and by 20 % 40 m off, so inside a bank the bear, the raft and the next hazard still
+  read. At most 24 puffs are drawn, the camera's nearest.
+- **Lightning.** A strike flashes in three strokes over a third of a second (1, 0.75 and 0.45 of full), half as
+  bright 1.2 km off, bluish white. For that moment it lights the deck toward the strike, the haze, the sky's light
+  that the water and spray read, and the hemisphere light for the rest. It is never baked (`flash` scales it).
+- **Wind.** The plants sway 15 % harder per m/s and bend over with the wind, in the world's frame, up to 0.35 of
+  their height. The spray's droplets drift at 0.6 of the wind and its mist at 0.85.
 
 ## 4. The world
 
@@ -325,6 +376,13 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   filters, splashes, knocks and creaks from filtered noise and pitched tones, so there is nothing to license and
   nothing to download. Each sound sits behind a name in the engine's bank, so a CC0 recording can take any name's
   place later, with its line in ASSETS.md. Music is not in yet. How it is built: ARCHITECTURE §7.
+- **Weather sound** (M5, `src/audio/weather.ts`), on the water's bus and made the same way:
+  - rain is a hiss of high-passed noise by how hard it falls, with a patter band over it (not on phones);
+  - the wind is a band of pink noise heard from 1.5 m/s, rising in pitch and level with its speed and swelling with
+    each gust, with a whistle once it blows hard (not on phones);
+  - thunder is synthesized into the bank (`thunder.near` and `thunder.far`, two variants each, 3.2–3.6 s): a near
+    strike, closer than 900 m, cracks and then rolls; a far one only rolls, lower and quieter. It comes distance /
+    343 s after the flash, panned toward the strike.
 
 ## 7. Quality tiers and budgets
 
@@ -411,12 +469,41 @@ and only the chunks near the raft drawn into its shadow map.
   an 80 m map from far off.
 - `high` and `medium` are unchanged: every shape, every shadow.
 
+**What M5's weather measured** (2026-12-13, counts only: this machine renders through SwiftShader, so no frame times).
+The helmsman's run on seed 7 of the five-stretch river with the lean props, its first 600 s (1.15 km: the first
+landing and the misty canyon), a sample every 10 s of game time on the emulated phone (585×1266, `phone`), each
+weather held from the start. A sample is the frame drawn again where it stands, as most frames in play are:
+
+| Weather | Draw calls, mean | at most | Triangles, mean | at most |
+|---|---|---|---|---|
+| clear | 100 | 143 | 200 k | 268 k |
+| rain | 79 | 117 | 158 k | 217 k |
+| storm | 80 | 121 | 158 k | 218 k |
+
+- The worst frames are seed 7's at 360 s, the follow camera high over the misty canyon: 143 calls clear, 117 in
+  rain and 121 in the storm. The rain's streaks are one draw call, its rings are in the ripple field's own step, and
+  the fog banks are worked out in the composite, so the weather adds one call of its own; under a closed deck the
+  sun's shadow map is not drawn, which takes 10–31 calls (23 on most frames) and 26–59 k triangles off each frame.
+- A frame that re-bakes the sky draws about 55 calls more (the sky's cube map and its PMREM): a few dozen frames in a
+  biome crossing, one each five minutes of the run's clock, and a few as a squall's sky steps. The walk's first
+  frame after each 10 s jump re-bakes in a crossing and catches the ripples up (about 7 calls; in play they take a
+  step a frame): at seed 7's first landing it drew 172 calls clear, 148 in rain and 154 in the storm. `metrics()`
+  now counts every bake in the frame it holds up; when these were measured it missed the clock's, which are asked
+  for just before a frame's count began.
+- Before m5's merge (three stretches, every prop shape and shadow) clear peaked at 155 calls at seed 7's second
+  landing, rain at 133 and the storm at 132; with the sun's shadow map still drawn, rain peaked at 156.
+- The gallery's weather shots in the lab: on `high` at 1600×900 156–164 calls and 0.41–0.45 M triangles in rain,
+  the storm and the headwind, and 251 calls and 0.72 M with the fog bank (it looks far down the river); on the
+  phone 64–69 calls and 121 k triangles in rain and the storm, by day or at 22:00.
+- To watch on a real phone: the composite's fog loop runs over up to 24 puffs for every pixel (sky included) while a
+  bank is near, and the rain's streaks are drawn over the whole view; neither can be timed here.
+
 ## 8. How we know it looks great
 
 - **The owner approves the look** at three gates: M1 (water), M4 (first playable) and M6, from the look gallery and
   a live build on a desktop and a phone.
 - **The look gallery** ([PLAYTESTING §6](PLAYTESTING.md#6-the-look-gallery)) renders fixed shots: camera, seed,
-  time and tier (weather joins in M5). Approved shots become the bar, and every visual change shows before and
+  time, tier and weather. Approved shots become the bar, and every visual change shows before and
   after.
 - **This document** keeps the direction, the palettes and the techniques; `shots/` keeps the shot list and the
   approved pictures.
@@ -432,7 +519,10 @@ who delivers the post. `src/ui/style.css` holds it; `dev/hud.html` shows every s
 - **Over the scene** the HUD keeps to small dark glass pills (teal-black at 60 %, a pale rim), so its text reads on
   bright water and dark banks alike, and it covers little of the river: the strip at the top (stretches, docks,
   landings, falls and the harbour, the bear's head riding it), the distance and speed below it, one hint at a time,
-  round sound and pause buttons in the corner.
+  round sound and pause buttons in the corner. The wind shares the distance's pill, after a thin rule: an arrow the
+  way it blows on the screen and its speed, green when it carries the raft and amber when it holds it back, with the
+  word (headwind, tailwind) on a desktop; under 560 px the word goes so the pill clears the round buttons. A calm
+  (under 1.5 m/s) hides it.
 - **The postal theme.** The logo is a stamp (perforated edge, the bear in a hard hat over the river); a run ends on a
   postcard with a postmark: ARRIVED in green, LATE or STUCK in amber, SUNK, WRECKED, TIPPED or LOST in red. Records
   and stamps are written as a post office would.
@@ -443,7 +533,8 @@ who delivers the post. `src/ui/style.css` holds it; `dev/hud.html` shows every s
   icon tile, the thing in bold with a line under it, and on the right an amber price chip or a state chip. Taken,
   bought and picked rows turn green with a tick (under 560 px only the tick shows); a row that can't be had now is
   faded but still pressable. A refused pick shakes its row, and a red tag over the foot says why for 3.5 s ("No room
-  on the deck", "Not enough coins for the barrel").
+  on the deck", "Not enough coins for the barrel"). A landing's counter has the next stretch's forecast under its
+  head, a cloud and a line on a faint teal band the card's whole width, each part kept whole when it wraps.
 - **The ledger** shows the run's clock (amber from dusk, blue after dark), the coins, "tied up" while moored, and what
   is owed where (up to five, metres to go). On a desktop it is a glass card in the top-left corner, as wide as the
   room left of the strip and its post office mark. On a phone held upright it is one line under the distance and the

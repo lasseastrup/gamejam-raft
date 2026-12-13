@@ -4,8 +4,9 @@
 // snapshot offers and hands back choice codes (sim/input.ts CHOICE) for the page to send in the next InputFrame. The
 // sim keeps running meanwhile (the clock runs at a landing); the page holds the bear still (game.ts). A press is
 // answered once the sim has had it (answer()): its sound says what came of it, and a pick the sim refused shakes its
-// row and says why on the board. Also the ledger in the corner: the clock, the coins, the run's stamps and what is
-// owed where (its coins and stamp count as the page's rewards land in them: src/ui/rewards.ts).
+// row and says why on the board. A landing's counter also gives the next stretch's forecast (ui/weather.ts). Also
+// the ledger in the corner: the clock, the coins, the run's stamps and what is owed where (its coins and stamp count
+// as the page's rewards land in them: src/ui/rewards.ts).
 import type { EventLog } from '../sim/core/events.ts';
 import { CHOICE } from '../sim/input.ts';
 import type { Observation } from '../sim/observe.ts';
@@ -19,6 +20,7 @@ import { iconButton } from './hud.ts';
 import type { MenuNav, NavSound, Screen } from './nav.ts';
 import { renderShop } from './shop.ts';
 import { stampBadge } from './summary.ts';
+import { forecastText } from './weather.ts';
 
 /** How long the board says why a pick was refused (ms). */
 const SAY_MS = 3500;
@@ -115,7 +117,9 @@ export class RunScreens {
     this.updateLedger(post, obs);
     if (this.sayUntil && performance.now() >= this.sayUntil) this.hush();
     const offers = picking && post.board ? post.offers : null;
-    const key = offers ? JSON.stringify([offers, post.coins]) : '';
+    // A landing's forecast for the next stretch: the plan's, so it changes only as the dusk storm comes due.
+    const ahead = offers?.board === 'landing' ? forecastText(obs.weather?.ahead ?? null) : null;
+    const key = offers ? JSON.stringify([offers, post.coins, ahead]) : '';
     if (key === this.drawn) return;
     const wasOpen = this.drawn !== '';
     this.drawn = key;
@@ -163,7 +167,15 @@ export class RunScreens {
     }
     const foot = document.createElement('div');
     foot.className = 'run-foot';
-    this.card.append(head, body, foot);
+    this.card.append(head);
+    // Under the head, the card's whole width: on a phone the title's column is too narrow for it.
+    if (ahead) {
+      const forecast = document.createElement('p');
+      forecast.className = 'run-forecast';
+      forecast.innerHTML = `${ICONS.cloud}<span><b>Next stretch:</b> ${ahead}</span>`;
+      this.card.append(forecast);
+    }
+    this.card.append(body, foot);
     const done = document.createElement('button');
     done.type = 'button';
     done.className = 'btn primary run-done';

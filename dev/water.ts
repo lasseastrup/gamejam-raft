@@ -1,6 +1,7 @@
 // The water lab (docs/PLAYTESTING.md §7): the river drawn by the game's own view, with a slider for every look number,
-// the time of day, the quality tiers, camera places and the water's debug views. The sim runs underneath, so the raft
-// floats, drifts and leaves its wake as in the game. `window.__lab` drives it for the shots tool and the tests.
+// the time of day, the weather, the quality tiers, camera places and the water's debug views. The sim runs underneath,
+// so the raft floats, drifts and leaves its wake as in the game. `window.__lab` drives it for the shots tool and the
+// tests.
 import { Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { captureErrors, capturedErrors } from '../src/game/errors.ts';
@@ -12,6 +13,7 @@ import { WATER_DEBUG, type WaterDebug } from '../src/render/water/material.ts';
 import type { ParityResult } from '../src/render/water/parity.ts';
 import { type Bot, createBot } from '../src/sim/bots/index.ts';
 import { DT } from '../src/sim/core/time.ts';
+import { isWeatherName, WEATHER_NAMES } from '../src/sim/rules/weather.ts';
 import { NEUTRAL } from '../src/sim/input.ts';
 import { emptySample, type RiverField } from '../src/sim/river/field.ts';
 import { Sim, type Snapshot } from '../src/sim/sim.ts';
@@ -28,6 +30,8 @@ const tierParam = q.get('quality');
 const tier = isQualityTier(tierParam) ? tierParam : detectTier(gpu);
 const scenario = q.get('scenario') ?? 'lab';
 const seed = num('seed', 1);
+/** ?weather=rain, ...: fixed weather (rules/weather.ts WEATHER_PRESETS); none for the seed's own. */
+let weather: string | null = isWeatherName(q.get('weather')) ? q.get('weather') : null;
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const panel = document.getElementById('panel') as HTMLDivElement;
@@ -314,9 +318,21 @@ function tune(key: string, value: number): number {
   return v;
 }
 
+/** Restarts the river with fixed weather (null: the seed's own). */
+async function setWeather(name: string | null): Promise<string | null> {
+  if (name !== null && !isWeatherName(name)) throw new Error(`unknown weather "${name}" (known: ${WEATHER_NAMES.join(', ')})`);
+  weather = name;
+  if (name) q.set('weather', name);
+  else q.delete('weather');
+  history.replaceState(null, '', `${location.pathname}?${q.toString()}`);
+  markOn('weather', name ?? '');
+  await reset();
+  return name;
+}
+
 async function reset(): Promise<void> {
   sim?.dispose();
-  sim = await Sim.create({ seed, scenario });
+  sim = await Sim.create({ seed, scenario, weather });
   prev = next = sim.snapshot();
   view.setRiver(sim.river);
   bot = q.get('bot') ? createBot(q.get('bot')!, seed) : null;
@@ -384,6 +400,11 @@ function buildPanel(): void {
     { label: 'golden', value: '18.6', onClick: () => setTime(18.6) },
     { label: 'dusk', value: '19.8', onClick: () => setTime(19.8) },
   ]);
+
+  heading('Weather');
+  buttonRow('weather', [{ label: 'seed\'s', value: '', title: 'the weather this river\'s seed plans', onClick: () => void setWeather(null) },
+    ...WEATHER_NAMES.filter((n) => n !== 'wind').map((n) => ({ label: n, value: n, onClick: () => void setWeather(n) }))]);
+  markOn('weather', weather ?? '');
 
   heading('Camera');
   buttonRow('camera', [...CAMERA_MODES.map((m) => ({ label: m, value: m, title: 'the game\'s framing', onClick: () => setCamera(m) })),
@@ -477,6 +498,8 @@ export interface LabApi {
   place(pos: [number, number, number], target: [number, number, number], fov?: number): void;
   cameras(): string[];
   setTime(hours: number): number;
+  /** Restarts the river with fixed weather by name (rules/weather.ts), or the seed's own with null. */
+  setWeather(name: string | null): Promise<string | null>;
   tune(key: string, value: number): number;
   look(): Record<string, number>;
   debug(mode: WaterDebug): void;
@@ -508,6 +531,7 @@ const api: LabApi = {
   },
   cameras: () => [...CAMERA_MODES, ...Object.keys(PLACES)],
   setTime,
+  setWeather,
   tune,
   look: () => view.look(),
   debug: (mode) => view.setWaterDebug(mode),

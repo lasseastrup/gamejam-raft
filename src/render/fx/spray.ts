@@ -230,6 +230,16 @@ export class SprayView {
     for (let t = 0; t < seconds; t += 1 / 30) this.step(1 / 30, cx, cz);
   }
 
+  /** The wind (m/s in the world): spray and mist drift with it, droplets less than mist (setWind). */
+  private windX = 0;
+  private windZ = 0;
+
+  /** The wind the spray drifts with, m/s in the world. */
+  setWind(x: number, z: number): void {
+    this.windX = x;
+    this.windZ = z;
+  }
+
   /** Advances the particles by `dt` s of game time, emitting near the camera at (cx, cz). */
   step(dt: number, cx: number, cz: number): void {
     if (dt <= 0) return;
@@ -246,6 +256,9 @@ export class SprayView {
       }
     }
     const p = this.p, v = this.v;
+    // What drag slows each kind toward: the air, moving with the wind (a heavy droplet only part of the way).
+    const dropX = this.windX * 0.6, dropZ = this.windZ * 0.6;
+    const mistX = this.windX * 0.85, mistZ = this.windZ * 0.85;
     let n = 0;
     for (let i = 0; i < this.count; i++) {
       this.age[i] += dt;
@@ -254,11 +267,11 @@ export class SprayView {
       if (this.kind[i] === DROPLET) {
         v[k + 1] -= GRAVITY * dt;
         const drag = Math.exp(-dt * 0.8);
-        v[k] *= drag; v[k + 2] *= drag;
+        v[k] = dropX + (v[k] - dropX) * drag; v[k + 2] = dropZ + (v[k + 2] - dropZ) * drag;
       } else {
-        // Mist drifts with the river, rises a little and slows.
+        // Mist drifts with the river, rises a little and slows, and the wind carries it off.
         const drag = Math.exp(-dt * 0.35);
-        v[k] *= drag; v[k + 1] = v[k + 1] * drag + 0.12 * dt; v[k + 2] *= drag;
+        v[k] = mistX + (v[k] - mistX) * drag; v[k + 1] = v[k + 1] * drag + 0.12 * dt; v[k + 2] = mistZ + (v[k + 2] - mistZ) * drag;
       }
       p[k] += v[k] * dt; p[k + 1] += v[k + 1] * dt; p[k + 2] += v[k + 2] * dt;
       this.size[i] += this.grow[i] * dt;
