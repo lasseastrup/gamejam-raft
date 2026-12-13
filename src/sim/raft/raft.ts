@@ -9,8 +9,9 @@ import { quatOfYaw, rotate } from '../core/frames.ts';
 import { HullWater } from '../physics/water.ts';
 import { type Collider, RAPIER, type RigidBody, type World } from '../physics/rapier.ts';
 import { CARGO, NET } from '../rules/cargo.ts';
-import { type BuildPiece, FITTINGS, isFloatPiece, massOf, type PieceName, pieceByLetter, PIECES, type Shape } from '../rules/pieces.ts';
+import { type BuildPiece, FITTINGS, isFloatPiece, massOf, type Part, type PieceName, pieceByLetter, PIECES, type Shape } from '../rules/pieces.ts';
 import { BALLAST, BODY, CELL, DAMAGE, TILLER } from '../rules/raft.ts';
+import { MAST } from '../rules/rig.ts';
 import { breakUp } from './breakup.ts';
 import { check, findSlot, type Fixture, poseOf, type RaftPlan, type Side, type Slot, slotAt, type SlotRef } from './build.ts';
 import type { SlotCollider } from './damage.ts';
@@ -51,6 +52,11 @@ export interface Fitting {
   side: Side | null;
   hp: number;
   colliders: Collider[];
+  /**
+   * A mast lowered along the deck: the way it lies (-1 toward the bow, 1 toward the stern), or 0 standing (raft/rig.ts
+   * sets it). Its colliders and its weight's place follow.
+   */
+  lie: number;
 }
 
 /** What building a piece in did: the slot it went into, and the grid's renumbering if it grew (else null). */
@@ -87,6 +93,11 @@ export const GROUPS = {
   afloat: (AFLOAT_GROUP << 16) | 0xffff,
   /** Packages, aboard or in the water: they meet everything. */
   cargo: (CARGO_GROUP << 16) | 0xffff,
+  /**
+   * A mast lowered along the deck: it only carries the mast's weight and meets nothing, so lowering it over the bear
+   * or a package neither traps nor throws them, and its head out over the bow or the stern catches on nothing.
+   */
+  lying: RAFT_GROUP << 16,
 } as const;
 
 /** How a raft part, or a loose piece (`groups`), grips and bounces off rock. */
@@ -165,6 +176,55 @@ export function middleOf(hull: Hull): { x: number; z: number; reach: number } {
   let far = 0;
   for (const c of hull.cells) far = Math.max(far, (c.x - x) * (c.x - x) + (c.z - z) * (c.z - z));
   return { x, z, reach: Math.sqrt(far) + CELL.size * Math.SQRT1_2 };
+}
+
+/**
+ * A mast's part laid along the deck: turned about the foot of the spar so that what stood `y` m up lies `y` m along
+ * the deck toward `lie` (-1 the bow, 1 the stern), its middle MAST.rest over the deck; the tabernacle stays put.
+ */
+function lyingPart(p: Part, lie: number): Part {
+  if (p.name === 'step') return p;
+  const shape: Shape = p.shape.kind === 'box' ? { kind: 'box', hx: p.shape.hx, hy: p.shape.hz, hz: p.shape.hy } : p.shape;
+  return { ...p, shape, y: MAST.rest, z: MAST.foot + lie * p.y };
+}
+
+/**
+ * The mass, centre of mass and inertia (about the centre of mass, along the cell's axes) of a few parts, each a solid
+ * box or cylinder: what one collider carries for all of them. Products of inertia are left out: the parts stand in a
+ * line on the cell's middle, where they are small.
+ */
+function massProps(parts: readonly Part[]): { mass: number; com: { x: number; y: number; z: number }; inertia: { x: number; y: number; z: number } } {
+  let mass = 0, cx = 0, cy = 0, cz = 0;
+  for (const p of parts) {
+    mass += p.mass;
+    cx += p.mass * p.x;
+    cy += p.mass * p.y;
+    cz += p.mass * p.z;
+  }
+  cx /= mass;
+  cy /= mass;
+  cz /= mass;
+  let ix = 0, iy = 0, iz = 0;
+  for (const p of parts) {
+    const dx = p.x - cx, dy = p.y - cy, dz = p.z - cz;
+    let ox: number, oy: number, oz: number;
+    if (p.shape.kind === 'box') {
+      const a = 2 * p.shape.hx, b = 2 * p.shape.hy, c = 2 * p.shape.hz;
+      ox = (b * b + c * c) / 12;
+      oy = (a * a + c * c) / 12;
+      oz = (a * a + b * b) / 12;
+    } else {
+      const r2 = p.shape.radius * p.shape.radius, l = 2 * p.shape.halfLength;
+      const along = r2 / 2, across = (3 * r2 + l * l) / 12;
+      ox = p.shape.axis === 'x' ? along : across;
+      oy = across;
+      oz = p.shape.axis === 'z' ? along : across;
+    }
+    ix += p.mass * (ox + dy * dy + dz * dz);
+    iy += p.mass * (oy + dx * dx + dz * dz);
+    iz += p.mass * (oz + dx * dx + dy * dy);
+  }
+  return { mass, com: { x: cx, y: cy, z: cz }, inertia: { x: ix, y: iy, z: iz } };
 }
 
 export class Raft {
@@ -294,7 +354,7 @@ export class Raft {
     const mat = this.world.createCollider(solid(RAPIER.ColliderDesc.cuboid(w, h, w))
       .setTranslation(c.x, h, c.z).setMass(NET.mass), this.body);
     const { i, j } = this.cellOf(s);
-    this.fittings.push({ kind: 'net', i, j, side: null, hp, colliders: [mat] });
+    this.fittings.push({ kind: 'net', i, j, side: null, hp, colliders: [mat], lie: 0 });
     this.reweigh();
   }
 
@@ -347,7 +407,7 @@ export class Raft {
         this.post = this.addPost();
       }
     } else {
-      this.fittings.push({ kind: piece, i: ref.i, j: ref.j, side: ref.side, hp, colliders: this.fittingColliders(piece, ref) });
+      this.fittings.push({ kind: piece, i: ref.i, j: ref.j, side: ref.side, hp, colliders: this.fittingColliders(piece, ref, 0), lie: 0 });
     }
     this.mass = this.weigh();
     this.body.recomputeMassPropertiesFromColliders();
@@ -365,6 +425,13 @@ export class Raft {
     if (!f) return null;
     f.hp -= hp;
     if (f.hp > 0) return null;
+    this.remove(f);
+    return f;
+  }
+
+  /** Takes fitting `f` off the raft (a tyre worn through, a mast broken at a bridge): its colliders and weight go. */
+  remove(f: Fitting): void {
+    if (!this.fittings.includes(f)) return;
     const v = this.body.linvel(), w = this.body.angvel(), com = this.body.worldCom();
     for (const c of f.colliders) this.world.removeCollider(c, false);
     this.fittings = this.fittings.filter((x) => x !== f);
@@ -372,7 +439,21 @@ export class Raft {
     this.body.recomputeMassPropertiesFromColliders();
     this.keepMotion(v, w, com);
     this.listContacts();
-    return f;
+  }
+
+  /**
+   * Lays mast `f` along the deck the way `lie` says (-1 toward the bow, 1 toward the stern), or stands it up (0): its
+   * colliders and the place of its weight follow, and the raft keeps its motion.
+   */
+  setLie(f: Fitting, lie: number): void {
+    if (f.kind !== 'mast' || f.lie === lie || !this.fittings.includes(f)) return;
+    const v = this.body.linvel(), w = this.body.angvel(), com = this.body.worldCom();
+    for (const c of f.colliders) this.world.removeCollider(c, false);
+    f.lie = lie;
+    f.colliders = this.fittingColliders(f.kind, f, lie);
+    this.body.recomputeMassPropertiesFromColliders();
+    this.keepMotion(v, w, com);
+    this.listContacts();
   }
 
   /** The packages held under slot `s`'s net. */
@@ -554,14 +635,28 @@ export class Raft {
     return map;
   }
 
-  /** A fitting's colliders at `ref`, turned the way it goes, each part with its own shape and mass. */
-  private fittingColliders(kind: Fixture, ref: SlotRef): Collider[] {
+  /**
+   * A fitting's colliders at `ref`, turned the way it goes, each part with its own shape and mass. A mast's are one
+   * spar carrying all its weight where its parts put it: standing, only its foot (below any bridge's deck: raft/rig.ts
+   * decides what a bridge does to it); lowered (`lie`), the spar along the deck.
+   */
+  private fittingColliders(kind: Fixture, ref: SlotRef, lie: number): Collider[] {
     if (kind === 'net') {
       const c = this.cellCentre(this.slot(ref.i, ref.j));
       const h = NET.thickness / 2, w = CELL.size * 0.45;
       return [this.world.createCollider(solid(RAPIER.ColliderDesc.cuboid(w, h, w)).setTranslation(c.x, h, c.z).setMass(NET.mass), this.body)];
     }
     const pose = poseOf(this, ref);
+    if (kind === 'mast') {
+      const parts = lie === 0 ? FITTINGS.mast.parts : FITTINGS.mast.parts.map((p) => lyingPart(p, lie));
+      const box = lie === 0
+        ? { hx: MAST.half, hy: MAST.collider / 2, hz: MAST.half, x: 0, y: MAST.collider / 2, z: MAST.foot }
+        : { hx: MAST.half * 1.5, hy: 0.08, hz: MAST.height / 2, x: 0, y: MAST.rest, z: MAST.foot + (lie * MAST.height) / 2 };
+      const m = massProps(parts);
+      return [this.world.createCollider(solid(RAPIER.ColliderDesc.cuboid(box.hx, box.hy, box.hz), lie === 0 ? GROUPS.raft : GROUPS.lying)
+        .setTranslation(pose.x + box.x, box.y, pose.z + box.z)
+        .setMassProperties(m.mass, { x: m.com.x - box.x, y: m.com.y - box.y, z: m.com.z - box.z }, m.inertia, IDENTITY), this.body)];
+    }
     const q = quatOfYaw(pose.yaw);
     const at = { x: 0, y: 0, z: 0 };
     return FITTINGS[kind].parts.map((part) => {
@@ -580,7 +675,7 @@ export class Raft {
     f.i = to.i;
     f.j = to.j;
     f.side = to.side;
-    f.colliders = this.fittingColliders(f.kind, to);
+    f.colliders = this.fittingColliders(f.kind, to, f.lie);
   }
 
   /** After mass came or went: the new centre of mass moves on as that point of the body was moving (v, w at com). */

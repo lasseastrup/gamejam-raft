@@ -198,7 +198,21 @@ export class Cues {
         this.play('splash.l', this.at(rx, rz, { gain: 0.6, delay: 0.08 }));
         return true;
       case 'lost':
+        // A mast at a bridge's deck: the spar cracks and goes over the side.
+        if (e.why === 'bridge') {
+          this.play('break', this.at(rx, rz, { gain: 0.9 }));
+          this.play('splash.m', this.at(rx, rz, { gain: 0.6, delay: 0.5 }));
+          return false;
+        }
         this.play('crunch', this.at(rx, rz, { gain: 0.45, rate: 1.2 }));
+        return false;
+      case 'sail':
+        // The halyard creaks as the mast comes up or goes down.
+        this.play('creak', this.at(rx, rz, { gain: 0.6, rate: e.set ? 1.25 : 0.95 }));
+        return false;
+      case 'anchor':
+        if (e.down) this.play('splash.m', this.at(rx, rz, { gain: 0.6, delay: 0.25 }));
+        else this.play('creak', this.at(rx, rz, { gain: 0.5, rate: 0.8 }));
         return false;
       case 'cargo': {
         const kind = String(e.kind);

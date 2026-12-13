@@ -47,7 +47,7 @@ src/sim/                        pure TypeScript: no DOM, no three.js; runs in No
   core/                         fixed step, seeded RNG streams, dmath, vectors, event log, state hash
   river/                        the field interface, the sample river, the generator, chunks
   physics/                      the Rapier world, buoyancy and drag, colliders from the field
-  raft/                         grid, pieces, lift and load, damage, connectivity, building
+  raft/                         grid, pieces, lift and load, damage, connectivity, building; rig.ts: masts, anchors
   bear/                         the controller and its moves (states/), swimming, stations, carrying, throwing
   cargo/                        packages, nets, conditions; live.ts: chickens loose from a burst crate
   structures/                   what stands by the river and the run uses: the post office's slipway
@@ -220,9 +220,10 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   the deck.
 - **The wind** (`weather/wind.ts`, M5) pushes as the water's form drag does, on the air's speed past each thing:
   the sides of the hull's cells above the surface (pressure on the face it meets, suction on the one it leaves,
-  `AIR`), and what stands on the deck as blunt loads (`AirLoad`: the packages, the bear with `BEAR_WINDAGE`; a sail
-  will be one too). `Windage.apply` adds the force where it acts, after the water's forces each tick, so a raft
-  stacked at one end turns in the wind. Pieces afloat take it on their own sides, and packages in the water drift
+  `AIR`), and what stands on the deck as blunt loads (`AirLoad`: the packages, the bear with `BEAR_WINDAGE`, and a
+  sail, which faces along the raft: its load counts only the share of its area square to the wind past it,
+  `AirLoad.face`, with a bellied square sail's own coefficient, `AirLoad.drag`). `Windage.apply` adds the force where
+  it acts, after the water's forces each tick, so a raft stacked at one end turns in the wind. Pieces afloat take it on their own sides, and packages in the water drift
   with it (`packageWind`).
 - **The bear** (`src/sim/bear/`) is a parentless capsule moved by Rapier's character controller. The capsule takes
   part in no contacts (its own collision group, filtering everything out); the controller and the bear's probes meet
@@ -238,6 +239,20 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   It also samples the river at the blade, for the flow and the surface. The bear holds the oar only at the grip
   (`Bear.atTiller`): the tiller is a station (`bear/usables.ts`), Use within `TILLER.reachToUse` takes it, and the
   bear steps to the grip in `TILLER.stepTime`.
+- **The rig** (`raft/rig.ts`, M5; numbers in `rules/rig.ts`): masts and anchors, top pieces that are stations with a
+  job. A `Usable` with `work` takes the bear as the tiller does, does its job (`act`) the moment the bear gets to its
+  point (`bear/states/station.ts`), and lets it go `work` s later (`bear/transitions.ts`), or at once if it stops
+  being `ready` (broken off with its cell); `status` says what it is doing in a word, for the HUD and bots. A mast is
+  set or struck: it swings up or down over `MAST.time`, its colliders following (`Raft.setLie`): standing, one box up
+  to `MAST.collider`, below any bridge's deck; lowered, one lying along the deck in a group that meets nothing
+  (`GROUPS.lying`), so it carries its weight and nothing else. Set, its canvas is an `AirLoad`; one that is up at all
+  is lost (an event, `why: 'bridge'`) when the capsule from its foot to its head reaches into a bridge's deck
+  (`deckOverhead`). An anchor is up or down: dropped, it lies on the bed where it went over and bites over
+  `ANCHOR.bite`; its line then pulls the raft at the point it is made fast, level at the centre of mass's height, as a
+  critically damped spring on the raft's mass (`addForceAtPoint`), no harder than it holds. Pulled harder, or in
+  water faster than `ANCHOR.fast` where it can only drag, its place on the bed is dragged after the raft. A raft
+  lying at anchor is not stuck. Each mast and anchor is hashed with its state; a scenario may start one struck or
+  dropped (`fittings[].struck`, `dropped`).
 - **Sinking and capsizing.** A raft whose deck's middle is `RUN.sinkDepth` under the surface has sunk; one tipped past
   `RUN.capsizeDegrees` for `capsizeSeconds` has capsized. Both end the run (`rules/run.ts`).
 - **Rocks and banks.** Static colliders built from the field (`physics/banks.ts`): a pillar for each boulder, from
@@ -452,6 +467,15 @@ What M0 settled ([LOOK.md](LOOK.md) has the reasons):
 - **Building** (`render/build.ts`, hosted by the raft's view): the ghost of the held piece (green where it may go,
   red where not, float pieces from the raft's own builder so a ghost looks as the piece will), lanterns and bumpers,
   and the slipway: the jetty on piles, the slip's head, the lever and the pile, drawn where the snapshot puts them.
+- **The rig** (`render/rig.ts`, M5, hosted by the raft's view): masts and anchors, which move, posed between two
+  snapshots: a mast's spar on its pivot as far up as the snapshot says, its canvas a small grid bellied each frame by
+  the wind past it (the snapshot's, in the raft's frame), a pennant streaming downwind; a mast lost to a bridge falls
+  astern in the world; an anchor over the side runs its line from the coil over the deck's edge down to where it
+  lies. The bear's paws find the station it works there (`RaftView.grips`).
+- **The lanterns' light** (`render/lanterns.ts`, M5): a fixed number of point lights per tier (`Quality.lanterns`),
+  put in the scene the first time a lantern is aboard and kept for the river, so the lit materials recompile once;
+  dark by day, they come up at sunset. The water's shader takes their light and glints itself
+  (`WaterView.setLamps`), as it does the sun's.
 
 What M2 settled ([BEAR §5](BEAR.md#5-the-animation-runtime)):
 

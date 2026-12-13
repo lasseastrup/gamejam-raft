@@ -217,9 +217,21 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   under the horizon and is full by 9° (about 20:00 to 21:00). The exposure opens as the light fades but keeps to 70 %
   of what the adapting curve asks at full night (`nightExposure`), and the grade loses 45 % of its saturation and
   cools (`nightSaturation`, `nightWarmth`), so the night looks dark and blue while the water, the raft and the banks
-  still read. Lanterns' light comes with the lantern piece.
-- **Not built:** light shafts, lanterns' light and dynamic resolution (the budgets hold without it). Weather,
-  skipped in M1, came with M5 (below).
+  still read. The lanterns light the river round the raft (below).
+- **The lanterns' light** (M5, `render/lanterns.ts`, 2026-12-13). At night each lantern on the raft lights the river
+  round it: a warm point light the colour of a kerosene flame (1, 0.58, 0.26) at the lamp, of strength 6 (`lantern`),
+  reaching 15 m (`lanternReach`) and falling off more gently than the inverse square (a decay of 1.2), so the water and
+  a near bank take it as well as the deck, the bear and the packages; its glass glows (`lanternGlow`). It comes up as
+  the sun goes down, from about 19:30 to full by 20:15 (the sun from 6° up to 3° under), and goes out the same way at
+  dawn. A point light costs every lit material on every pixel, and adding one or taking one away recompiles every
+  program, so a tier has a fixed number of them (two on `high` and `medium`, one on phones), put in the scene with the
+  first lantern aboard (while the raft is built, where a moment's hitch does not matter) and kept, dark by day, until
+  the next river; with more lanterns than lights, each light stands for its share of them, at their middle and as
+  strong as all of them together. The water does its own lighting, so its shader takes the same lights
+  (`WaterView.setLamps`): their light in its body round the raft as a warm pool (`LAMP_POOL`), glints in its ripples (GGX
+  at the water's roughness) and on its foam.
+- **Not built:** light shafts and dynamic resolution (the budgets hold without it). Weather, skipped in M1, came with
+  M5 (below).
 
 **What M5's weather built** (`src/render/weather/`, 2026-12-12). All of it is read from `Snapshot.weather` between
 the last two ticks ([GAME-DESIGN §7](GAME-DESIGN.md#7-roguelike-different-every-run-better-every-run) has the
@@ -536,6 +548,22 @@ weather held from the start. A sample is the frame drawn again where it stands, 
   phone 64–69 calls and 121 k triangles in rain and the storm, by day or at 22:00.
 - To watch on a real phone: the composite's fog loop runs over up to 24 puffs for every pixel (sky included) while a
   bank is near, and the rain's streaks are drawn over the whole view; neither can be timed here.
+
+**What the lanterns' light measured** (2026-12-13, SwiftShader on this shared machine, so only relative numbers). The
+`lantern` scenario's raft at 22:00 in the lab on the emulated phone (585×1266, `phone`: one light for its two
+lanterns), the follow camera, frames drawn back to back with no time passing and timed to a pixel read, in two rounds
+interleaved with the commit before the light (a473a90), four timings of six frames each a round:
+
+| Where | ms a frame, median | spread | Draw calls | Triangles |
+|---|---|---|---|---|
+| `phone`, with the lantern's light | 1,384 | 1,183–1,578 | 113 | 144 k |
+| `phone`, before it | 1,401 | 1,221–1,477 | 113 | 144 k |
+
+- The light costs nothing measurable here: a point light adds no draw call (it casts no shadow), and its cost per
+  pixel is lost in the noise of a software renderer on a busy machine. The page's own frame time caps at 250 ms a
+  frame, so it cannot tell these apart.
+- To watch on a real phone: while a lantern is aboard every lit material and the water loop over the tier's lights
+  on every pixel, by day too (dark, but still in the shaders, so that dusk recompiles nothing).
 
 **What M6's effects measured** (2026-12-13, counts only, SwiftShader). The busiest place found: seed 11's river with
 the idle bot, whose raft loses cells in rough water (busy music; breaks at ticks 5740, 5801 and 6170 before it is

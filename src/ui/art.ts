@@ -81,6 +81,9 @@ export const ICONS = {
   net: line('<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M9.3 5v14M14.7 5v14M4 9.7h16M4 14.3h16"/>'),
   bumper: line('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>'),
   lantern: line('<path d="M10 3.5h4M9 5.5h6"/><path d="M8 7.5h8l-1 11H9z"/><path d="M12 10.5v4.5"/>'),
+  mast: line('<path d="M12 2.8v17.4M5.5 5.2h13"/><path d="M6.4 5.6q1.6 4.9 0 9.8h11.2q-1.6-4.9 0-9.8"/><path d="M4 20.3h16"/>'),
+  anchor: line('<circle cx="12" cy="4.6" r="1.8"/><path d="M12 6.4v13.8M8.2 9.6h7.6"/><path d="M4.8 13.4q.6 6.8 7.2 6.8t7.2-6.8"/><path d="m3.6 15.3 1.2-1.9 1.9 1.2M20.4 15.3l-1.2-1.9-1.9 1.2"/>'),
+  iron: line('<ellipse cx="6.5" cy="12" rx="2.6" ry="4.6"/><path d="M6.5 7.4h11a2.6 4.6 0 0 1 0 9.2h-11"/><path d="M10.6 7.4v9.2M14.6 7.4v9.2" stroke-width="3.2"/>'),
   coins: line('<ellipse cx="12" cy="6.5" rx="6" ry="2.5"/><path d="M6 6.5v4.5c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V6.5M6 11v4.5c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V11"/>'),
   board: line('<rect x="5.5" y="5" width="13" height="16" rx="2"/><path d="M9 5V3.5h6V5M8.5 10h7M8.5 13.5h7M8.5 17h4"/>'),
   pile: line('<circle cx="8" cy="15.5" r="3.2"/><circle cx="16" cy="15.5" r="3.2"/><circle cx="12" cy="8.8" r="3.2"/>'),
@@ -149,13 +152,19 @@ export function kindIcon(kind: string): string {
 
 /** A raft piece's icon in the shop (sim BuildPiece). */
 export function pieceIcon(piece: string): string {
-  const icons: Record<string, string> = { log: ICONS.log, barrel: ICONS.barrel, deck: ICONS.deck, net: ICONS.net, bumper: ICONS.bumper, lantern: ICONS.lantern };
+  const icons: Record<string, string> = {
+    log: ICONS.log, barrel: ICONS.barrel, deck: ICONS.deck, net: ICONS.net, bumper: ICONS.bumper, lantern: ICONS.lantern,
+    mast: ICONS.mast, anchor: ICONS.anchor, iron: ICONS.iron,
+  };
   return icons[piece] ?? ICONS.parcel;
 }
 
 /** An unlock's icon (sim/rules/post.ts UNLOCKS). */
 export function unlockIcon(id: string): string {
-  const icons: Record<string, string> = { purse: ICONS.coins, board: ICONS.board, cooper: ICONS.barrel, pile: ICONS.pile, smithy: ICONS.hammer, otter: ICONS.paw };
+  const icons: Record<string, string> = {
+    purse: ICONS.coins, board: ICONS.board, cooper: ICONS.barrel, chandler: ICONS.anchor, pile: ICONS.pile, sailmaker: ICONS.mast,
+    smithy: ICONS.hammer, ironworks: ICONS.iron, otter: ICONS.paw,
+  };
   return icons[id] ?? ICONS.stamp;
 }
 

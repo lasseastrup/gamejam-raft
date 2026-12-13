@@ -10,7 +10,7 @@ import type { Load } from '../cargo/cargo.ts';
 import { PI } from '../core/dmath.ts';
 import type { Block } from '../physics/blocks.ts';
 import type { PostStart } from '../post/post.ts';
-import type { Side } from '../raft/build.ts';
+import type { Fixture, Side } from '../raft/build.ts';
 import type { Ballast } from '../raft/raft.ts';
 import type { HandMadeRiver } from '../river/sample.ts';
 import { POST_OFFICE } from '../rules/build.ts';
@@ -21,7 +21,7 @@ import type { WeatherName } from '../rules/weather.ts';
 export interface ScenarioStart {
   /** Where the raft starts: along (s) and across (d) the river, and how far it is turned from the river's heading. */
   raft: { s: number; d: number; yawOffset: number };
-  /** Rows of pieces, bow first: L log, B barrel, D plank deck, . nothing (src/sim/rules/pieces.ts). */
+  /** Rows of pieces, bow first: L log, B barrel, D plank deck, I iron-banded log, . nothing (src/sim/rules/pieces.ts). */
   layout: readonly string[];
   /** Dead weight on the deck. */
   ballast?: readonly Ballast[];
@@ -41,6 +41,11 @@ export interface ScenarioStart {
   spin?: number;
   /** Cells (i, j) with a cargo net, and the packages aboard (a netted one goes under the net of the cell below it). */
   nets?: readonly (readonly [number, number])[];
+  /**
+   * Fittings built on at the start: a lantern, a bumper (on `side`), a mast (set unless `struck`), an anchor (aboard
+   * unless `dropped`, then lying where it starts, biting).
+   */
+  fittings?: readonly { piece: Fixture; at: readonly [number, number]; side?: Side; struck?: boolean; dropped?: boolean }[];
   cargo?: readonly Load[];
   /**
    * Where the raft starts beside one of the river's docks (the `index`-th of its `kind`, in order down the river), in
@@ -425,6 +430,54 @@ export const SCENARIOS: Record<string, Scenario> = {
     start: {
       raft: at(14), layout: STARTER, carried: 1, near: { kind: 'post', index: 0, before: 20, out: 4 },
       post: { coins: 40, contracts: [{ kind: 'letters', dock: 2 }] },
+    },
+  },
+  iron: {
+    name: 'iron',
+    description: 'The starter raft built of iron-banded logs at the top of the run\'s river: the log bundle\'s float with 470 kg more iron on it, so it rides lower, and every cell takes 150 HP of knocks.',
+    start: { raft: at(14), layout: ['III', 'III', 'III', 'III'], carried: 0 },
+  },
+  sail: {
+    name: 'sail',
+    description: 'The starter raft with a mast on its bow row, the sail set, at rest at the top of the lab river in a 7 m/s tailwind: the sail carries it down the glide faster than the water. The bear by the mast strikes it with Use.',
+    river: 'lab',
+    weather: 'tailwind',
+    start: { raft: at(14), layout: STARTER, carried: 0, fittings: [{ piece: 'mast', at: [1, 0] }], bear: { x: 0, z: -1.2 } },
+  },
+  'mast-bridge': {
+    name: 'mast-bridge',
+    description: 'A mast with its sail set on the starter raft, moving with the water down the bridge river toward its footbridge 2.1 m over the water: the bear passes under, the mast meets the deck and breaks.',
+    river: 'bridge',
+    start: { raft: at(70), layout: STARTER, carried: 1, fittings: [{ piece: 'mast', at: [1, 0] }] },
+  },
+  'mast-struck': {
+    name: 'mast-struck',
+    description: 'The same with the mast struck, lowered along the deck: it passes under the footbridge with the raft.',
+    river: 'bridge',
+    start: { raft: at(70), layout: STARTER, carried: 1, fittings: [{ piece: 'mast', at: [1, 0], struck: true }] },
+  },
+  anchor: {
+    name: 'anchor',
+    description: 'The starter raft lying at anchor in the lab river\'s 2.1 m/s glide, the anchor down off its stern row beside the tiller and the bear by it: the line holds the raft where it lies. Use hauls the anchor up and the river takes the raft; Use again drops it.',
+    river: 'lab',
+    start: { raft: at(30), layout: STARTER, carried: 0, fittings: [{ piece: 'anchor', at: [0, 3], dropped: true }], bear: { x: -1, z: 1.1 } },
+  },
+  'anchor-rapids': {
+    name: 'anchor-rapids',
+    description: 'The starter raft moving with the sample river\'s narrows, where the water runs 5 m/s, its anchor just dropped: too fast to bite, it drags along the bed and only slows the raft.',
+    river: 'sample',
+    start: { raft: at(300), layout: STARTER, carried: 1, fittings: [{ piece: 'anchor', at: [0, 3], dropped: true }] },
+  },
+  lantern: {
+    name: 'lantern',
+    description: 'Two lanterns on the starter raft, moving with the lab river\'s glide: at night (?time=22) each lights the river round the raft, the deck, the bear and the packages.',
+    river: 'lab',
+    start: {
+      raft: at(14),
+      layout: STARTER,
+      carried: 1,
+      fittings: [{ piece: 'lantern', at: [0, 0] }, { piece: 'lantern', at: [2, 2] }],
+      cargo: [{ kind: 'parcel', x: 0.3, z: -0.4 }, { kind: 'letters', x: -0.6, z: 0.6, yaw: 0.3 }],
     },
   },
   'heavy-moor': {

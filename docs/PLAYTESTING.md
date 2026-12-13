@@ -31,7 +31,7 @@ the most important document after the architecture. Commands marked with a miles
 | `npm run smoke` | Every page in Chrome, on a desktop viewport and an emulated phone: it loads, draws a frame that is not blank, logs no errors, replays a Node run to the same hash, and five restarts leak nothing. `--dist` checks the build, `--software` uses SwiftShader. |
 | `npm run replay -- <run.json>` | Plays a recorded run (a replay, a `tmp/runs` file or a playtest's `replay.json`) in Node and says where it diverges from its recorded hashes. `--browser`: Chrome must agree. `--headed`: watch it. |
 | `npm run check` | What every agent runs before calling work done: typecheck, checks, tests, `npm run balance -- --quick`, build, smoke on the build. About 50 s. `--software` for SwiftShader, `--no-smoke` without a browser (say so), `--workers 2` for the balance on a busy machine. |
-| `npm run shots [-- --compare]` | The look gallery: 38 fixed shots, one sheet, and before/after diffs against the approved shots ([§6](#6-the-look-gallery)) |
+| `npm run shots [-- --compare]` | The look gallery: 41 fixed shots, one sheet, and before/after diffs against the approved shots ([§6](#6-the-look-gallery)) |
 | `npm run perf` | The budgets: the game and the water lab on `high` at 1080p in a headed Chrome placed off-screen, three samples each, and the draw calls and triangles of `medium` and the emulated phone ([§4](#4-browser-playtests)) |
 | `npm run balance` | The bots on 1,000 generated rivers, spread over worker threads (about 8 minutes on 24 cores), and the river invariants on every one. It reports outcomes and where on the river failures happened, writes `tmp/balance/report.md`, and fails on a broken invariant or a missed done line. `--quick` (24 seeds, the helmsman twice for determinism, idle and chaos, invariants over 200 seeds, about 20 s) is what `npm run check` runs. `--seeds 1-200 --bots helmsman,chaos --scenario barrels` picks; `--workers 4` sets the threads (every core on a machine of up to 8, all but two above). |
 | `node tools/rivers.ts` | The generated rivers' features over seeds 1-300 (`--seeds 1-1000`): lengths, forks, waterfalls, and how many of each feature a river has, in all and by stretch. For GAME-DESIGN §5 after the river's rules change; no bots run. |
@@ -175,12 +175,13 @@ yet built.
   scenario, a tier, a time of day, the weather (a preset's name, as `?weather` takes; left out, the seed's own), a
   camera place from the lab (or an exact position), how many ticks the sim runs first (the last 240 are drawn, so
   wakes and spray have formed) and a note. The water's clock is frozen at the same moment for every shot, so pictures
-  repeat. 38 shots, morning to night, `phone` and `medium` included (the first 26 took about 70 s on the dev machine's
+  repeat. 41 shots, morning to night, `phone` and `medium` included (the first 26 took about 70 s on the dev machine's
   GPU). The six `biome-` shots play the `drift` scenario on a generated river (seeds 1 to 4), one for each biome, in
   `clear` weather. Seven show the weather (M5): `rain-river`, `fog-bank`, `storm-dusk-flash` (a moment after a
   strike), `headwind-bank`, `phone-rain`, `phone-storm` and `night-rain` (at 22:00). Two show the new packages (M5,
-  the `menagerie` scenario): `packages-deck` and `chickens-loose`. `splinters-ram` (M6) catches the splinters and the
-  splash six ticks after the raft rams the boulder. `--only a,b` renders some; `--headed` shows the window.
+  the `menagerie` scenario): `packages-deck` and `chickens-loose`. Three show the new pieces (M5): `sail-tailwind`,
+  `lantern-night` and `phone-lantern-night`. `splinters-ram` (M6) catches the splinters and the splash six ticks after
+  the raft rams the boulder. `--only a,b` renders some; `--headed` shows the window.
 - **`--compare`** compares each picture with its namesake in `shots/approved/`: the mean difference and the share of
   pixels that changed, against the tolerance in `shots.json` (GPUs are not bit-exact), and a side-by-side sheet in
   `tmp/shots/compare/sheet.png`.
@@ -268,8 +269,8 @@ yet built.
   silence, two renders alike, and the phone's voice cap. A table of peaks, levels, brightness and notes, and a button
   to play each render, for whoever has speakers. The smoke test opens it and counts its 17 passed checks (about 3 s).
 - **Scenarios** (`src/sim/scenarios/index.ts`) are named, hand-made starting situations: a place on the river, a
-  raft layout (rows of piece letters, bow first: `L` log, `B` barrel, `D` plank deck, `.` none), optional ballast and
-  where the bear stands. Most start at the top of the seed's generated river; `bend` and `narrows` are places on
+  raft layout (rows of piece letters, bow first: `L` log, `B` barrel, `D` plank deck, `I` iron-banded log, `.` none),
+  optional ballast, fittings (a mast may start struck and an anchor dropped) and where the bear stands. Most start at the top of the seed's generated river; `bend` and `narrows` are places on
   the hand-made sample river, and `ram` on the rock river (a straight chute with one boulder), and they run there
   whatever the seed. Today:
 
@@ -299,6 +300,12 @@ yet built.
   | `dam` | The starter raft above the dam river's fork, whose slow right channel a beaver dam closes: the water above the island leans toward the open left channel, and the idle raft and the helmsman both go down it |
   | `dam-pond` | The starter raft in the dam river's pond above the dam: it drifts onto the dam and comes to rest against it, and the stuck rule ends the run |
   | `lab` | The top of the lab river, M1's water lab: a glide, a bend, a rock garden, rapids with standing waves, a 3 m waterfall and a wide pool in 530 m. The helmsman gets through without a hit; the idle bot gets stuck in the rock garden |
+  | `iron` | The starter raft built of iron-banded logs (M5): 2,079 kg with the bear against 1,613, its deck 9 cm out of the water against 13, and 150 HP a cell |
+  | `sail` | A mast with its sail set on the starter raft's bow row, at rest at the top of the lab river in a 7 m/s tailwind, the bear by the mast (M5): the sail takes the raft 155 m in a minute against 151 without it. Use strikes it (the mast lowers along the deck in 1.5 s) and sets it again |
+  | `mast-bridge`, `mast-struck` | The `bridge` scenario's raft with a mast on its bow row, set: its head meets the footbridge's deck, the mast breaks there and falls astern (`lost`, `why: 'bridge'`); struck, it lies along the deck and passes under |
+  | `anchor` | The starter raft lying at anchor in the lab river's 2.3 m/s glide, the anchor down off the stern row beside the tiller and the bear by it (M5): the raft stays within 2.6 m of where it lies. Use hauls the anchor up and the river takes the raft; Use again drops it |
+  | `anchor-rapids` | The starter raft moving with the sample river's 5 m/s narrows, its anchor just dropped: too fast to bite, it drags and only slows the raft (2.7 m/s against 4.8), until the water slows to 3.6 m/s and it holds |
+  | `lantern` | Two lanterns on the starter raft, a parcel and letters on the deck, moving with the lab river's glide (M5): at night (`?time=22`) their warm light on the deck, the bear, the packages and the water |
   | `sinking` | The barrel raft with 1.3 t of ballast: sinks within two seconds (outcome `sunk`) |
   | `slipway` | The post office's slipway on the left bank of a calm head pool (34 m wide, 0.7 m/s at the slip; the slipway river): a 2 × 2 log raft held level and still in the slip, the tiller on it, and nine pieces on the jetty's pile (three log bundles, one of them worn to 36 HP, two barrels, a plank deck, a net, a bumper and a lantern). The raft stays put until something calls `launch()` |
   | `slipway-build` | The same, building by script: a piece off the pile every 2 s into a 10-cell raft (the worn log goes in at 36 HP), the net, bumper and lantern on it, then the lever at 21 s; the raft eases out from the jetty as it grows, floats free and the current takes it (about 1 m/s a few seconds on) |

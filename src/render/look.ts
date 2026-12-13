@@ -25,6 +25,9 @@ export const LOOK_SPEC = {
   env: { v: 1, min: 0, max: 3, group: 'Light', note: "How much of the sky's own light reaches surfaces (1 is physically matched)" },
   bounce: { v: 3, min: 0, max: 8, group: 'Light', note: 'Light bounced up from the ground onto undersides' },
   shadowSoft: { v: 1.6, min: 0.5, max: 6, group: 'Light', note: 'Shadow filter radius in texels' },
+  lantern: { v: 6, min: 0, max: 40, group: 'Light', note: "A lantern's light once the sun is down, in candela (lanterns.ts)" },
+  lanternReach: { v: 15, min: 3, max: 30, group: 'Light', note: "m: how far a lantern's light reaches" },
+  lanternGlow: { v: 4, min: 0, max: 12, group: 'Light', note: "How brightly a lit lantern's glass glows" },
 
   turbidity: { v: 4.5, min: 1, max: 20, group: 'Sky', note: "Sky.js's haziness" },
   rayleigh: { v: 1.4, min: 0, max: 4, group: 'Sky', note: 'Blue scattering' },
