@@ -270,7 +270,7 @@
       "tier": "high",
       "scenario": "otter-lift",
       "hours": 11,
-      "place": { "pos": [-63.6, 0.9, -334.6], "target": [-59.8, -0.9, -330.2], "fov": 50 },
+      "place": { "pos": [35.2, 1.0, -314.7], "target": [34.8, -0.8, -308.9], "fov": 50 },
       "ticks": 260,
       "note": "a stranded otter riding the raft to the next landing, its rock behind"
     },
@@ -306,8 +306,9 @@
       "name": "event-rival",
       "tier": "high",
       "scenario": "rival",
+      "seed": 4,
       "hours": 11,
-      "place": { "pos": [-40.5, 2.2, -295.5], "target": [-46.0, -0.6, -306.0], "fov": 50 },
+      "place": { "pos": [-71.5, 2.1, -276.2], "target": [-70.5, -0.7, -288.0], "fov": 50 },
       "ticks": 220,
       "note": "a rival courier rowing its own raft beside the bear's, racing it to the landing"
     },
