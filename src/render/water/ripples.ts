@@ -27,9 +27,12 @@ const STEP = 1 / 60;
 const WAVE_SPEED = 1.1;
 /**
  * Rain: m across a drop's cell (one drop in it at a time), drops landing per m² per second in a downpour (only the
- * ones worth a ring), m: a drop's radius (never under a texel and a bit), and the dent a drop of that size makes.
+ * ones worth a ring), m: a drop's radius (never under a texel and a half), and how steep its dent is (m a m), the
+ * dent no deeper than a quarter-metre drop's: on a coarse field the drops are wider, not deeper.
  */
-const RAIN = { cell: 1, rate: 1.6, radius: 0.12, dent: 0.014 } as const;
+const RAIN = { cell: 1, rate: 1.6, radius: 0.15, slope: 0.1, deepest: 0.25 } as const;
+/** Where the rain rings thin out toward the field's edge, as a share of its half width (out to its border fade). */
+const RAIN_EDGE = [0.55, 0.9] as const;
 /** Steps the rain's clock counts before it starts again (an hour at 60 a second): float precision. */
 const RAIN_WRAP = 216000;
 
@@ -68,6 +71,7 @@ uniform int uCount;
 uniform vec4 uBox;
 uniform vec2 uOrigin;
 uniform float uRain;
+uniform vec2 uRainEdge;
 uniform float uRainStep;
 uniform vec4 uDrop;
 varying vec2 vUv;
@@ -107,7 +111,10 @@ void main() {
     }
   }
 
-  if (uRain > 0.0) {
+  // Toward the field's edge the drops thin out, so its rings fade into the water beyond instead of ending at a line.
+  vec2 centred = abs(vUv - 0.5) * 2.0;
+  float rain = uRain * (1.0 - smoothstep(uRainEdge.x, uRainEdge.y, max(centred.x, centred.y)));
+  if (rain > 0.0) {
     // This texel's cell, and whether a drop lands in it this step: once a period (its phase the cell's own), and only
     // as often as the rain is hard. uDrop: the cell (m), the period (steps), the drop's radius (m) and its dent (m).
     vec2 world = uOrigin + (vUv - 0.5) * uSize;
@@ -117,7 +124,7 @@ void main() {
     float epoch = floor(t / uDrop.y);
     if (t - epoch * uDrop.y < 1.0) {
       vec3 q = rainHash(vec3(cell, epoch));
-      if (q.z < uRain) {
+      if (q.z < rain) {
         // Somewhere inside the cell, kept clear of its edges so the dent is whole.
         vec2 at = (cell + 0.5 + (q.xy - 0.5) * max(0.0, 1.0 - 2.0 * uDrop.z / uDrop.x)) * uDrop.x;
         float d = length(world - at);
@@ -205,6 +212,7 @@ export class RippleSim {
         uSrc: { value: this.sources }, uSrcFoam: { value: this.sourceFoam }, uCount: { value: 0 },
         uBox: { value: new Vector4() },
         uOrigin: { value: new Vector2() }, uRain: { value: 0 }, uRainStep: { value: 0 }, uDrop: { value: new Vector4() },
+        uRainEdge: { value: new Vector2(...RAIN_EDGE) },
       },
       blending: NoBlending,
       depthTest: false,
@@ -290,12 +298,12 @@ export class RippleSim {
     }
     u.uCount.value = count;
     (u.uBox.value as Vector4).set(x0, y0, x1, y1);
-    // The rain: a drop needs a texel and a bit to dent, and a coarse field's bigger drops dent deeper to show.
-    const radius = Math.max(RAIN.radius, 1.3 * dx);
+    // The rain: a drop needs a texel and a half to dent.
+    const radius = Math.max(RAIN.radius, 1.5 * dx);
     (u.uOrigin.value as Vector2).set(cx, cz);
     u.uRain.value = rings > 0 ? Math.min(1, rain) : 0;
     (u.uDrop.value as Vector4).set(RAIN.cell, 1 / (RAIN.rate * RAIN.cell * RAIN.cell * STEP), radius,
-      RAIN.dent * rings * Math.sqrt(radius / RAIN.radius));
+      RAIN.slope * Math.min(radius, RAIN.deepest) * rings);
 
     this.quad.material = this.stepMat;
     let first = true;

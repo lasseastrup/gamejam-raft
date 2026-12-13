@@ -184,6 +184,7 @@
       "tier": "high",
       "scenario": "drift",
       "seed": 4,
+      "weather": "clear",
       "hours": 10,
       "place": { "pos": [7.1, 6.8, -32.3], "target": [2.2, 0.1, -70.7], "fov": 55 },
       "ticks": 60,
@@ -194,6 +195,7 @@
       "tier": "high",
       "scenario": "drift",
       "seed": 1,
+      "weather": "clear",
       "hours": 10.5,
       "place": { "pos": [1, 6.8, -41.9], "target": [-9.7, 0.1, -78.9], "fov": 55 },
       "ticks": 60,
@@ -204,6 +206,7 @@
       "tier": "high",
       "scenario": "drift",
       "seed": 1,
+      "weather": "clear",
       "hours": 15,
       "place": { "pos": [-124, 5.2, -381.2], "target": [-156.8, -1.4, -401.1], "fov": 55 },
       "ticks": 60,
@@ -214,6 +217,7 @@
       "tier": "high",
       "scenario": "drift",
       "seed": 2,
+      "weather": "clear",
       "hours": 11,
       "place": { "pos": [-197.2, -0.3, -577.8], "target": [-228.9, -6.9, -598.4], "fov": 55 },
       "ticks": 60,
@@ -224,6 +228,7 @@
       "tier": "high",
       "scenario": "drift",
       "seed": 3,
+      "weather": "clear",
       "hours": 13,
       "place": { "pos": [205.7, 4, -633.6], "target": [226.7, -2.7, -666.4], "fov": 55 },
       "ticks": 60,
@@ -234,10 +239,67 @@
       "tier": "high",
       "scenario": "drift",
       "seed": 1,
+      "weather": "clear",
       "hours": 16,
       "place": { "pos": [-161, 3.8, -670.4], "target": [-144.5, -2.8, -705.3], "fov": 55 },
       "ticks": 60,
       "note": "red rock canyon: red walls in ledges, red sand, squat junipers, silty water"
+    },
+    {
+      "name": "rain-river",
+      "tier": "high",
+      "weather": "rain",
+      "hours": 12.5,
+      "camera": "follow",
+      "ticks": 400,
+      "note": "a downpour on the river: streaks, rings on the water, the land soaked under a grey deck"
+    },
+    {
+      "name": "fog-bank",
+      "tier": "high",
+      "weather": "fog",
+      "hours": 9.5,
+      "place": { "pos": [-3, 4.4, 5], "target": [2.2, 1.6, -69.8], "fov": 55 },
+      "ticks": 500,
+      "note": "a fog bank lying on the river ahead, the near water clear"
+    },
+    {
+      "name": "storm-dusk-flash",
+      "tier": "high",
+      "weather": "storm",
+      "hours": 19.4,
+      "place": { "pos": [-4, 4.4, -13], "target": [-18.7, 1.6, -87.6], "fov": 55 },
+      "ticks": 798,
+      "note": "the dusk storm a moment after a strike 550 m off: the deck lit toward it, rain on a headwind"
+    },
+    {
+      "name": "headwind-bank",
+      "tier": "high",
+      "weather": "headwind",
+      "hours": 12.0,
+      "camera": "bank",
+      "ticks": 400,
+      "note": "7 m/s up the river: trees and reeds bent upstream"
+    },
+    {
+      "name": "phone-rain",
+      "tier": "phone",
+      "device": "phone",
+      "weather": "rain",
+      "hours": 12.5,
+      "camera": "follow",
+      "ticks": 400,
+      "note": "phone tier in a downpour (1800 drops)"
+    },
+    {
+      "name": "phone-storm",
+      "tier": "phone",
+      "device": "phone",
+      "weather": "storm",
+      "hours": 19.3,
+      "camera": "follow",
+      "ticks": 798,
+      "note": "phone tier in the dusk storm, a moment after a strike"
     }
   ]
 }
