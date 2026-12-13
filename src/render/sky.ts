@@ -205,7 +205,7 @@ export class SkyRig {
       // The grey deck's light, worked out from the clear sky's on level ground (the night's too), and the sun or the
       // moon behind it.
       const clear = this.sunLight.clone().multiplyScalar(el).add(this.skyLight);
-      share = weatherLight(w, clear, this.skyLight, this.fogColor, this.deck);
+      share = weatherLight(w, clear, this.skyLight, this.fogColor, this.deck, this.night);
       this.sun.intensity *= share;
       this.sunLight.copy(this.sun.color).multiplyScalar(this.sun.intensity);
     }
@@ -242,6 +242,7 @@ export class SkyRig {
     const key = [
       hours, LOOK.turbidity, LOOK.rayleigh, LOOK.mie, LOOK.mieG, LOOK.cloudCoverage, LOOK.sun, LOOK.env, LOOK.bounce,
       LOOK.moon, LOOK.night, LOOK.stars, w.cover, w.grey, w.storm, LOOK.overcastSun, LOOK.overcastLight, LOOK.stormLight,
+      LOOK.stormNight,
     ].join(',');
     if (key !== this.bakedKey) {
       this.bakedKey = key;

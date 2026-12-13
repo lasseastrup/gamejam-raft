@@ -237,7 +237,12 @@ file's own constants:
   - level ground gets 34 % of a clear day's light (`overcastLight`), and 16 % in the storm (`stormLight`);
   - the grey keeps a quarter of the clear light's hue, so a grey dusk is still a dusk;
   - the exposure follows the grey light only as far as the eye adapts over the day (`exposureAdapt`), so a grey
-    day reads at about two thirds of a clear one's brightness and the storm at about half; a flash never moves it.
+    day reads at about two thirds of a clear one's brightness and the storm at about half; a flash never moves it;
+  - at night the deck covers the moon as it does the sun: its light, its shadows and its disc; the night sky's blue
+    gives way to the deck as it closes, and its stars go with any cloud. The night is already as dark as it can be
+    and still read, so after dark the storm's light comes 60 % of the way back to the grey's (`stormNight`): at 22:00
+    a rainy night reads as bright as a clear one in the lab, a stormy night at about four fifths of that, and a flash
+    lights it at least to a clear night's brightness.
 
   The sky's values move in 20 steps and hold a step until well past it, so the environment is re-baked a few times
   as a squall comes on, never every frame.

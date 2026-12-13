@@ -30,17 +30,20 @@ export const FLASH_COLOR = new Color(0.75, 0.85, 1).multiplyScalar(2.5);
 const lum = (c: Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 
 /**
- * What the weather does to the light, worked out from the clear sky's: the sun's share, the sky's light on level
- * ground and the horizon's colour, both in place, and the deck's colours for the shader. `level` is the clear day's
- * light on level ground (the sun's and the sky's), `warm` a colour whose hue a grey sky keeps a little of (the clear
- * sky's light: a grey dusk is still a dusk).
+ * What the weather does to the light, worked out from the clear sky's: the sun's share (the moon's at night), the
+ * sky's light on level ground and the horizon's colour, both in place, and the deck's colours for the shader. `level`
+ * is the clear sky's light on level ground (the sun's or the moon's, and the sky's); a grey sky keeps a little of
+ * `skyLight`'s hue (a grey dusk is still a dusk); `night` is how far into the night it is (0 by day, night.ts).
  */
-export function weatherLight(w: Readonly<SkyWeather>, level: Color, skyLight: Color, horizon: Color, deck: { zenith: Color; horizon: Color }): number {
+export function weatherLight(w: Readonly<SkyWeather>, level: Color, skyLight: Color, horizon: Color, deck: { zenith: Color; horizon: Color }, night = 0): number {
   const total = lum(level);
+  // The storm's heavy underside darkens the day; the night is already as dark as it can be and still read (night.ts),
+  // so after dark the storm's light comes most of the way back to the grey sky's.
+  const stormLight = LOOK.stormLight + (LOOK.overcastLight - LOOK.stormLight) * LOOK.stormNight * night;
   // The grey sky's mean radiance: its light on level ground over π, keeping a quarter of the clear light's hue.
   const hue = new Color().copy(skyLight).multiplyScalar(1 / Math.max(1e-6, lum(skyLight)));
   const grey = new Color().copy(GREY_TINT).lerp(hue, 0.25).multiplyScalar((total * LOOK.overcastLight) / Math.PI);
-  const storm = new Color().copy(STORM_TINT).lerp(hue, 0.15).multiplyScalar((total * LOOK.stormLight) / Math.PI);
+  const storm = new Color().copy(STORM_TINT).lerp(hue, 0.15).multiplyScalar((total * stormLight) / Math.PI);
   const mean = grey.lerp(storm, w.storm);
   deck.zenith.copy(mean).multiplyScalar(ZENITH);
   deck.horizon.copy(mean).multiplyScalar(HORIZON);
