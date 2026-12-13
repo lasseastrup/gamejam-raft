@@ -1,5 +1,6 @@
-// Settings (docs/GAME-DESIGN.md §8): sound (mute and four volumes), graphics (the quality tier and the control
-// hints) and controls (two keys per action, one gamepad button per action, back to the defaults). Everything is kept
+// Settings (docs/GAME-DESIGN.md §8): sound (mute and five volumes), graphics (the quality tier, the shake and hit-stop,
+// and the control hints) and controls (the rumble, two keys per action, one gamepad button per action, back to the
+// defaults). Everything is kept
 // in the save (src/game/save.ts) the moment it changes. Tabs switch with LB and RB; sliders and choices move with left
 // and right; a binding listens for the next key or button (Esc or Start cancels).
 import {
@@ -21,6 +22,7 @@ const TABS: readonly { id: Tab; name: string; icon: string }[] = [
 ];
 const VOLUMES: readonly { key: keyof Volumes; name: string; note: string }[] = [
   { key: 'master', name: 'Volume', note: 'Everything' },
+  { key: 'music', name: 'Music', note: 'Strings and a soft pad, played as the river goes' },
   { key: 'water', name: 'The river', note: 'Water, rapids and falls' },
   { key: 'effects', name: 'Effects', note: 'Splashes, knocks, the raft and the bear' },
   { key: 'ui', name: 'Menus', note: 'Clicks and chimes' },
@@ -229,6 +231,11 @@ export class SettingsScreen {
       p.textContent = `?quality=${tiers.url} in the address wins over this setting.`;
       panel.append(p);
     }
+    const still = reducedMotion();
+    panel.append(this.toggleRow('Screen shake and hit-stop', still ? 'Off while this device asks for reduced motion'
+      : 'The camera jolts, and the picture holds a moment, on a big knock', s.shake, (on) => save.update((d) => {
+      d.settings.shake = on;
+    })));
     panel.append(this.toggleRow('Control hints', 'What the keys or buttons do, under the river strip', s.hints, (on) => save.update((d) => {
       d.settings.hints = on;
     })));
@@ -247,6 +254,10 @@ export class SettingsScreen {
     const focused = (document.activeElement as HTMLElement | null)?.dataset?.bind;
     const s = this.ctx.save.data.settings;
     panel.replaceChildren();
+    panel.append(this.toggleRow('Vibration', 'A gamepad rumbles, and a phone buzzes, on big knocks and catches', s.vibration,
+      (on) => this.ctx.save.update((d) => {
+        d.settings.vibration = on;
+      })));
     panel.append(subhead(ICONS.keyboard, 'Keyboard'));
     for (const a of ACTIONS) {
       const row = settingRow(ACTION_NAMES[a], '');
@@ -401,6 +412,11 @@ export class SettingsScreen {
     row.append(t);
     return row;
   }
+}
+
+/** The system asks for reduced motion: the shake and the hit-stop stay off whatever the setting says. */
+export function reducedMotion(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 function settingRow(name: string, note: string): HTMLDivElement {

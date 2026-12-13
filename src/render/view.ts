@@ -221,8 +221,12 @@ export class View {
     this.pipeline.timer.enabled = on;
   }
 
-  /** Draws the world `alpha` of the way from `prev` to `next`. `time` is seconds of game time, for the water's motion. */
-  render(prev: Snapshot, next: Snapshot, alpha: number, dt: number, time: number): void {
+  /**
+   * Draws the world `alpha` of the way from `prev` to `next`. `time` is seconds of game time, for the water's motion;
+   * `dt` the real seconds since the last frame, in which game time ran at `rate` of real time (0 in the page's
+   * hit-stop, which holds the picture still: src/game/loop.ts).
+   */
+  render(prev: Snapshot, next: Snapshot, alpha: number, dt: number, time: number, rate = 1): void {
     const started = performance.now();
     this.renderer.info.reset();
     const a = MathUtils.clamp(alpha, 0, 1);
@@ -236,7 +240,7 @@ export class View {
     this.raft.group.position.copy(this.p);
     this.raft.group.quaternion.copy(this.q);
     this.raft.group.updateMatrixWorld();
-    this.drawBear(prev, next, a, dt);
+    this.drawBear(prev, next, a, dt * rate);
 
     let dy = next.viewYaw - prev.viewYaw;
     if (dy > Math.PI) dy -= 2 * Math.PI;
@@ -259,6 +263,7 @@ export class View {
       }
       this.rig.focus.copy(this.freeFocus);
     } else {
+      this.rig.still = rate === 0;
       this.rig.update(this.target, yaw, aspect, prev, next, a);
     }
     // The wakes step on game time, so a paused game holds them still and a sped-up one runs them faster.

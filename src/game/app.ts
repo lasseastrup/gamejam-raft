@@ -15,10 +15,11 @@ import { RunScreens } from '../ui/screens.ts';
 import { StampBook } from '../ui/stampbook.ts';
 import { bankRun, ownedUnlocks } from '../ui/stamps.ts';
 import { summaryBlock } from '../ui/summary.ts';
-import { keycap, SettingsScreen } from '../ui/settings.ts';
+import { keycap, reducedMotion, SettingsScreen } from '../ui/settings.ts';
 import { randomSeed, TitleScreen } from '../ui/title.ts';
 import { actionOfKey } from './bindings.ts';
 import type { Game } from './game.ts';
+import { Haptics } from './haptics.ts';
 import { firstPad, type Input, type InputDevice, isTyping, padMask } from './input.ts';
 import { install, installed, installHelp, setupInstall } from './install.ts';
 import type { Params } from './params.ts';
@@ -70,6 +71,7 @@ export class App {
   private readonly loading: Loading;
   private readonly river: RiverSound;
   private readonly cues: Cues;
+  private readonly haptics = new Haptics();
   /** The next run keeps this river (the address set it, or the player typed it) rather than rolling a new one. */
   private seedFixed: boolean;
   private busy = false;
@@ -157,6 +159,10 @@ export class App {
       this.runScreens.answer(this.game.sentChoice, snap.post, sim.events);
     };
     this.game.onFrame = (dt) => this.frame(dt);
+    // The rumble answers the player's own run only: a bot's or a replay's knocks are not in their hands.
+    this.game.juice.onBeat = (beat) => {
+      if (this.playersRun()) this.haptics.play(beat, this.input.device, performance.now());
+    };
   }
 
   /** After the first run is built: the title, or straight into the run. */
@@ -308,6 +314,11 @@ export class App {
   private apply(data: SaveData): void {
     const s = data.settings;
     this.audio.setVolumes(s.volume, s.muted);
+    // The shake and the hit-stop go together, and stay off while the system asks for reduced motion.
+    const motion = s.shake && !reducedMotion();
+    this.game.view.rig.shakeScale = motion ? 1 : 0;
+    this.game.juice.motion = motion;
+    this.haptics.enabled = s.vibration;
     this.hud.setMuted(s.muted);
     this.hud.hints = s.hints;
     this.input.keys = s.keys;

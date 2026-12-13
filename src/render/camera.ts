@@ -127,7 +127,8 @@ function halfDiagonal(cells: Snapshot['raft']['cells']): number {
   return 0.5 * Math.hypot(x1 - x0 + CELL.size, z1 - z0 + CELL.size);
 }
 
-function hitTrauma(e: SimEvent): number {
+/** A hit's size, 0 to 1, as the camera feels it (the page's hit-stop and rumble go by it too: src/game/juice.ts). */
+export function hitTrauma(e: SimEvent): number {
   return clamp01(((e.speed as number) - SHAKE.hitFrom) / (SHAKE.hitFull - SHAKE.hitFrom));
 }
 
@@ -136,8 +137,10 @@ export class CameraRig {
   mode: CameraMode = 'follow';
   /** The point the camera frames: the raft at water level, smoothed, leaning toward the work or the bear. */
   readonly focus = new Vector3();
-  /** 0 to 1: how much the shake shows. The page sets 0 for prefers-reduced-motion; a setting may change it. */
+  /** 0 to 1: how much the shake shows. The page sets 0 for prefers-reduced-motion and for the setting that turns it off. */
   shakeScale = 1;
+  /** The page holds the picture (its hit-stop): the shake waits for it, and starts as the clock does. */
+  still = false;
   /** m from the camera to the raft, in the river framing (0 in the tools' framings): trees nearer than about half that thin out. */
   fadeDistance = 0;
   /** The bear's middle in the camera's view space (xyz) and the see-through radius round the line to it (w, m; 0: off). */
@@ -424,6 +427,7 @@ export class CameraRig {
       this.trauma = 0;
       return;
     }
+    if (this.still) return;
     const k = this.trauma * this.trauma * this.shakeScale;
     if (k <= 1e-4) return;
     // Smooth noise of the sim's clock: a few incommensurate waves, so it never repeats visibly.

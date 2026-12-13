@@ -86,7 +86,7 @@ export class AudioEngine {
   private readonly lastVariant = new Map<string, number>();
   private voices = 0;
   private readonly maxVoices: number;
-  private volumes: Volumes = { master: 0.8, water: 0.8, effects: 0.9, ui: 0.7 };
+  private volumes: Volumes = { master: 0.8, water: 0.8, effects: 0.9, ui: 0.7, music: 0.5 };
   private muted = false;
   private duck = { water: 1, effects: 1 };
   /** What making the sounds cost on this device, in ms: the menus' (in the unlocking press), all, the longest job. */
