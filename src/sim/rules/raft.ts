@@ -61,6 +61,29 @@ export const TILLER = {
   swingRate: 6,
 } as const;
 
+/**
+ * Point to steer: the page's assist at the tiller (src/game/steer.ts; Settings > Controls > Tiller, the default;
+ * docs/GAME-DESIGN.md §3). The stick says where to go as the player sees it on the screen, and the page turns that
+ * into the tiller's own stick (x turns, y rows) before the sim sees it, so the sim, the bots and the replays never
+ * know. The raft turns toward the stick: `turn` of the stick per radian it is off, less `damp` per rad/s it already
+ * turns that way, so it settles on the heading rather than swinging past it; a stick shorter than `turnFull` turns
+ * it less hard, in step. It rows with the stick's length: in full within `rowFull` degrees of the heading, less
+ * further off, not at all from `rowNone`, and only with what the turn leaves of the stick. Pulled down the screen
+ * more than `backFrom` degrees from straight up (until it comes back within `backUntil`), the stick back-rows
+ * instead, the stern turned toward it, unless the bow is the nearer end. A stick shorter than `dead` lets the oar
+ * be, as a released one.
+ */
+export const STEER = {
+  dead: 0.05,
+  turn: 3.5,
+  damp: 1.4,
+  turnFull: 0.5,
+  rowFull: 15,
+  rowNone: 75,
+  backFrom: 115,
+  backUntil: 95,
+} as const;
+
 export const BODY = {
   /** The water does the damping (HYDRO); this little only keeps a spin from running on in the air. */
   linearDamping: 0,

@@ -86,14 +86,27 @@ a package in mid-air.
 | **Use** | Take or leave a station: the **tiller**; at the **mast** set or strike the sail, at the **anchor** drop it or haul it up. Also tie up to and cast off from a dock post. |
 
 **The tiller** is a stern sweep oar, not a rudder. A raft drifting at the river's speed has no water flowing past a
-rudder, so a rudder could not steer it, but a sculled oar can. At the tiller:
+rudder, so a rudder could not steer it, but a sculled oar can. The oar does three things:
 
-- left/right pushes the stern sideways and turns the raft;
-- forward rows ahead;
-- back back-rows. Rafters do this to slow down against the current, which buys time before a hazard and is how
+- swept sideways it pushes the stern and turns the raft;
+- sculled it rows ahead;
+- or back-rows. Rafters do this to slow down against the current, which buys time before a hazard and is how
   you stop at a dock.
 
 Turning authority falls as the raft grows, and a bigger blade (an upgrade) wins it back.
+
+**Point to steer** (Settings > Controls > Tiller, the default): at the tiller the stick says where to go, as the
+screen shows it, and the raft turns that way and rows there. It rows harder the further the stick is pushed and the
+nearer the raft faces the way, so it turns first and then rows; it eases its turn as it comes round, so it settles
+on the heading instead of swinging past. Pulled down the screen, the stick back-rows with the stern turned toward it
+(down and to a side is a back-ferry), unless the raft already faces that way, when it rows straight there. Let go,
+the bear holds the oar still in line. **Classic** gives the oar the stick as it is, in the raft's own frame: left and
+right turn the raft, up rows ahead, down back-rows. Point to steer is the page's (`src/game/steer.ts`, numbers in
+`STEER`, `src/sim/rules/raft.ts`): it turns the player's stick into the classic one before the sim sees it, so the
+sim, the bots and the replays are the same in both. It turns the starter raft a quarter turn to within 15° of the
+stick in about 2.8 s, within 5° by 3.3 s, swinging past by under 1°; the 5 × 6 raft takes about 4.8 s and swings
+past by 2°. A perfectly timed classic turn, full stick and then full back, is no quicker: the assist makes the turn
+easy, not faster.
 
 **How the oar works** (`src/sim/raft/tiller.ts`, numbers in `TILLER`, `src/sim/rules/raft.ts`). The oar pivots on a
 post on the stern edge, and its blade sits 2.2 m behind the stern, 0.55 m under the deck. The only thing that moves
@@ -102,7 +115,8 @@ the stern and turns the raft about its centre of mass, and a bigger, heavier raf
 stroke. The bear sweeps the blade at up to 3 m/s and pushes with at most 2,400 N. The push is the blade's drag at
 the speed the blade then moves through the water, so once the stern slides that fast there is nothing left to push.
 Held still in line, the blade holds the stern from sliding, like a keel. Its share above the water pushes nothing.
-The stick works in the raft's own frame: right turns it clockwise seen from above, and up rows toward the bow. A
+The oar's own stick (classic's, and what point to steer makes) works in the raft's own frame: right turns it
+clockwise seen from above, and up rows toward the bow. A
 real bear is several times as strong as a rower; this one is tuned for play. Measured on the sample river:
 
 | Raft | Turned in 2 s at full stick | Fastest turn |
@@ -666,13 +680,15 @@ long jump, Crouch in the air the ground pound, Grab in the air the dive ([BEAR �
 | Grab / place / drop; in the air, dive | E | X | Grab button |
 | Throw: hold to aim, release to throw | F | RT | Throw button: hold, drag to adjust, release |
 | Use: tiller, dock post, anchor | Q | B | Use button, shown only near a station or post |
-| At the tiller: turn / row / back-row; let go | A, D / W / S; Q or Space | left stick; B or A | the stick; Use or Jump |
+| At the tiller: point where to go (classic: turn / row / back-row); let go | WASD / arrows; Q or Space | left stick; B or A | the stick; Use or Jump |
 | Pause | Esc | Start | Pause button |
 | Sound on and off | M | | Sound button |
 
 Keyboard directions blend over 0.13 s, as Featherless's do, so turning with keys is smooth rather than snapping
-between eight directions. The touch buttons sit in a thumb arc on the right, and every input kind produces the same
-`InputFrame`, so the sim cannot tell them apart.
+between eight directions. At the tiller the stick (or the keys) points where the raft should go, as the screen
+shows it ([§3](#3-on-the-raft-a-playful-bear), point to steer); Settings > Controls > Tiller sets it to classic,
+where left and right turn the raft and up and down row and back-row, the raft's own way. The touch buttons sit in a
+thumb arc on the right, and every input kind produces the same `InputFrame`, so the sim cannot tell them apart.
 
 **Rebinding.** Settings > Controls rebinds every action: two keys each on the keyboard, one button each on a
 gamepad (pressing a button another action has swaps the two). Esc, Enter, Tab, backquote and the system keys keep

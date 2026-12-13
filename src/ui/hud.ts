@@ -8,6 +8,7 @@ import type { Outcome } from '../sim/sim.ts';
 import { LIVE } from '../sim/rules/cargo.ts';
 import type { Action } from '../game/bindings.ts';
 import type { InputDevice } from '../game/input.ts';
+import type { TillerMode } from '../game/steer.ts';
 import { BEAR, ICONS, MARKS, POSTMARK } from './art.ts';
 import { type Course, courseOf, type RunInfo } from './course.ts';
 import type { MenuNav, Screen } from './nav.ts';
@@ -91,6 +92,8 @@ export class Hud {
   endExtra: ((obs: Observation) => HTMLElement | null) | null = null;
   device: InputDevice = 'keyboard';
   hints = true;
+  /** How the stick works the tiller (Settings > Controls), for its hint. */
+  tiller: TillerMode = 'point';
   readonly pauseScreen: Screen;
   readonly endScreen: Screen;
   private readonly strip: HTMLDivElement;
@@ -277,7 +280,10 @@ export class Hud {
   private hintFor(obs: Observation): string {
     const g = (a: Action) => this.glyph(a);
     const bear = obs.bear;
-    if (bear.steering) return `At the tiller: left and right turn, up rows, down back-rows · Use${g('use')} lets go`;
+    if (bear.steering) {
+      const how = this.tiller === 'point' ? 'point where to go' : 'left and right turn, up rows, down back-rows';
+      return `At the tiller: ${how} · Use${g('use')} lets go`;
+    }
     if (bear.canClimb) return `Jump${g('jump')} climbs out`;
     if (bear.swimming) return 'Swim back to the raft and jump by its edge';
     // A piece to build in: its ghost on the raft says where it would go.

@@ -10,6 +10,7 @@ import type { Hud } from '../ui/hud.ts';
 import type { Input } from './input.ts';
 import { Juice } from './juice.ts';
 import { Loop } from './loop.ts';
+import { PointSteer, type TillerMode } from './steer.ts';
 
 export interface RunSetup {
   seed: number;
@@ -44,6 +45,13 @@ export class Game {
   weather: string | null = null;
   /** Set by ?record: the end card offers the replay. */
   offerReplay = false;
+  /**
+   * How the player's stick works the tiller (Settings > Controls): 'point' steers toward where it points (steer.ts),
+   * 'classic' hands it to the oar as it is. Only the player's own input: a bot, a replay and a tool's frames are sent
+   * as they are, unless a tool asks (window.__game.step's `point`).
+   */
+  tiller: TillerMode = 'point';
+  private readonly steer = new PointSteer();
   /** The sim's rules as the debug menu has them, where they differ from the code (by path): a run on them is tuned. */
   private tuning: Record<string, number | boolean> = {};
   private bot: Bot | null = null;
@@ -104,6 +112,7 @@ export class Game {
     this.bot = !replay && setup.bot ? createBot(setup.bot, seed) : null;
     this.driver = replay ? 'replay' : this.bot ? 'bot' : 'player';
     this.held = null;
+    this.steer.reset();
     this.choices.length = 0;
     this.sentChoice = CHOICE.NONE;
     this.skyHour = -1;
@@ -138,12 +147,15 @@ export class Game {
     this.held = { input, ticks };
   }
 
-  /** One tick: pick the input, record it, step. */
-  tick(input?: InputFrame): void {
+  /**
+   * One tick: pick the input, record it, step. A tool's `input` goes as it is, or with `point` as the player's stick
+   * would in point-to-steer.
+   */
+  tick(input?: InputFrame, point = false): void {
     const sim = this.sim;
     if (!sim || sim.outcome) return;
     let frame: InputFrame;
-    if (input) frame = input;
+    if (input) frame = point ? this.pointed(input) : input;
     else if (this.held && this.held.ticks > 0) {
       frame = this.held.input;
       if (--this.held.ticks === 0) this.held = null;
@@ -155,7 +167,9 @@ export class Game {
       if (this.next?.post.board) frame = { ...NEUTRAL };
       const choice = this.choices.shift();
       if (choice !== undefined) frame = { ...frame, choice };
+      if (this.tiller === 'point') frame = this.pointed(frame);
     }
+    // What the sim gets is what is recorded: a replay plays the assist's frames back without it.
     this.recorder?.push(frame);
     this.sentChoice = frame.choice ?? CHOICE.NONE;
     const t0 = performance.now();
@@ -170,6 +184,11 @@ export class Game {
     this.view.ticked(prev, next);
     this.onTick?.(sim, this.next);
     if (sim.outcome) this.onEnd();
+  }
+
+  /** `frame` steered toward where its stick points while the bear is at the oar (steer.ts), by the last snapshots. */
+  private pointed(frame: InputFrame): InputFrame {
+    return this.prev && this.next ? this.steer.frame(frame, this.prev, this.next) : frame;
   }
 
   private onEnd(): void {

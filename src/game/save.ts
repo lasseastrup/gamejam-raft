@@ -7,6 +7,7 @@ import type { QualityTier } from '../render/quality.ts';
 import {
   ACTIONS, copyKeys, DEFAULT_KEYS, DEFAULT_PAD, type KeyBindings, PAD_ACTIONS, PAD_BINDABLE, type PadBindings,
 } from './bindings.ts';
+import { TILLER_MODES, type TillerMode } from './steer.ts';
 
 /** 2: postcards and the day's river's best (version 1 had neither). */
 export const SAVE_VERSION = 2;
@@ -41,6 +42,11 @@ export interface Settings {
   shake: boolean;
   /** The rumble on knocks and catches: a gamepad's, or a phone's buzz (src/game/haptics.ts). */
   vibration: boolean;
+  /**
+   * How the stick works the tiller: 'point', where to go (src/game/steer.ts), or 'classic', left and right turn and up
+   * and down row. A save from before it had the choice starts on 'point'.
+   */
+  tiller: TillerMode;
 }
 
 export interface Records {
@@ -96,6 +102,7 @@ export function defaultSave(): SaveData {
       hints: true,
       shake: true,
       vibration: true,
+      tiller: 'point',
     },
     records: { bestDistance: 0, bestHaul: 0, runs: 0, finished: 0 },
     stamps: 0,
@@ -151,6 +158,7 @@ export function migrate(raw: unknown): SaveData {
   o.hints = bool(s.hints, o.hints);
   o.shake = bool(s.shake, o.shake);
   o.vibration = bool(s.vibration, o.vibration);
+  if (typeof s.tiller === 'string' && (TILLER_MODES as readonly string[]).includes(s.tiller)) o.tiller = s.tiller as TillerMode;
   if (isObject(s.keys)) {
     const keys = s.keys;
     for (const a of ACTIONS) {

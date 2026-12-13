@@ -1,6 +1,6 @@
 // Settings (docs/GAME-DESIGN.md §8): sound (mute and five volumes), graphics (the quality tier, the shake and hit-stop,
-// and the control hints) and controls (the rumble, two keys per action, one gamepad button per action, back to the
-// defaults). Everything is kept
+// and the control hints) and controls (how the stick works the tiller, the rumble, two keys per action, one gamepad
+// button per action, back to the defaults). Everything is kept
 // in the save (src/game/save.ts) the moment it changes. Tabs switch with LB and RB; sliders and choices move with left
 // and right; a binding listens for the next key or button (Esc or Start cancels).
 import {
@@ -9,6 +9,7 @@ import {
 } from '../game/bindings.ts';
 import type { Input, InputDevice } from '../game/input.ts';
 import { QUALITY_SETTINGS, type QualitySetting, type SaveStore, type Volumes } from '../game/save.ts';
+import { TILLER_MODES, type TillerMode } from '../game/steer.ts';
 import type { QualityTier } from '../render/quality.ts';
 import { ICONS } from './art.ts';
 import { iconButton, textButton } from './hud.ts';
@@ -28,6 +29,10 @@ const VOLUMES: readonly { key: keyof Volumes; name: string; note: string }[] = [
   { key: 'ui', name: 'Menus', note: 'Clicks and chimes' },
 ];
 const QUALITY_NAMES: Record<QualitySetting, string> = { auto: 'Auto', phone: 'Phone', medium: 'Medium', high: 'High' };
+const TILLER_NAMES: Record<TillerMode, { name: string; note: string }> = {
+  point: { name: 'Point to steer', note: 'The raft turns to where the stick points and rows there; pulled back, it rows backward' },
+  classic: { name: 'Classic', note: 'Left and right turn the raft, up rows it forward, down rows it backward' },
+};
 
 export interface SettingsContext {
   save: SaveStore;
@@ -254,6 +259,7 @@ export class SettingsScreen {
     const focused = (document.activeElement as HTMLElement | null)?.dataset?.bind;
     const s = this.ctx.save.data.settings;
     panel.replaceChildren();
+    panel.append(this.tillerRow(s.tiller));
     panel.append(this.toggleRow('Vibration', 'A gamepad rumbles, and a phone buzzes, on big knocks and catches', s.vibration,
       (on) => this.ctx.save.update((d) => {
         d.settings.vibration = on;
@@ -294,6 +300,35 @@ export class SettingsScreen {
     panel.append(this.note, actions);
     if (focused) this.ctx.nav.focus(panel.querySelector<HTMLElement>(`[data-bind="${focused}"]`));
     else this.ctx.nav.refresh();
+  }
+
+  /** How the stick works the tiller (src/game/steer.ts): a choice of two, its note saying what the chosen one does. */
+  private tillerRow(mode: TillerMode): HTMLDivElement {
+    const row = settingRow('Tiller', TILLER_NAMES[mode].note);
+    const choices = document.createElement('div');
+    choices.className = 'choices';
+    choices.setAttribute('role', 'radiogroup');
+    choices.setAttribute('aria-label', 'Tiller');
+    for (const m of TILLER_MODES) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'choice';
+      b.textContent = TILLER_NAMES[m].name;
+      b.dataset.tiller = m;
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(mode === m));
+      b.dataset.sound = 'toggle';
+      b.addEventListener('click', () => {
+        this.ctx.save.update((d) => {
+          d.settings.tiller = m;
+        });
+        this.renderControls();
+        this.ctx.nav.focus(this.panels.get('controls')!.querySelector<HTMLElement>(`.choice[data-tiller="${m}"]`));
+      });
+      choices.append(b);
+    }
+    row.append(choices);
+    return row;
   }
 
   private bindButton(id: string, text: string, empty: boolean): HTMLButtonElement {
