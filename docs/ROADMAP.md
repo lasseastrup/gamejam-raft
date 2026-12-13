@@ -10,9 +10,9 @@ milestone starts or ends.
 | M2 | The bear | built 2026-12-12 and merged into main: the bear built and checked, its animation runtime, the playground, the debug menu and filmstrips, and the controller (`src/sim/bear`). Still to do: the owner gate (see below); the playground and films run on the real controller since M3b |
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
 | M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main; then the rigged bear in the game, every run starting at the post office with the raft built by hand, the debug menu in the game, and the playground on the real controller; the river camera and the view's yaw built, and streaming chunks measured and not needed yet (see below). Still to do: the done-when playtests with all of it together |
-| M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass; contracts, deliveries, mooring, the landing's counter (boons, shop, contracts), the summary, stamps and unlocks, and the courier bot, whose harbour rate (83 %) is above its band (see below) |
+| M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass; contracts, deliveries, mooring, the landing's counter (boons, shop, contracts), the summary, stamps and unlocks, and the courier bot, whose harbour rate (83 %) is above its band; the run's boards, the ledger and the postcard restyled, with the stamp book (see below) |
 | M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes; five stretches, common forks and the night, merged into main; the courier reaches the harbour on 61 %, a point above its band (see below); heavy, perishable, live and express packages and 22 boons (see below) |
-| M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play (see below); a real phone still to check |
+| M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play, the stamp book, a pause on the run's boards for touch (see below); a real phone still to check |
 
 After M0, M1, M2 and M3a can run at the same time, each in its own branch, because each owns its own folders:
 M1 `src/render/water/` and `dev/water.html`, M2 `art/bear/`, `src/sim/bear/`, `src/render/bear/` and
@@ -441,6 +441,29 @@ courier fares nearly as the helmsman does, and the band waits on harder rivers (
 (the game agent's slipway), heavy, perishable, live and express packages, the courier catching driftwood and
 patching holes, and floating crates.
 
+**Progress (2026-12-12): the run's screens restyled.** The boards, the ledger and the postcard now have the look of
+[LOOK §9](LOOK.md#9-the-interface). A board has a head (its icon, the clock and the coins, a pause button), a body
+that scrolls on its own and Done fixed in a foot; a landing's counter is two columns from 640 px. Its rows are paper
+buttons with an icon, a price and a state chip, green once taken or bought. A press is answered once the sim has had
+it (`ui/answer.ts`): the coin only for a purchase the next snapshot shows (it rang on the press before, refused or
+not), the select sound for a contract taken or a boon picked, back for a contract put back, and for a refusal the back
+sound, a shake and the reason over the foot for 3.5 s ("No room on the deck", "Not enough coins for the barrel"): the
+sim's own words, or where it gives none, worked out from the offer, the coins and the deck. Rows the sim would refuse
+stay pressable, faded, so it can say why. Start and Esc pause over a board and come back to it, and the head's pause
+button does the same for a finger, so a touch player can stop the clock at a landing's counter too. The ledger is a
+glass card in the corner on a desktop and one line under the distance on a phone. The postcard fits the screen (two
+columns from 640 px, the summary scrolling where it is narrow) and opens its summary with the run's stamps, which drop
+in 0.45 s after it shows and land with the coin's ring at 560 ms (it rang at the end itself before, over the end's
+tune), then the river strip in the HUD's look and the deliveries. Unlocks are bought in the stamp book
+([DECISIONS](DECISIONS.md#interface-sound-and-installing-2026-12-12-m4-and-m6)), off the title (a Stamps button with
+the count) and the postcard. A delivery rings the coin, brighter for the basket. The strip's post office mark stands
+before its start, clear of the bear's marker, and the title's Install button no longer shows when hidden.
+`dev/hud.html` has the boards (`board-office`, `board-landing`, `board-refused`) and the stamp book, takes the touch
+look on a touch screen, and no longer stops with an error on the screens without a board (its stand-in bear lacked the
+`grabbables` the hints now read). `ui/answer.test.ts` checks the answers on real boards (the post office, a landing)
+and the refusals' words. Before and after pictures on a desktop (1280 × 720), an emulated phone (390 × 844) and the
+phone on its side (844 × 390); not yet on a real phone, and no sound was listened to.
+
 **Owner gate: a full run is fun.**
 
 ### M5: Roguelike variety
@@ -524,7 +547,7 @@ red ribbon, a crate with a head for each chicken in it) and loose chickens as sm
 flap; a package is one mesh, its paints texels of a palette texture, so cargo costs fewer draw calls (the emulated
 phone: 140 draws and 210 k triangles with every new package aboard). Five scenarios (`heavy-moor`, `perishable`,
 `chickens`, `express-late`, `menagerie`), 29 tests, two gallery shots (30 in all, with the night's two).
-SIM_VERSION 22. Still to come: the boards, the ledger and the summary naming the new kinds and showing a perishable's
+SIM_VERSION 23. Still to come: the boards, the ledger and the summary naming the new kinds and showing a perishable's
 worth and an express package's metres left (`src/ui/packages.ts` has the words, for once the reworked run screens
 are in).
 
@@ -556,6 +579,10 @@ installs to a home screen as Triband-gamejam does: a manifest, icons drawn from 
 (about 6 MB) so it opens offline under any base path; iOS gets the Share, Add to Home Screen steps in Settings.
 `dev/hud.html` shows every state. Not yet checked: a real phone (the install prompt on Android, Safari's add to
 home screen, sound unlocking on iOS) and offline play on the deployed Pages build.
+
+**Progress (2026-12-12): the stamp book and touch on the boards.** The stamp book opens from the title and the
+postcard, the run's boards have a pause button a finger can reach, and menus, stamps and shakes keep still where the
+player asks for reduced motion ([M4](#m4-the-first-playable-loop) has the rest).
 
 **Owner gate: the prototype proves the vision.**
 

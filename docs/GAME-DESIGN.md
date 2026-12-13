@@ -473,11 +473,13 @@ an unlock named here must be bought before the boon is offered):
   there is a daily seed.
 
 **Built (M4):** the 8 boons above (Tailwind is offered only once sails exist; Lucky Current adds driftwood, as there
-are no crates yet), stamps by the rules above, and 6 unlocks bought with them on the run's summary: Piggy Bank (10
-stamps, 10 more starting coins), Busy Board (15, one more contract on every board), Cooper (20, barrels in the
-shops), Big Pile (30, two more logs and a barrel on the starter pile), Smithy (40, bumpers and lanterns in the
-shops) and Otter Lore (60, the Double Lash and Lucky Current boons). The summary shows deliveries and pay, the river
-as a strip with where the run ended, and the stamps; the save keeps stamps and unlocks.
+are no crates yet), stamps by the rules above, and 6 unlocks bought with them in the stamp book, which opens from the
+title and from the run's postcard: Piggy Bank (10 stamps, 10 more starting coins), Busy Board (15, one more contract
+on every board), Cooper (20, barrels in the shops), Big Pile (30, two more logs and a barrel on the starter pile),
+Smithy (40, bumpers and lanterns in the shops) and Otter Lore (60, the Double Lash and Lucky Current boons). The
+summary on the postcard shows the stamps the run earned, line by line, and the next unlock with how far the stamps go
+toward it, then deliveries and pay and the river as a strip with where the run ended; it buys nothing itself. The
+save keeps stamps and unlocks.
 
 **Built (M5):** the 14 boons after Lucky Current in the table, each with a test in `src/sim/post/packages.test.ts`,
 and three more unlocks that bring six of them: Cold Larder (25 stamps: Ice Box and Hen Whisperer), Counting House

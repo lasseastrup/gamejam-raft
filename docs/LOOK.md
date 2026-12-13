@@ -321,7 +321,9 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   splinters on hits.
 - **Impact feedback.** A short hit-stop and camera shake on big hits. The shake is built (M3b, a trauma model fed
   by the sim's hits, [GAME-DESIGN §9](GAME-DESIGN.md#9-camera)); the hit-stop is not.
-- **Rewards.** A slow-motion beat on a basket throw, coins popping, a stamp thump on each delivery.
+- **Rewards.** A slow-motion beat on a basket throw, coins popping, a stamp thump on each delivery. Built so far: the
+  coin's ring on a delivery (brighter for the basket), on a purchase once the sim has made it, and as the postcard's
+  stamps land; the stamp's thump on an unlock bought.
 - **Water sound** sells the water:
   - separate layers for calm water, a fast current, rapids and falls, crossfaded by distance and turbulence;
   - wood creaks, splashes, paws on wood;
@@ -442,12 +444,36 @@ who delivers the post. `src/ui/style.css` holds it; `dev/hud.html` shows every s
 - **The postal theme.** The logo is a stamp (perforated edge, the bear in a hard hat over the river); a run ends on a
   postcard with a postmark: ARRIVED in green, LATE or STUCK in amber, SUNK, WRECKED, TIPPED or LOST in red. Records
   and stamps are written as a post office would.
+- **The run's boards** (the post office's contracts, a landing's counter) are paper cards in three parts: a head with
+  a teal tile (the office or the shop), the title, the clock and the coins as chips, and a round pause button at its
+  far end; a body that scrolls on its own; and Done fixed in a foot, always in reach. From 640 px wide a landing's
+  counter is two columns: the boon and the shop, then the contracts. Each pick is a paper row that presses down: an
+  icon tile, the thing in bold with a line under it, and on the right an amber price chip or a state chip. Taken,
+  bought and picked rows turn green with a tick (under 560 px only the tick shows); a row that can't be had now is
+  faded but still pressable. A refused pick shakes its row, and a red tag over the foot says why for 3.5 s ("No room
+  on the deck", "Not enough coins for the barrel").
+- **The ledger** shows the run's clock (amber from dusk, blue after dark), the coins, "tied up" while moored, and what
+  is owed where (up to five, metres to go). On a desktop it is a glass card in the top-left corner, as wide as the
+  room left of the strip and its post office mark. On a phone held upright it is one line under the distance and the
+  round buttons (the clock, the coins, how many to deliver and how far the next is) and the hint moves below it; on a
+  phone on its side it keeps to the corner with its list folded into that line. It hides under menus.
+- **The postcard** fits the screen. Narrow, its summary scrolls between the stats and the buttons; from 640 px it is
+  two columns as tall as the taller side (up to the screen): the title, the stats and the buttons down the left, the
+  summary down the right. The summary opens with the run's stamps: a perforated red stamp with the count, which drops
+  in 0.45 s after the card shows and lands with the coin's ring at 560 ms, a chip for each line that paid, the next
+  unlock with a bar, and Spend stamps. Then the river as a strip in the HUD's look (docks ticked where something was
+  delivered, the bear where the run ended), the deliveries with what each paid, and what failed or was left aboard.
+- **The stamp book** opens from the title (a Stamps button beside Settings, the count on a red badge at its corner)
+  and from the postcard: a big stamp with the stamps to spend and how runs earn them, the next unlock with its bar,
+  then every unlock as a row with its price on a red chip, a lock and the price where the stamps don't reach yet (the
+  row shakes when pressed), or owned in green; the records at the bottom.
 - **Type.** No web fonts: the system's rounded face where there is one (`ui-rounded` on Apple, then Nunito or
   Segoe), heavy weights for titles and buttons, at least 13 px for any text on a phone.
 - **Phones.** Everything fits portrait (390 px wide) and landscape (390 px tall): the title becomes a column top and
   bottom so the raft shows between; in landscape, cards pack into two columns. Controls are at least 44 px and stay
   inside the safe areas.
 - **Focus.** A keyboard or gamepad player sees a thick amber ring on the focused control; a finger or a mouse does
-  not. Menus open with a short rise and fade, and `prefers-reduced-motion` turns it off.
+  not. Menus open with a short rise and fade; with `prefers-reduced-motion`, menus, the postcard's stamps, the
+  shakes and the refusal tag simply appear.
 - **Pictures** are SVG drawn in code (`src/ui/art.ts`): the bear stamp, line icons, the strip's marks. The home
   screen icons are drawn from the same bear by `node tools/icons.ts`.
