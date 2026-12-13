@@ -7,6 +7,10 @@
 // The state is a float texture: R the height now, G the height a step ago, B foam. The flow comes from drawing the
 // water's own chunks from above with a material that writes the field's flow and the channel's depth (so the waves
 // die out on the shore instead of running up the bank).
+//
+// Rain (src/render/weather) dents it too: the world is cut into cells a metre across, and in each a drop lands now and
+// then, at a place and a moment its cell's hash picks, so the rings it leaves stay put on the water whatever the
+// camera does and the same rain falls the same way every run.
 import {
   DoubleSide, HalfFloatType, LinearFilter, Mesh, NoBlending, OrthographicCamera, Scene, ShaderMaterial, type Texture,
   Vector2, Vector4, type WebGLRenderer, WebGLRenderTarget,
@@ -21,6 +25,16 @@ const MAX_SOURCES = 48;
 const STEP = 1 / 60;
 /** m/s: how fast ripples run out (short waves on deep water, without their dispersion). */
 const WAVE_SPEED = 1.1;
+/**
+ * Rain: m across a drop's cell (one drop in it at a time), drops landing per m² per second in a downpour (only the
+ * ones worth a ring), m: a drop's radius (never under a texel and a half), and how steep its dent is (m a m), the
+ * dent no deeper than a quarter-metre drop's: on a coarse field the drops are wider, not deeper.
+ */
+const RAIN = { cell: 1, rate: 1.6, radius: 0.15, slope: 0.1, deepest: 0.25 } as const;
+/** Where the rain rings thin out toward the field's edge, as a share of its half width (out to its border fade). */
+const RAIN_EDGE = [0.55, 0.9] as const;
+/** Steps the rain's clock counts before it starts again (an hour at 60 a second): float precision. */
+const RAIN_WRAP = 216000;
 
 export interface RippleSource {
   x: number;
@@ -55,7 +69,18 @@ uniform vec4 uSrc[${MAX_SOURCES}];
 uniform vec2 uSrcFoam[${MAX_SOURCES}];
 uniform int uCount;
 uniform vec4 uBox;
+uniform vec2 uOrigin;
+uniform float uRain;
+uniform vec2 uRainEdge;
+uniform float uRainStep;
+uniform vec4 uDrop;
 varying vec2 vUv;
+
+vec3 rainHash(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.xxy + p.yxx) * p.zyx);
+}
 
 vec3 stateAt(vec2 uv) {
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec3(0.0);
@@ -83,6 +108,29 @@ void main() {
       w *= w;
       h += src.w * w * uDt;
       foam += uSrcFoam[i].x * w * uDt;
+    }
+  }
+
+  // Toward the field's edge the drops thin out, so its rings fade into the water beyond instead of ending at a line.
+  vec2 centred = abs(vUv - 0.5) * 2.0;
+  float rain = uRain * (1.0 - smoothstep(uRainEdge.x, uRainEdge.y, max(centred.x, centred.y)));
+  if (rain > 0.0) {
+    // This texel's cell, and whether a drop lands in it this step: once a period (its phase the cell's own), and only
+    // as often as the rain is hard. uDrop: the cell (m), the period (steps), the drop's radius (m) and its dent (m).
+    vec2 world = uOrigin + (vUv - 0.5) * uSize;
+    vec2 cell = floor(world / uDrop.x);
+    vec3 r = rainHash(vec3(cell, 7.0));
+    float t = uRainStep + r.x * uDrop.y;
+    float epoch = floor(t / uDrop.y);
+    if (t - epoch * uDrop.y < 1.0) {
+      vec3 q = rainHash(vec3(cell, epoch));
+      if (q.z < rain) {
+        // Somewhere inside the cell, kept clear of its edges so the dent is whole.
+        vec2 at = (cell + 0.5 + (q.xy - 0.5) * max(0.0, 1.0 - 2.0 * uDrop.z / uDrop.x)) * uDrop.x;
+        float d = length(world - at);
+        float w = 1.0 - smoothstep(0.0, uDrop.z, d);
+        h -= uDrop.w * w * w;
+      }
     }
   }
 
@@ -136,6 +184,8 @@ export class RippleSim {
   private readonly sourceFoam: Vector2[] = [];
   private accumulator = 0;
   private started = false;
+  /** Steps taken, for the rain's clock. */
+  private steps = 0;
 
   constructor(texels: number) {
     this.texels = texels;
@@ -161,6 +211,8 @@ export class RippleSim {
         uDamp: { value: Math.exp(-STEP / 2.6) }, uFoamKeep: { value: Math.exp(-STEP / 3.5) },
         uSrc: { value: this.sources }, uSrcFoam: { value: this.sourceFoam }, uCount: { value: 0 },
         uBox: { value: new Vector4() },
+        uOrigin: { value: new Vector2() }, uRain: { value: 0 }, uRainStep: { value: 0 }, uDrop: { value: new Vector4() },
+        uRainEdge: { value: new Vector2(...RAIN_EDGE) },
       },
       blending: NoBlending,
       depthTest: false,
@@ -204,9 +256,12 @@ export class RippleSim {
     this.flowMat.uniforms.uField.value = null;
   }
 
-  /** Moves the square to `focus` and steps the waves `dt` seconds on, pushed by `sources`. */
+  /**
+   * Moves the square to `focus` and steps the waves `dt` seconds on, pushed by `sources`, with rain falling on them
+   * (`rain` 0..1, `rings` how deep a drop dents the water: LOOK.rainRings).
+   */
   update(renderer: WebGLRenderer, focusX: number, focusZ: number, surfaceY: number, dt: number,
-    sources: readonly RippleSource[]): void {
+    sources: readonly RippleSource[], rain = 0, rings = 1): void {
     if (!this.flowScene.children.length) return;
     const dx = RIPPLE_SIZE / this.texels;
     const cx = Math.round(focusX / dx) * dx, cz = Math.round(focusZ / dx) * dx;
@@ -243,6 +298,12 @@ export class RippleSim {
     }
     u.uCount.value = count;
     (u.uBox.value as Vector4).set(x0, y0, x1, y1);
+    // The rain: a drop needs a texel and a half to dent.
+    const radius = Math.max(RAIN.radius, 1.5 * dx);
+    (u.uOrigin.value as Vector2).set(cx, cz);
+    u.uRain.value = rings > 0 ? Math.min(1, rain) : 0;
+    (u.uDrop.value as Vector4).set(RAIN.cell, 1 / (RAIN.rate * RAIN.cell * RAIN.cell * STEP), radius,
+      RAIN.slope * Math.min(radius, RAIN.deepest) * rings);
 
     this.quad.material = this.stepMat;
     let first = true;
@@ -252,6 +313,8 @@ export class RippleSim {
       (u.uShift.value as Vector2).set(first ? (cx - this.centre.x) / RIPPLE_SIZE : 0, first ? (cz - this.centre.y) / RIPPLE_SIZE : 0);
       first = false;
       u.tState.value = this.state[this.current].texture;
+      u.uRainStep.value = this.steps;
+      this.steps = (this.steps + 1) % RAIN_WRAP;
       this.current = 1 - this.current;
       renderer.setRenderTarget(this.state[this.current]);
       this.quad.render(renderer);

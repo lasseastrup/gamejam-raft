@@ -35,7 +35,7 @@ function afloat(o: Observation): string {
 }
 
 /** The window.__game calls that drive the run: a tool making one takes the page over from the title and menus. */
-const TOOL_CALLS = ['pause', 'resume', 'step', 'advance', 'hold', 'reset', 'play'] as const;
+const TOOL_CALLS = ['pause', 'resume', 'step', 'advance', 'hold', 'reset', 'play', 'setWeather'] as const;
 
 async function boot(loading: Loading): Promise<void> {
   const params = readParams(location.search);
@@ -117,6 +117,7 @@ async function boot(loading: Loading): Promise<void> {
     if (!replay) throw new Error(`${params.replay} holds no replay${res.ok ? '' : ` (HTTP ${res.status})`}: is the path right?`);
   }
   await loading.stage('Carving the river…', 0.4);
+  game.weather = params.weather;
   await game.reset({ seed: restartSeed(), scenario: params.scenario, bot: params.bot, replay, ghost: params.ghost, unlocks: app.unlocks() });
   await loading.stage('Waking the bear…', 0.8);
   // Whatever else the first frame needs (src/ui/loading.ts track()), within reason.

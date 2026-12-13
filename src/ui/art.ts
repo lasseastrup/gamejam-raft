@@ -85,6 +85,9 @@ export const ICONS = {
   trophy: line('<path d="M8 4.5h8v4.5a4 4 0 0 1-8 0z"/><path d="M8 6.5H5.5a2.5 2.5 0 0 0 2.6 3.4M16 6.5h2.5a2.5 2.5 0 0 1-2.6 3.4M12 13v3.5M8.5 20h7l-.8-3.5H9.3z"/>'),
   // A board's no: why a pick was refused.
   alert: line('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.6v5.2"/><circle cx="12" cy="16.3" r=".9" fill="currentColor" stroke="none"/>'),
+  // The weather (ui/weather.ts): the HUD's wind gauge points its arrow the way the wind blows; the counter's forecast.
+  arrow: line('<path d="M12 19.5V5.5M6.5 11 12 5.5l5.5 5.5"/>'),
+  cloud: line('<path d="M7.5 18.5h9.8a3.7 3.7 0 0 0 .3-7.4 5.6 5.6 0 0 0-10.8 1.3 3.1 3.1 0 0 0 .7 6.1z"/>'),
 };
 
 /** A package kind's icon (sim/rules/cargo.ts PackageKind); a parcel for any other. */

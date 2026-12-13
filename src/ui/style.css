@@ -127,6 +127,19 @@ body.on-title .hud { visibility: hidden; }
   font-size: 14px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 .hud-label .of { opacity: 0.7; font-weight: 600; }
+/* The wind beside the speed (ui/weather.ts): an arrow the way it blows on the screen, green when it helps the raft
+   along and amber when it holds it back; hidden in a calm. */
+.hud-wind {
+  display: inline-flex; align-items: center; gap: 4px; margin-left: 9px; padding-left: 9px; vertical-align: top;
+  border-left: 1px solid rgba(251, 243, 226, 0.3); color: #b6ecc4;
+}
+.hud-wind[hidden] { display: none; }
+.hud-wind.head { color: var(--amber-light); }
+.hud-wind-arrow { display: inline-grid; width: 17px; height: 17px; margin: 1px 0; transition: transform 0.35s ease-out; }
+.hud-wind-arrow svg { width: 17px; height: 17px; stroke-width: 2.8; }
+.hud-wind-text { color: var(--cream); }
+.hud-wind-word { margin-left: 2px; color: #b6ecc4; font-weight: 600; }
+.hud-wind.head .hud-wind-word { color: var(--amber-light); }
 .hud-hint {
   position: absolute; left: 50%; top: calc(82px + var(--safe-t)); transform: translateX(-50%);
   max-width: min(92vw, 640px); padding: 4px 12px; border-radius: 12px; text-align: center;
@@ -360,6 +373,9 @@ body.menu-open .touch { visibility: hidden; }
   /* Under the distance and the round buttons sits the ledger's line (the run's screens, below), so the hint goes
      under that. */
   .hud-hint { top: calc(138px + var(--safe-t)); }
+  /* The wind keeps its arrow, its speed and its colour: its word would run the line under the round buttons. */
+  .hud-wind-word { display: none; }
+  .hud-wind { margin-left: 7px; padding-left: 7px; }
 }
 /* A phone on its side: little height, so things sit side by side and tighter. */
 @media (max-height: 500px) and (orientation: landscape) {
@@ -423,6 +439,14 @@ body.menu-open .touch { visibility: hidden; }
 }
 .run-chip svg { width: 16px; height: 16px; }
 .run-chip.coins { color: #7a3f08; background: rgba(244, 166, 58, 0.24); }
+/* A landing's forecast for the next stretch (ui/weather.ts): a line under the head, the card's whole width. */
+.run-card .run-forecast {
+  display: flex; align-items: flex-start; gap: 7px; flex: none; margin: 0 0 8px; padding: 6px 10px; border-radius: 12px;
+  text-align: left; font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--ink-soft);
+  background: rgba(29, 92, 94, 0.07);
+}
+.run-forecast svg { flex: none; width: 18px; height: 18px; margin-top: 0.5px; color: var(--teal); }
+.run-forecast b { color: var(--ink); font-weight: 800; }
 /* A finger's pause, at the head's far end (Start and Esc pause here too); the focus never lands on it. */
 .run-head .run-pause { flex: none; margin-left: auto; width: 44px; min-height: 44px; }
 .run-head .run-pause svg { width: 20px; height: 20px; }
@@ -698,4 +722,5 @@ body.on-title .run-ledger, body.menu-open .run-ledger { visibility: hidden; }
 /* Motion is a flourish: where the player asks for less, menus, stamps and shakes simply appear (docs/LOOK.md §9). */
 @media (prefers-reduced-motion: reduce) {
   .screen-in, .end-card .stamp-badge, .run-row.nope, .run-row.stamped .run-row-icon, .run-say-in { animation: none; }
+  .hud-wind-arrow { transition: none; }
 }

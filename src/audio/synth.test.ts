@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   branch, breakup, bump, climb, cluck, creak, crunch, drip, glass, grab, heron, jump, knock, land, noiseLoop, place, pound,
-  type Samples, splash, step, ui, type UiSound, whistle, whoosh,
+  type Samples, splash, step, thunder, ui, type UiSound, whistle, whoosh,
 } from './synth.ts';
 
 const SR = 32000;
@@ -61,6 +61,27 @@ describe('synthesized sounds', () => {
       expect(Math.abs(s[s.length - 1])).toBeLessThan(0.01);
     });
   }
+
+  for (const near of [true, false]) {
+    it(`thunder ${near ? 'near' : 'far'}: audible, within range, rolls for seconds, quiet at the end`, () => {
+      const s = thunder(SR, near, 31);
+      expect(s.length).toBeGreaterThan(SR * 2.5);
+      expect(s.length).toBeLessThan(SR * 4);
+      for (const v of s) expect(Number.isFinite(v)).toBe(true);
+      const p = peak(s);
+      expect(p).toBeGreaterThan(0.2);
+      expect(p).toBeLessThanOrEqual(1);
+      expect(Math.abs(s[s.length - 1])).toBeLessThan(0.01);
+      // Still rolling a second and a half in.
+      expect(rms(s, Math.round(SR * 1.4), Math.round(SR * 1.8))).toBeGreaterThan(0.02);
+    });
+  }
+
+  it('near thunder cracks first; far thunder only rolls in', () => {
+    const near = thunder(SR, true, 31), far = thunder(SR, false, 31);
+    const early = (s: Samples) => rms(s, 0, Math.round(SR * 0.1)) / rms(s);
+    expect(early(near)).toBeGreaterThan(early(far) * 1.5);
+  });
 
   it('the same seed makes the same sound, another seed another', () => {
     expect(knock(SR, 4)).toEqual(knock(SR, 4));

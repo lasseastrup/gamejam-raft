@@ -20,6 +20,7 @@ import { buildFallenTrees } from './strainers.ts';
 import { fbm, valueNoise } from './noise.ts';
 import type { Ground } from './terrain.ts';
 import { extendedCentre } from './water/layout.ts';
+import { RAIN_WET, RAIN_WET_GLSL } from './weather/wet.ts';
 
 /** How many of each kind, from the tier's tree and rock counts. */
 export interface PropCounts {
@@ -264,8 +265,12 @@ if (uSight.w > 0.0) {
   material.customProgramCacheKey = () => `${key.call(material)}-sight`;
 }
 
-/** Sway in the wind: the higher a vertex above the shape's base, the further it moves (`uWind` = time, strength). */
-function windy(material: MeshStandardMaterial, wind: { value: Vector3 }, stiffness: number, fade?: { value: Vector2 }): void {
+/**
+ * Sway in the wind: the higher a vertex above the shape's base, the further it moves (`uWind` = time, how hard it
+ * sways, and the lean: the way the wind blows in x, z, as long as how far it bends plants over). A breeze only sways
+ * them; a wind bends them over downwind too, and they sway about that lean.
+ */
+function windy(material: MeshStandardMaterial, wind: { value: Vector4 }, stiffness: number, fade?: { value: Vector2 }): void {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWind = wind;
     if (fade) {
@@ -285,7 +290,7 @@ if (uFade.y > 0.0) {
     }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-uniform vec3 uWind;`)
+uniform vec4 uWind;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
   float h = max(position.y, 0.0);
@@ -298,9 +303,20 @@ uniform vec3 uWind;`)
   float gust = 0.6 + 0.4 * sin(uWind.x * 0.23 + root.x * 0.013);
   float sway = (sin(uWind.x * 1.3 + ph) * 0.7 + sin(uWind.x * 2.9 + ph * 1.7) * 0.3) * gust;
   transformed.xz += vec2(1.0, 0.6) * sway * uWind.y * ${stiffness.toFixed(3)} * h * h;
+  #ifdef USE_INSTANCING
+    // The lean is the world's way, as a share of the shape's height (at most about a third: grass flattens but stays
+    // grass), taken into each shape's own frame, which is turned and stretched its own way.
+    float lean = length(uWind.zw);
+    if (lean > 0.0) {
+      mat3 im = mat3(instanceMatrix);
+      vec2 bend = uWind.zw * min(${stiffness.toFixed(3)}, 0.35 / lean) * (0.75 + 0.25 * gust) * length(im[1]);
+      vec3 w = vec3(bend.x, 0.0, bend.y);
+      transformed.xz += vec2(dot(im[0], w) / dot(im[0], im[0]), dot(im[2], w) / dot(im[2], im[2])) * h * h;
+    }
+  #endif
 }`);
   };
-  material.customProgramCacheKey = () => `windy-${stiffness}${fade ? '-fade' : ''}`;
+  material.customProgramCacheKey = () => `windy2-${stiffness}${fade ? '-fade' : ''}`;
 }
 
 /**
@@ -312,6 +328,7 @@ function rockMaterial(textures: DataArrayTexture): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uGround = { value: textures };
+    shader.uniforms.uRainWet = RAIN_WET;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
 attribute vec2 aWet;
@@ -333,6 +350,7 @@ varying vec2 vWet;`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform highp sampler2DArray uGround;
+${RAIN_WET_GLSL}
 varying vec3 vRockPos;
 varying vec3 vRockNormal;
 varying vec2 vWet;
@@ -349,12 +367,13 @@ float rockWet;`)
   rockWet = 1.0 - smoothstep(vWet.y * 0.4, vWet.y + 0.05, above);
   vec3 moss = vec3(0.16, 0.2, 0.07);
   rock = mix(rock, moss, smoothstep(0.6, 0.9, n.y) * smoothstep(0.6, 1.5, above) * 0.6);
-  diffuseColor.rgb *= rock * 1.6 * mix(1.0, 0.5, rockWet);
+  diffuseColor.rgb *= rock * 1.6 * mix(1.0, 0.5, rockWet) * mix(uRainWet.x, 1.0, rockWet);
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = mix(roughnessFactor, 0.3, rockWet);`);
+roughnessFactor = mix(roughnessFactor, 0.3, rockWet);
+roughnessFactor = mix(roughnessFactor, min(roughnessFactor, uRainWet.z), uRainWet.y);`);
   };
-  material.customProgramCacheKey = () => 'rock-v1';
+  material.customProgramCacheKey = () => 'rock-v2';
   return material;
 }
 
@@ -460,7 +479,7 @@ export class PropsView {
   readonly group = new Group();
   private readonly disposables: { dispose(): void }[] = [];
   /** x: seconds, y: strength. */
-  private readonly wind = { value: new Vector3(0, 1, 0) };
+  private readonly wind = { value: new Vector4(0, 1, 0, 0) };
   private readonly fade = { value: new Vector2(0, 0) };
   private readonly sight = { value: new Vector4(0, 0, 0, 0) };
   /** The share of each kind's REACH drawn on this tier. */
@@ -767,9 +786,12 @@ export class PropsView {
     }
   }
 
-  /** The wind's clock and strength. */
-  update(time: number, strength = 1): void {
-    this.wind.value.set(time, strength, 0);
+  /**
+   * The wind's clock, how hard plants sway (1 a breeze), and how far it bends them over, the way it blows (x, z: 0
+   * for a breeze, which only sways them).
+   */
+  update(time: number, sway = 1, leanX = 0, leanZ = 0): void {
+    this.wind.value.set(time, sway, leanX, leanZ);
   }
 
   /** Thins out trees nearer the camera than 35-75 % of `distance` (m, the camera to the raft); 0 shows them all. */

@@ -41,13 +41,15 @@ export interface RunOptions {
   maxTicks?: number;
   /** The post office's unlocks the run has. */
   unlocks?: readonly string[];
+  /** Fixed weather for the run (rules/weather.ts WEATHER_PRESETS), in place of the seed's. */
+  weather?: string | null;
 }
 
 export async function runHeadless(options: RunOptions, now: () => number = () => 0): Promise<RunResult> {
   const started = now();
-  const sim = await Sim.create({ seed: options.seed, scenario: options.scenario, unlocks: options.unlocks });
+  const sim = await Sim.create({ seed: options.seed, scenario: options.scenario, unlocks: options.unlocks, weather: options.weather });
   const bot: Bot = createBot(options.bot, options.seed);
-  const recorder = new Recorder(sim.seed, sim.scenario, sim.unlocks);
+  const recorder = new Recorder(sim.seed, sim.scenario, sim.unlocks, sim.weatherName);
   const limit = options.maxTicks ?? ticksFor(RUN.maxSeconds) + 1;
   const hashes: string[] = [];
   try {

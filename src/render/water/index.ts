@@ -42,6 +42,8 @@ export interface WaterLight {
   sunDir: Vector3;
   sunLight: Color;
   skyLight: Color;
+  /** How dark the sun's shadows are (sky.ts `SkyRig.shadows`; 1 when left out): its glitter goes with them. */
+  shadows?: number;
 }
 
 export class WaterView {
@@ -91,15 +93,15 @@ export class WaterView {
     this.group.add(this.falls.group);
   }
 
-  /** Steps the wakes around (x, z) by `dt` seconds, pushed by `sources`, and hands them to the material. */
-  stepRipples(renderer: WebGLRenderer, x: number, z: number, surfaceY: number, dt: number, sources: readonly RippleSource[]): void {
+  /** Steps the wakes around (x, z) by `dt` seconds, pushed by `sources` and dented by `rain` (0..1), for the material. */
+  stepRipples(renderer: WebGLRenderer, x: number, z: number, surfaceY: number, dt: number, sources: readonly RippleSource[], rain = 0): void {
     const sim = this.ripples;
     const u = this.material.uniforms;
     if (!sim) {
       (u.uRippleRect.value as Vector4).w = 0;
       return;
     }
-    sim.update(renderer, x, z, surfaceY, dt, sources);
+    sim.update(renderer, x, z, surfaceY, dt, sources, rain, LOOK.rainRings);
     u.uRipples.value = sim.texture;
     (u.uRippleRect.value as Vector4).set(sim.centre.x, sim.centre.y, RIPPLE_SIZE, 1);
     (u.uRippleTexel.value as Vector2).set(1 / sim.texels, 1 / sim.texels);
@@ -127,7 +129,9 @@ export class WaterView {
     u.uShoreFade.value = LOOK.shoreFade;
     u.uSSR.value = this.quality.ssrSteps > 0 ? LOOK.ssr : 0;
     u.uSSRSteps.value = this.quality.ssrSteps;
-    u.uGlint.value = LOOK.glint;
+    // The glitter is the sun's disc mirrored (the moon's at night). Under a closed grey deck the disc is gone and
+    // what light gets through is diffuse, so the glitter fades out with the shadows rather than with the light.
+    u.uGlint.value = LOOK.glint * (light.shadows ?? 1);
     u.uReflect.value = LOOK.reflect;
     u.uWake.value = LOOK.wake;
     u.uDebug.value = WATER_DEBUG.indexOf(this.debug);
