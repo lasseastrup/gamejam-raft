@@ -11,7 +11,7 @@ milestone starts or ends.
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
 | M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main; then the rigged bear in the game, every run starting at the post office with the raft built by hand, the debug menu in the game, and the playground on the real controller; the river camera and the view's yaw built, and streaming chunks measured and not needed yet (see below). Still to do: the done-when playtests with all of it together |
 | M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass; contracts, deliveries, mooring, the landing's counter (boons, shop, contracts), the summary, stamps and unlocks, and the courier bot, whose harbour rate (83 %) is above its band (see below) |
-| M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes, merged into main |
+| M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes, merged into main; the weather (sky, wind, squalls, fog banks and the dusk storm), on screen and in the sound (see below) |
 | M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play (see below); a real phone still to check |
 
 After M0, M1, M2 and M3a can run at the same time, each in its own branch, because each owns its own folders:
@@ -109,7 +109,8 @@ Not done or not verified:
 - `phone` at 30 fps on a real phone: nothing here can check it. The emulated phone holds its draw-call and triangle
   budgets; the frame rate waits for the owner's phone and the Pages build. `medium` on an integrated GPU is not
   measured either.
-- Weather (`setWeather`, `?weather`) is skipped: it moves to M5 with the biomes. Dynamic resolution was not needed.
+- Weather (`setWeather`, `?weather`) was skipped: it moved to M5 and is built there. Dynamic resolution was not
+  needed.
 - Safari and Firefox are untested.
 - The textures are procedural, not the CC0 sets LOOK §4 named: nothing was downloaded. A set can replace a ground
   layer later.
@@ -483,6 +484,25 @@ It also let the idle bot through stretch 2 on 7 % of rivers, until the marsh and
 reaches stretch 3 on 95 % (the harbour on 93 %); the invariants hold. Six gallery shots, one a biome (26 in all),
 and four tests. SIM_VERSION 17, with M4's deliveries merged in. Still to come for M5: weather, five stretches and common forks, events, otters,
 boons, pieces and packages, postcards and the daily seed, and the balance over 300 rivers.
+
+**Progress (2026-12-12): weather.** Every run has weather, planned from its seed stretch by stretch (GAME-DESIGN
+§7): a fair or grey sky, a steady wind up or down the river with gusts, rain squalls and fog banks, more of each
+further down, and the dusk storm with its lightning for a run still on the river after about 18:20. The wind pushes
+on the hull above the water, on what stands on the deck and on the bear: a minute's drift in a 7 m/s headwind costs
+the starter raft 13 % of its way. Rain soaks the packages no net covers. On screen (LOOK §3): a grey deck that closes
+over the sky, greys its light and takes the sun's shadows, rain streaks round the camera and rings on the water, the land darker and glossier
+when wet, fog banks lying on the river (thinned round the raft, so it and the next hazard always read), lightning
+that lights the sky toward the strike, and plants bent by the wind. In the sound: rain and wind, and thunder
+distance / 343 s after the flash. `?weather=`, `__game.setWeather`, the lab's weather row, `playtest --weather`
+and a shot's `weather` hold a preset; six new gallery shots show it (32 in all). On the emulated phone (seed 7, the helmsman's whole run, a sample
+every 10 s) clear peaks at 155 draw calls and 249 k triangles: main's own game is already over the phone's 150
+calls at the second landing, and rain added one or two. Under a closed deck the sun's shadow map is now skipped,
+which saves about 15 calls and 70 k triangles a frame (102 down to 87 at the same moment in rain); the full rain and
+storm walks with that change were not finished. Six sim tests, two for thunder and four for the weather view. SIM_VERSION 21. The quick balance passes (the helmsman reaches the harbour on 83 % of 24 rivers,
+the idle bot fails within stretch 2 on 92 %); the 200-river balance runs at the merge. Still to come: the HUD's
+wind and the forecast on the trading post's counter (after the restyled run screens), and for M5: five stretches
+and common forks, events, otters, boons, pieces and packages, postcards and the daily seed, and the balance over 300
+rivers.
 
 ### M6: Polish
 
