@@ -14,10 +14,12 @@ import { worldToStick } from '../core/frames.ts';
 import { BTN, CHOICE, type InputFrame, NEUTRAL } from '../input.ts';
 import type { CargoObservation, Observation } from '../observe.ts';
 import type { DockView } from '../post/post.ts';
+import { boulderWindow } from '../river/lines.ts';
 import { CARRY, THROW } from '../rules/bear.ts';
 import { PACKAGES, type PackageKind } from '../rules/cargo.ts';
 import { RIDER, TRADER } from '../rules/encounters.ts';
 import { BOON, type BoonId, MOORING } from '../rules/post.ts';
+import { TILLER } from '../rules/raft.ts';
 import { DeckMap, type Spot } from './deck.ts';
 import { makeHelm, type Prefer, toTiller, walkTo } from './helm.ts';
 import type { Bot } from './index.ts';
@@ -58,10 +60,14 @@ const COURIER = {
  * within `busy` m. It passes a waiting otter `riderIn` m inside its hop, steering for it from `riderAhead` m above
  * if it is no more than `riderOff` m across. It goes to scare a thief once it is `thiefNear` m from the raft's middle.
  * It ties up at a trader's raft with `traderSpare` coins over the swap's price and a cell battered enough to swap.
+ * It goes for a crate, an otter or a thief only in calm water: from the raft to `calmAfter` m past it, no rock or
+ * strainer, the river turning less than `calmTurn` rad, and the water at the raft slower than `calmFlow` m/s (off
+ * the tiller for a crate in a bend, the raft drifted onto the bank and broke up).
  */
 const MEETS = {
   crateAhead: 40, crateOff: 7, crateGap: 0.5, crateNear: 4, crateTicks: 300, busy: 70,
   riderIn: 1.5, riderAhead: 45, riderOff: 12, thiefNear: 12, traderSpare: 2,
+  calmAfter: 25, calmTurn: 0.3, calmFlow: 2.2,
 } as const;
 
 /** The trader's raft stands in for a dock while the courier comes in to it and lies there: an id no dock has. */
@@ -147,7 +153,7 @@ export function courier(): Bot {
     if (post.trader && trader) return moored(obs, trader);
     // A thief coming aboard: off to see it off, unless it holds a package or has one to throw.
     const thief = obs.encounters.thief;
-    if (thief && (thief.state === 'coming' || thief.state === 'climbing') && !bear.carrying &&
+    if (thief && (thief.state === 'coming' || thief.state === 'climbing') && !bear.carrying && calm(obs, obs.raft.s) &&
       Math.sqrt((thief.x - obs.raft.x) * (thief.x - obs.raft.x) + (thief.z - obs.raft.z) * (thief.z - obs.raft.z)) < MEETS.thiefNear) {
       return scare(obs, thief.x, thief.z);
     }
@@ -234,7 +240,7 @@ export function courier(): Bot {
   function carryOn(obs: Observation, t: Target | null): InputFrame {
     held = 0;
     if (obs.bear.carrying) return stow(obs);
-    if (!obs.bear.steering) return toTiller(obs);
+    if (!obs.bear.steering) return backToTiller(obs);
     // No dock to come in to for a while: by a crate or a waiting otter, if either is near the way.
     if (!t || t.dock.s - obs.raft.s > COURIER.approach + MEETS.busy / 2) {
       const by = wayBy(obs, t);
@@ -264,14 +270,14 @@ export function courier(): Bot {
     const r = obs.raft;
     const before = t ? t.dock.s - MEETS.busy : Infinity;
     const crate = obs.encounters.crates.filter((c) => !crates.has(c.id) && c.s > r.s && c.s - r.s < MEETS.crateAhead &&
-      c.s < before && Math.abs(c.d - r.d) < MEETS.crateOff).sort((a, b) => a.s - b.s)[0];
+      c.s < before && Math.abs(c.d - r.d) < MEETS.crateOff && calm(obs, c.s)).sort((a, b) => a.s - b.s)[0];
     if (crate) {
       const side = crate.d >= r.d ? 1 : -1;
       return { s0: crate.s - MEETS.crateAhead, s1: crate.s + 2, d: crate.d - side * (r.beam / 2 + MEETS.crateGap + 0.35), weight: COURIER.pull };
     }
     const rider = obs.encounters.rider;
     if (rider && rider.state === 'waiting' && rider.s > r.s && rider.s - r.s < MEETS.riderAhead && rider.s < before &&
-      Math.abs(rider.d - r.d) < MEETS.riderOff) {
+      Math.abs(rider.d - r.d) < MEETS.riderOff && calm(obs, rider.s)) {
       const side = rider.d >= 0 ? 1 : -1;
       return { s0: rider.s - MEETS.riderAhead, s1: rider.s + 2, d: rider.d - side * (r.beam / 2 + RIDER.hop - MEETS.riderIn), weight: COURIER.pull };
     }
@@ -286,8 +292,8 @@ export function courier(): Bot {
       crates.add(crateFor);
       crateFor = -1;
     }
-    const c = obs.encounters.crates.find((x) => !crates.has(x.id) &&
-      Math.sqrt((x.x - r.x) * (x.x - r.x) + (x.z - r.z) * (x.z - r.z)) < r.beam / 2 + MEETS.crateNear);
+    const c = calm(obs, r.s) ? obs.encounters.crates.find((x) => !crates.has(x.id) &&
+      Math.sqrt((x.x - r.x) * (x.x - r.x) + (x.z - r.z) * (x.z - r.z)) < r.beam / 2 + MEETS.crateNear) : undefined;
     if (!c) {
       crateFor = -1;
       return null;
@@ -524,6 +530,18 @@ export function courier(): Bot {
   }
 
   /**
+   * Back to the tiller on foot round what lies on the deck (helm's toTiller walks straight at it, and a netted package
+   * in the way holds the bear there while the raft drifts), then Use as toTiller does.
+   */
+  function backToTiller(obs: Observation): InputFrame {
+    const bear = obs.bear, tiller = obs.tiller;
+    if (bear.state !== 'ground' || !bear.onRaft || bear.nearTiller) return toTiller(obs);
+    const route = deckOf(obs).route(bear.x, bear.z, (q) => dist(q, tiller) <= TILLER.reachToUse - 0.3);
+    if (route && dist(route.end, bear) > 0.15) return stepTo(obs, route, tiller);
+    return toTiller(obs);
+  }
+
+  /**
    * Turns the bear to face (wx, wz) with a nudge of the stick toward it, only while it faces away by more than
    * COURIER.facing (pushing on at the deck's edge would step it over), and `buttons`.
    */
@@ -690,6 +708,18 @@ function postSpot(obs: Observation, dock: DockView, map: DeckMap): Spot {
     }
   }
   return best ?? map.freeNearest(px, pz) ?? { x: px, z: pz };
+}
+
+/**
+ * Calm enough to leave the line or the tiller for an encounter from the raft to `to` m along (and `calmAfter` m on):
+ * slow water at the raft, and no rock, strainer or real turn of the river in the way.
+ */
+function calm(obs: Observation, to: number): boolean {
+  const r = obs.raft, river = obs.river;
+  if (r.flowSpeed > MEETS.calmFlow) return false;
+  const s0 = r.s - r.length, s1 = Math.max(to, r.s) + MEETS.calmAfter;
+  if (boulderWindow(river.boulders, s0, s1).length > 0 || river.strainers.some((st) => st.s1 > s0 && st.s0 < s1)) return false;
+  return Math.abs(wrapAngle(river.heading(s1) - river.heading(r.s))) < MEETS.calmTurn;
 }
 
 /**

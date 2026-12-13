@@ -488,7 +488,10 @@ and the bots see is `Snapshot.encounters` and `Observation.encounters`):
 - **The bots** (`src/sim/bots/courier.ts`): the courier draws its line past a crate within 7 m of it and 40 m
   ahead, and takes it, when no dock needs it within 70 m; passes close by a waiting otter; goes to scare a thief
   when its paws are free; pays tolls (nothing to do); and ties up at a trader when it has a cell to swap and the
-  coins. The helmsman and the idle bot ignore all of it.
+  coins. It leaves its line or the tiller for a crate, an otter or a thief only in calm water: no rock or fallen
+  tree from the raft to 25 m past it, the river turning less than 0.3 rad there and slower than 2.2 m/s at the raft
+  (off the tiller for a crate in a bend, it drifted onto the bank and broke up). The helmsman and the idle bot
+  ignore all of it.
 
 **Why "one more run":**
 
