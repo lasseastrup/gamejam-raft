@@ -59,7 +59,7 @@ describe('the mast and sail', () => {
     expect(sim.observe().rig.set).toBe(0);
     for (let t = 0; t < 6 * 50; t++) sim.step(t === 10 ? USE : NEUTRAL);
     expect(mast().up).toBe(1);
-    expect(sim.events.all.filter((e) => e.type === 'sail').map((e) => (e as { set: boolean }).set)).toEqual([false, true]);
+    expect(sim.events.all.filter((e) => e.type === 'sail').map((e) => e.set)).toEqual([false, true]);
     sim.dispose();
   });
 
@@ -69,10 +69,10 @@ describe('the mast and sail', () => {
       const bridge = sim.river.bridges[0];
       for (let t = 0; t < 40 * 50 && sim.observe().raft.s < bridge.s + 15; t++) sim.step(NEUTRAL);
       expect(sim.observe().raft.s).toBeGreaterThan(bridge.s + 15);
-      const lost = sim.events.all.filter((e) => e.type === 'lost' && (e as { piece: string }).piece === 'mast');
+      const lost = sim.events.all.filter((e) => e.type === 'lost' && e.piece === 'mast');
       const masts = sim.snapshot().raft.fittings.filter((f) => f.kind === 'mast').length;
       if (name === 'mast-bridge') {
-        expect(lost.map((e) => (e as { why: string }).why)).toEqual(['bridge']);
+        expect(lost.map((e) => e.why)).toEqual(['bridge']);
         expect(masts).toBe(0);
       } else {
         expect(lost).toEqual([]);
