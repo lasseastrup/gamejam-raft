@@ -336,8 +336,11 @@ packages that are not netted).
 - **What the dangers do** (200 rivers, the starter raft, the bear's controller aboard): the idle bot fails within
   stretch 2 on 95 % of them (nine in ten in bends, the rest in rock gardens), and the helmsman reaches stretch 3 on
   95 % and the harbour on 93 % (§10).
-- **Not yet:** an eddy inside each bend (only jetties make eddies so far), stacks of cargo knocked off by a bridge's
-  deck (a package on the deck is held by its grip, not by the deck), and otters.
+- **Otters** (`THIEVES` in `src/sim/rules/encounters.ts`, M5). A family of thieving otters sits on a log at the
+  water's edge of a glide or a bend in about seven runs in ten, and raids a raft that passes with a package lying
+  loose aboard: a netted package is safe, and the bear scares the thief off (§7 has the rules and the numbers).
+- **Not yet:** an eddy inside each bend (only jetties make eddies so far), and stacks of cargo knocked off by a
+  bridge's deck (a package on the deck is held by its grip, not by the deck).
 
 ## 6. Packages and deliveries
 
@@ -420,6 +423,7 @@ for fish, as a reason to leave the tiller in quiet water.
 - **Stamps.** Each run pays stamps, even a failed one:
   - 1 per delivery;
   - +1 per basket throw;
+  - +1 per otter given a lift (M5);
   - +2 per stretch passed;
   - +5 for reaching the harbour.
 
@@ -436,6 +440,53 @@ stamps, 10 more starting coins), Busy Board (15, one more contract on every boar
 shops), Big Pile (30, two more logs and a barrel on the starter pile), Smithy (40, bumpers and lanterns in the
 shops) and Otter Lore (60, the Double Lash and Lucky Current boons). The summary shows deliveries and pay, the river
 as a strip with where the run ended, and the stamps; the save keeps stamps and unlocks.
+
+**Built (M5): the events** (`src/sim/encounters/`, every number in `src/sim/rules/encounters.ts`; what the page
+and the bots see is `Snapshot.encounters` and `Observation.encounters`):
+
+- **Where they go.** A run meets 2–4 set pieces (each count as likely: 3.0 a run over 300 rivers), no kind twice,
+  drawn by weight: a stranded otter 3, thieving otters 3, a toll bridge 2, a rival courier 2, a trader's raft 2.
+  Each goes in a stretch drawn with later stretches busier (weights 1, 1.25, 1.5, 1.75 and 2), 70 m from the next,
+  and only in calm water: a glide or a bend, 12 m inside its ends, 25 m from jetties, fallen trees, bridges and
+  whirlpools, 8 m from boulders, and never in the 30 m run-out below rocks, rapids, a narrows or a waterfall. Where
+  a river has no room for one, it has one fewer. They draw from their own streams of the seed, so a river is the
+  same with them as without (`node tools/rivers.ts` counts the same features). Over 300 rivers, a run has 0.70
+  stranded otters, 0.70 otter families, 0.51 toll bridges, 0.51 traders and 0.58 rivals.
+- **Treasure crates** come besides the set pieces: each stretch has one adrift with a chance of 35 % (the first) to
+  55 % (the last), 3 m off the banks and clear of boulders and driftwood: 2.3 a river. Like driftwood, a crate waits
+  where it lies, bobbing, until the raft's middle comes within 6 m (let go sooner, it would drift as fast as the
+  raft and never be caught), then floats free. Grab takes it from the water like any piece in reach; it opens at
+  once and pays 5–15 coins (event `crate`). Lucky Current draws the crates a second time and keeps every other one:
+  half as many again.
+- **A stranded otter** waits on a rock 0.6 m out from a bank. When a cell of the raft passes within 5 m, it hops
+  aboard onto a free cell (no package and no bear within 0.55 m of its middle, and not the tiller's) and rides
+  there, moving when a package or the bear crowds it. Tied up at the next trading post or the harbour, it hops onto
+  the jetty and pays its fare: 6–12 coins, and a stamp on the summary ("otters given a lift"). If its cell breaks
+  off, or the run ends anywhere but at the harbour, it swims off unpaid.
+- **Thieving otters.** A family of three sits on a log at the water's edge. When a raft with a package lying loose
+  aboard passes within 20 m, in water slower than 2.5 m/s there and at the raft, one swims out at 2.4 m/s through
+  the water, climbs aboard, and 0.8 s later takes the nearest package not under a net and swims home with it: its
+  contract fails, why `stolen`. The bear coming within 2.5 m of it, swimming or aboard, scares it off. It gives up
+  after 30 s or once 30 m behind the raft, and a family tries once.
+- **A toll bridge** is one of the river's low bridges over a glide, kept by a keeper bear in a booth on its bank
+  and dressed with a sign and bunting. Passing under costs 4–8 coins, once (event `toll`); a raft with fewer pays
+  what it has.
+- **A rival courier**, a black bear in a red helmet on a 2 × 3 m raft, races the run from the post office (six
+  times in ten) or from a landing: at 0.95–1.1 times the water's speed plus 0.35 m/s of rowing, along a line it
+  plans round rock and the banks, waiting 20–35 s at each landing's trading post. It is scripted, not simulated: it
+  collides with nothing and nothing with it (it passes through the raft, driftwood and the bear), so a race is won
+  by the line, never by ramming. Each leg ends at a landing, the harbour last. Where it gets there first, the
+  trading post has a contract fewer on its board ("the rival was here first"); where the raft does, the post pays
+  a 5-coin bonus.
+- **A trader's raft** is anchored in a glide of the second to fourth stretch, 5 m out from a bank: a fixed block
+  the raft bumps against, which lines keep off. Use at its post ties up as at a jetty and opens its board: a fresh
+  piece of the same kind for the raft's most battered cell (85 % of its HP or less) for 4 coins, once a run, and one
+  or two pieces (logs, barrels, decks, nets, bumpers) at 60 % of a shop's price. It is not a dock: no contracts, no
+  recipients.
+- **The bots** (`src/sim/bots/courier.ts`): the courier draws its line past a crate within 7 m of it and 40 m
+  ahead, and takes it, when no dock needs it within 70 m; passes close by a waiting otter; goes to scare a thief
+  when its paws are free; pays tolls (nothing to do); and ties up at a trader when it has a cell to swap and the
+  coins. The helmsman and the idle bot ignore all of it.
 
 **Why "one more run":**
 
@@ -524,5 +575,6 @@ All of these live in `src/sim/rules/` and are tuned with bots and the owner. The
 | Starting coins | 20 |
 | Shop prices | log 8, barrel 12, plank 6, net 10, bumper 10, lantern 8, anchor 20, sail 25 |
 | Floating crate | 5–15 coins |
+| Events (M5) | 2–4 set pieces a run. An otter's fare 6–12 coins and a stamp; a toll 4–8 coins; the rival's bonus 5 coins (a contract fewer where it wins); the trader's swap 4 coins, its goods at 60 % of a shop's price |
 | Unlocks | 10–60 stamps each |
 | Bot targets | The idle bot sinks within stretch 2 on at least 95 % of seeds. The helmsman reaches stretch 3 on at least 70 %. The courier reaches the harbour on 30–60 %. Over 200 rivers (M4, 2026-12-12): idle 95 %, helmsman 95 %, courier 83 % (above its band). |

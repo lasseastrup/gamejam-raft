@@ -238,6 +238,70 @@
       "place": { "pos": [-99.9, 2.4, -1011.8], "target": [-109.5, -4.2, -1049], "fov": 55 },
       "ticks": 60,
       "note": "red rock canyon: red walls in ledges, red sand, squat junipers, silty water"
+    },
+    {
+      "name": "event-crate",
+      "tier": "high",
+      "scenario": "crate",
+      "hours": 11,
+      "place": { "pos": [5.0, 2.1, -32.0], "target": [1.6, 0, -38.0], "fov": 58 },
+      "ticks": 420,
+      "note": "a treasure crate adrift beside the raft: a small sea chest, iron-banded, brass at the corners"
+    },
+    {
+      "name": "event-otter-lift",
+      "tier": "high",
+      "scenario": "otter-lift",
+      "hours": 11,
+      "place": { "pos": [-63.6, 0.9, -334.6], "target": [-59.8, -0.9, -330.2], "fov": 50 },
+      "ticks": 260,
+      "note": "a stranded otter riding the raft to the next landing, its rock behind"
+    },
+    {
+      "name": "event-otter-lift-phone",
+      "tier": "phone",
+      "device": "phone",
+      "scenario": "otter-lift",
+      "hours": 11,
+      "camera": "follow",
+      "ticks": 260,
+      "note": "phone tier, the game's camera: the otter riding along"
+    },
+    {
+      "name": "event-otter-thieves",
+      "tier": "high",
+      "scenario": "otter-thieves",
+      "hours": 11,
+      "place": { "pos": [-5.5, 2.6, -77.0], "target": [1.0, -0.3, -66.0], "fov": 50 },
+      "ticks": 500,
+      "note": "an otter family on their log, one swimming out for the raft's unnetted parcels"
+    },
+    {
+      "name": "event-toll",
+      "tier": "high",
+      "scenario": "toll",
+      "hours": 11,
+      "place": { "pos": [-6.0, 2.6, -103.0], "target": [8.0, 0.6, -87.0], "fov": 50 },
+      "ticks": 1050,
+      "note": "a toll bridge just paid: the sign and bunting on the footbridge, the keeper's booth on the bank"
+    },
+    {
+      "name": "event-rival",
+      "tier": "high",
+      "scenario": "rival",
+      "hours": 11,
+      "place": { "pos": [-40.5, 2.2, -295.5], "target": [-46.0, -0.6, -306.0], "fov": 50 },
+      "ticks": 220,
+      "note": "a rival courier rowing its own raft beside the bear's, racing it to the landing"
+    },
+    {
+      "name": "event-trader",
+      "tier": "high",
+      "scenario": "trader",
+      "hours": 11,
+      "place": { "pos": [4.5, 2.0, -27.0], "target": [8.6, 0.9, -21.0], "fov": 50 },
+      "ticks": 60,
+      "note": "a trader bear's raft anchored in a glide, the bear's raft alongside"
     }
   ]
 }

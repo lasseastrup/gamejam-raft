@@ -315,7 +315,7 @@ export class Encounters {
       const t = this.trader;
       const mid = deckToWorld(this.host.raft, this.host.raft.centre.x, 0, this.host.raft.centre.z);
       const near = hypot(mid.x - t.x, mid.z - t.z) < 14 && !this.host.post.atTrader;
-      // Standing toward its bank end of the deck, by its goods, facing the river.
+      // Standing on the river half of the deck, by its post, watching the player's raft.
       const bx = t.x + t.tz * t.side * 0.5, bz = t.z - t.tx * t.side * 0.5;
       bears.push({ kind: 'trader', x: bx, y: t.deckY, z: bz, yaw: this.facing(bx, bz), act: near ? 'wave' : 'stand' });
     }

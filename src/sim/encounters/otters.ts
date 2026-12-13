@@ -25,6 +25,8 @@ export interface OtterSnapshot {
   yaw: number;
   pose: OtterPose;
   parcel: string | null;
+  /** It never moves (the thief's family, watching from their log): the page may draw it with what it sits on. */
+  still: boolean;
 }
 
 /** What the otters see of the world each tick (sim/encounters/encounters.ts). */
@@ -207,7 +209,7 @@ export class Rider {
   snapshot(id: number): OtterSnapshot | null {
     if (this.state === 'gone') return null;
     const pose: OtterPose = this.state === 'swimming' ? 'swim' : (this.state === 'hopping' || (this.state === 'ashore' && this.to)) ? 'hop' : 'sit';
-    return { id, x: this.x, y: this.y, z: this.z, yaw: this.yaw, pose, parcel: null };
+    return { id, x: this.x, y: this.y, z: this.z, yaw: this.yaw, pose, parcel: null, still: false };
   }
 
   hash(h: Hasher): void {
@@ -420,10 +422,10 @@ export class Thieves {
   snapshot(first: number): OtterSnapshot[] {
     const list: OtterSnapshot[] = [];
     const pose: OtterPose = this.state === 'coming' ? 'swim' : this.state === 'fleeing' ? (this.parcel ? 'dive' : 'swim') : this.state === 'climbing' ? 'hop' : 'sit';
-    list.push({ id: first, x: this.x, y: this.y, z: this.z, yaw: this.yaw, pose, parcel: this.parcel });
+    list.push({ id: first, x: this.x, y: this.y, z: this.z, yaw: this.yaw, pose, parcel: this.parcel, still: false });
     for (let k = 1; k < this.family.length; k++) {
       const f = this.family[k];
-      list.push({ id: first + k, x: f.x, y: f.y, z: f.z, yaw: f.yaw, pose: 'sit', parcel: null });
+      list.push({ id: first + k, x: f.x, y: f.y, z: f.z, yaw: f.yaw, pose: 'sit', parcel: null, still: true });
     }
     return list;
   }

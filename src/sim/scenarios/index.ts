@@ -426,8 +426,8 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
   'otter-lift': {
     name: 'otter-lift',
-    description: 'Moving with the water 50 m above the first landing\'s trading post, near its bank: a stranded otter waits on a rock 22 m ahead and hops aboard as the raft goes by. Tie up at the trading post and it hops ashore and pays its fare: 10 coins, and a stamp.',
-    encounters: { rider: { ahead: 22, side: 0, out: 4, fare: 10 } },
+    description: 'Moving with the water 50 m above the first landing\'s trading post, near its bank: a stranded otter waits on a rock 12 m ahead and hops aboard as the raft drifts by. Tie up at the trading post and it hops ashore and pays its fare: 10 coins, and a stamp.',
+    encounters: { rider: { ahead: 12, side: 0, out: 4, fare: 10 } },
     start: { raft: at(14), layout: STARTER, carried: 1, near: { kind: 'post', index: 0, before: 50, out: 2 }, post: { coins: 20 } },
   },
   'otter-thieves': {

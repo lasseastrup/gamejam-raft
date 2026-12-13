@@ -287,9 +287,20 @@ yet built.
   | `dock-throw` | The starter raft moving with the water 30 m above the first dock, 3.5 m off its tip, with a parcel and letters for that dock on the deck and 20 coins: the courier throws both into the basket in about 40 s |
   | `mooring` | The starter raft drifting onto the first dock's tip, 1.8 m off it, the bear by the deck's front corner nearest the post, a parcel for that dock aboard: Use ties up (the raft holds there, and the stuck rule spares it), Use again casts off and the raft drifts on |
   | `landing` | The starter raft moving with the water 20 m above the first landing's trading post with 40 coins and letters for a dock further down: tie up at the post and the landing's counter opens (a boon, the shop, new contracts) |
+  | `crate` | (M5 events, GAME-DESIGN §7) Moving with the water down the bridge river's glide, the bear at the raft's right bow: a treasure crate bobs 18 m ahead, just off the raft's right side. Grab takes it as it comes by; it opens, and its 12 coins go to the purse |
+  | `otter-lift` | Moving with the water 50 m above the first landing's trading post, near its bank: a stranded otter waits on a rock 12 m ahead and hops aboard as the raft drifts by (about 2 s in). Tie up at the post and it hops ashore and pays 10 coins and a stamp (the courier does, in about 26 s) |
+  | `otter-thieves` | Near the top of the run's river with a parcel and letters under a net at the bow and a parcel loose: an otter family watches from the near bank 30 m ahead, and one swims out. With the bear at the tiller it climbs aboard (about 11 s in) and gets away with the loose parcel; the bear coming within 2.5 m scares it off |
+  | `toll` | Moving with the water toward the bridge river's footbridge, kept as a toll bridge (a sign and bunting on its rail, a keeper in a booth on the right bank): passing under takes 6 of the 20 coins |
+  | `rival` | 80 m above the first landing's trading post, a rival courier on its small raft beside the starter raft: it races to the landing (the idle raft loses; a slow rival loses and the post pays a 5-coin bonus) |
+  | `trader` | At rest alongside a trader's raft anchored in the bridge river's glide, the right bow log battered to 40 %: Use ties up and the trader's board opens, with a fresh log for 4 coins, and a log and a net cheaper than a shop's |
 
   To come with their features: `rapids-entry`, `build-at-landing`, `long-jump-to-dock`. Tests, playtests, sessions
   and dev pages all share them (`?scenario=narrows`).
+- **Looking at the encounters:** each scenario above in the water lab, `dev/water.html?scenario=otter-thieves&ticks=500`
+  (the gallery's `event-*` shots place a camera on each), or in the game, `rp reset --scenario rival` and
+  `rp step 300`. `state().encounters` (the observation's) says where the crates, otters, toll, rival and trader are,
+  and `state().events` has `crate`, `otter` (aboard, paid, left), `otters` (coming, stole, scared, gaveUp), `toll`,
+  `race`, `raceBonus` and `traded`. `node tools/rivers.ts --seeds 1-300` counts what the generated runs meet.
 - **Looking at the run's boards:** `rp goto "?seed=4&paused"` and `rp shot`: the post office's contract board over
   the river (the page shows it to the player only; a bot or a tool driving picks without it). Pressing a row in the
   page (`rp eval` with `document.querySelector('[data-key="contract:0"]').click()`) queues the pick for the next
