@@ -567,8 +567,9 @@ interleaved with the commit before the light (a473a90), four timings of six fram
 
 **What M6's effects measured** (2026-12-13, counts only, SwiftShader). The busiest place found: seed 11's river with
 the idle bot, whose raft loses cells in rough water (busy music; breaks at ticks 5740, 5801 and 6170 before it is
-wrecked), a frame drawn every tick from 5725 to 5830 and 6150 to the wreck on the emulated phone (390×844,
-`phone`); then the same river in the storm (breaks at 7587 and 8155):
+wrecked), a frame drawn every tick from 5725 to 5830 and 6150 to the wreck on the emulated phone (390×844, `phone`),
+and again once the cargo and the pieces were merged in, with the same counts on every tenth frame and at the most (no
+package, mast or lantern is aboard); then the same river in the storm (breaks at 7587 and 8155), before those merges:
 
 | Where | Draw calls | Triangles |
 |---|---|---|
