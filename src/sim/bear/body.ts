@@ -10,6 +10,7 @@
 import { PI, wrapAngle } from '../core/dmath.ts';
 import { rotate, yawOfQuat } from '../core/frames.ts';
 import { PACKAGE_BODY } from '../cargo/cargo.ts';
+import { CHICKEN_BODY } from '../cargo/live.ts';
 import { type Collider, RAPIER, type RigidBody, type World } from '../physics/rapier.ts';
 import { AFLOAT_GROUP, CARGO_GROUP, LOOSE_GROUP, RAFT_GROUP } from '../raft/raft.ts';
 import { BEAR } from '../rules/bear.ts';
@@ -72,10 +73,10 @@ export class BearBody {
     c.setApplyImpulsesToDynamicBodies(false);
     this.controller = c;
     // Inside the controller's filter Rapier may not be asked about a collider (it is mid-query), so this reads only
-    // what the JavaScript side keeps: the parent body and the mark cargo puts on a package's own body.
+    // what the JavaScript side keeps: the parent body and the mark cargo puts on a package's or a chicken's own body.
     this.skip = (other: Collider) => {
       const parent = other.parent();
-      return !(parent && parent.userData === PACKAGE_BODY);
+      return !(parent && (parent.userData === PACKAGE_BODY || parent.userData === CHICKEN_BODY));
     };
   }
 

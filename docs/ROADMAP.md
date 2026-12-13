@@ -11,7 +11,7 @@ milestone starts or ends.
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
 | M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main; then the rigged bear in the game, every run starting at the post office with the raft built by hand, the debug menu in the game, and the playground on the real controller; the river camera and the view's yaw built, and streaming chunks measured and not needed yet (see below). Still to do: the done-when playtests with all of it together |
 | M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass; contracts, deliveries, mooring, the landing's counter (boons, shop, contracts), the summary, stamps and unlocks, and the courier bot, whose harbour rate (83 %) is above its band; the run's boards, the ledger and the postcard restyled, with the stamp book (see below) |
-| M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes; five stretches, common forks and the night; the weather (sky, wind, squalls, fog banks and the dusk storm), on screen and in the sound, merged into main; the courier reaches the harbour on 61 %, a point above its band (see below) |
+| M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes; five stretches, common forks and the night; the weather (sky, wind, squalls, fog banks and the dusk storm), on screen and in the sound, merged into main; the courier reaches the harbour on 61 %, a point above its band (see below); heavy, perishable, live and express packages and 22 boons, with the courier's fixes for them (81 % over 100 rivers, see below) |
 | M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play, the stamp book, a pause on the run's boards for touch (see below); a real phone still to check |
 
 After M0, M1, M2 and M3a can run at the same time, each in its own branch, because each owns its own folders:
@@ -558,6 +558,43 @@ never reads the clock), and the save keeps the best on each of the last 7 days' 
 the end card. Save version 2 (a version-1 save starts with no postcards and no daily bests). Eighteen new tests; the
 sim's hashes are unchanged (the summary is not hashed). Still to come for M5: events, otters,
 boons, pieces and packages, and the balance over 300 rivers. SIM_VERSION 24.
+
+**Progress (2026-12-13): heavy, perishable, live and express packages, and 22 boons.** The boards offer all six kinds
+of GAME-DESIGN §6, a fifth of their contracts express. A stove or an anvil (50 kg) goes in both paws at 60 % pace and
+will not throw: set down facing a dock's deck from a raft tied up alongside, it is heaved up there. Fish and honey
+lose a fifth of their pay a minute and spoil at nothing. A crate of chickens shuffles about the deck, and a jolt over
+3 m/s bursts it: its four chickens (`cargo/live.ts`) hop about, shy of the deck's edge, and are lost in the water;
+Grab by one puts it back, and the crate pays by the share caught. Express pays × 1.5 and fails late once the raft
+passes the end of its stretch. Fourteen new boons (22 in all), six behind three new unlocks (Cold Larder, Counting
+House, Franking Machine), each with a test. The courier moors for crates and stoves as for jam jars, heaves stoves up,
+catches loose chickens, nets crates first and weighs a perishable by what it will pay. Eight hangs of its own were
+found and fixed: walking straight back to the tiller into a crate; by a post and the grip at once, facing the post,
+tying up and casting off by turns (140 times running on one river); tied up at the tiller, working the oar and never
+casting off; wedged between packages at the harbour with letters owed there, tied up for ever; at the post office, a
+crate and a stove it took before walking to the lever landing across its way; pinned against a dock with its basket
+1.5 m off, waiting for one far enough to throw at (the aim bends the shortest throw in from 1.4 m); tied up at a
+landing, rocking a step out of its post's reach, the deck's corner by the post full of netted packages; and, on the
+five-stretch river, aground in the slack corner of a wide basin short of a dock or the harbour, waiting on a current
+that never comes (now, still there 5 s on the way in, it lets that dock go). Three tests in `bots/courier.test.ts`
+keep the middle ones fixed. The post's rule for the harbour stays: a lost or ruined package fails its contract at
+once, so only one still aboard and deliverable keeps a run there, and casting off ends it past the pier. The renderer
+draws each package as what it is (an express one in a red ribbon, a crate with a head for each chicken in it) and
+loose chickens as small white birds that peck, hop and flap; a package is one mesh, its paints texels of a palette
+texture, so cargo costs fewer draw calls (the emulated phone: 140 draws and 210 k triangles with every new package
+aboard). Five scenarios (`heavy-moor`, `perishable`, `chickens`, `express-late`, `menagerie`), 32 tests, two gallery
+shots (37 in all, with the night's and the weather's). The boards, the ledger and the summary name each package as its
+contract does ("A stove for Old Burdock", honey, chickens), with a line icon for each kind (a weight, a fish, a hen);
+the ledger adds a perishable's worth now and an express package's metres left ("due in 340 m"), a landing's board
+strikes a spoiling perishable's pay through, and the summary says how many chickens a crate brought ("3 of 4
+chickens"; `src/ui/packages.ts`). Over 100 rivers with every bot (five stretches, before the weather was in): the
+courier reaches the harbour on 81 % (stuck 6, wrecked 12, one timeout), near the helmsman's 85 %, with 4.8 deliveries
+a run (3.5 into the basket), 197 coins and 21 stamps; the idle bot sinks within stretch 2 on 99 %; the river
+invariants hold. The courier stands above its band, as it did on three stretches: the 300-river balance settles it.
+With the weather merged in, rain soaks only letters and parcels (a stove, fish, honey and a crate of chickens shrug it
+off, as a test checks), and the wind pushes on a package by its size: a 50 kg stove afloat shows it little, and sinks.
+With the postcards merged in, a crate of chickens delivered with any of them in it earns its recipient's card
+(`POSTCARDS.chickens`; its condition is the share caught), and so does fish a bit off, whose loss is pay.
+SIM_VERSION 25.
 
 ### M6: Polish
 

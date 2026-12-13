@@ -1,12 +1,16 @@
 // What a run comes to (docs/GAME-DESIGN.md §7): its summary, the stamps it pays and the recipients who write back
 // (pure functions of the summary, so the page and the tools count the same) and the unlocks stamps buy, which a run
 // takes as SimOptions.unlocks.
-import { POSTCARDS, STAMPS, UNLOCKS } from '../rules/post.ts';
+import { LIVE } from '../rules/cargo.ts';
+import { BOON, POSTCARDS, STAMPS, UNLOCKS } from '../rules/post.ts';
 import type { Section } from './map.ts';
 
 export interface DeliveryLine {
   contract: number;
   kind: string;
+  /** What it was, of its kind's ITEMS (rules/cargo.ts; the first if not given), and whether it went express. */
+  item?: number;
+  express?: boolean;
   recipient: string;
   how: 'basket' | 'dock';
   /** The package's condition when it arrived, and the coins it paid. */
@@ -33,13 +37,15 @@ export interface RunSummary {
   reachedHarbour: boolean;
   deliveries: DeliveryLine[];
   /** Contracts that failed (the package lost, broken or ruined), and taken ones never delivered. */
-  failed: { contract: number; kind: string; recipient: string; why: string }[];
+  failed: { contract: number; kind: string; item?: number; express?: boolean; recipient: string; why: string }[];
   undelivered: number;
   /** Coins paid by deliveries, coins left at the end, and coins spent at the shops. */
   pay: number;
   coins: number;
   spent: number;
   basketThrows: number;
+  /** Deliveries made with Postmark held: a stamp more each. */
+  postmarks?: number;
   boons: string[];
   /** The river as a strip: its sections, its docks (and what was delivered to each), and where the raft ended. */
   strip: { sections: Section[]; docks: { s: number; kind: string; side: number; recipient: string | null; delivered: number }[]; end: number };
@@ -56,26 +62,36 @@ export interface StampTally {
   lines: { what: string; count: number; stamps: number }[];
 }
 
-/** The stamps a run pays: 1 per delivery, +1 per basket throw, +2 per stretch passed, +5 for reaching the harbour. */
-export function stampsFor(run: Pick<RunSummary, 'deliveries' | 'basketThrows' | 'stretchesPassed' | 'reachedHarbour'>): StampTally {
+/**
+ * The stamps a run pays: 1 per delivery, +1 per basket throw, +2 per stretch passed, +5 for reaching the harbour, and
+ * with Postmark +1 per delivery made while it was held (a line only when there were some).
+ */
+export function stampsFor(
+  run: Pick<RunSummary, 'deliveries' | 'basketThrows' | 'stretchesPassed' | 'reachedHarbour' | 'postmarks'>,
+): StampTally {
   const lines = [
     { what: 'deliveries', count: run.deliveries.length, stamps: run.deliveries.length * STAMPS.delivery },
     { what: 'basket throws', count: run.basketThrows, stamps: run.basketThrows * STAMPS.basket },
     { what: 'stretches passed', count: run.stretchesPassed, stamps: run.stretchesPassed * STAMPS.stretch },
     { what: 'reached the harbour', count: run.reachedHarbour ? 1 : 0, stamps: run.reachedHarbour ? STAMPS.harbour : 0 },
   ];
+  const marks = run.postmarks ?? 0;
+  if (marks > 0) lines.push({ what: 'postmarks', count: marks, stamps: marks * BOON.postmark });
   return { total: lines.reduce((sum, l) => sum + l.stamps, 0), lines };
 }
 
 /**
- * The postcards a run earns (POSTCARDS): one for each recipient it delivered a package to at least POSTCARDS.condition
- * whole, up to POSTCARDS.perRecipient a recipient, in the order the summary lists the deliveries.
+ * The postcards a run earns (POSTCARDS): one for each recipient it delivered a package to whole (at least
+ * POSTCARDS.condition, or a crate with POSTCARDS.chickens of its chickens in it), up to POSTCARDS.perRecipient a
+ * recipient, in the order the summary lists the deliveries.
  */
 export function postcardsFor(run: Pick<RunSummary, 'deliveries'>): string[] {
   const out: string[] = [];
   const count = new Map<string, number>();
   for (const d of run.deliveries) {
-    if (d.condition < POSTCARDS.condition) continue;
+    // A crate's condition is the share of its chickens still in it (post.ts shareOf).
+    const whole = d.kind === 'live' ? POSTCARDS.chickens / LIVE.chickens : POSTCARDS.condition;
+    if (d.condition < whole) continue;
     const n = count.get(d.recipient) ?? 0;
     if (n >= POSTCARDS.perRecipient) continue;
     count.set(d.recipient, n + 1);

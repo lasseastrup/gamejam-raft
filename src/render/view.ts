@@ -237,6 +237,7 @@ export class View {
     this.raft.setRaft(next.raft, next);
     this.raft.setLoose(prev.loose, next.loose, a);
     this.cargo.set(prev.cargo, next.cargo, a);
+    this.cargo.setChickens(prev.chickens, next.chickens, a, time);
     this.raft.setTiller(prev.tiller, next.tiller, a, time);
     this.raft.group.position.copy(this.p);
     this.raft.group.quaternion.copy(this.q);

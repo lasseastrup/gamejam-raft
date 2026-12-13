@@ -49,7 +49,7 @@ src/sim/                        pure TypeScript: no DOM, no three.js; runs in No
   physics/                      the Rapier world, buoyancy and drag, colliders from the field
   raft/                         grid, pieces, lift and load, damage, connectivity, building
   bear/                         the controller and its moves (states/), swimming, stations, carrying, throwing
-  cargo/                        packages, nets, conditions
+  cargo/                        packages, nets, conditions; live.ts: chickens loose from a burst crate
   structures/                   what stands by the river and the run uses: the post office's slipway
   weather/                      the run's weather, planned from the seed and worked out each tick (sky, wind, rain,
                                 fog banks, the dusk storm's lightning, the forecast); wind.ts: the wind's push
@@ -284,6 +284,12 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   the raft does: the jolt (a package's change of velocity in one step, less gravity's) is what breaks fragile goods.
   When a cell breaks off, what was held on it is set loose where it was, moving as the raft was. Packages have their
   own collision group (`GROUPS.cargo`, which meets everything), and the raft's damage ignores them.
+  A crate of chickens held on the deck shuffles now and then (`Cargo.wobble`): it is taken off the raft's body,
+  moved a few centimetres where `roomFor` finds the deck clear, and held again, at times drawn from the run's own
+  stream (`cargo:wobble`). Burst by a jolt, it lets its chickens out (`cargo/live.ts`): each is a small ball of its
+  own (rotations locked, CCD on, in `GROUPS.cargo`) that rides the deck as any loose body does and hops by itself,
+  its timing and direction from another stream (`cargo:chickens`); the bear's controller walks through them as
+  through loose packages, and Grab takes one out of the world and back into its crate.
 - **Everything afloat** (loose pieces and driftwood) uses the same buoyancy and drag, so it drifts the way the river
   says. A package in the water is simpler: lift by the share of its height under the surface and drag toward the
   water's motion, so it floats or sinks by its density and drifts with the current.
@@ -568,18 +574,20 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   say why). Rows the sim would refuse stay pressable, faded, so it can say why. A landing's counter gives the next
   stretch's forecast from `Snapshot.weather.ahead` (`ui/weather.ts` `forecastText`), and the HUD the wind beside the
   speed (`windGauge`: the wind turned to the screen by `viewYaw`). The ledger in the corner shows the clock, the
-  coins and what is owed where. The end card carries `summaryBlock(run, save, { openStamps, postcards,
-  openStory })` (`Hud.endExtra`): the stamps the run earned and, on the player's own run (`save` given), the stamps to
-  spend, the next unlock and a button to the stamp book, then each postcard the run brought (a button to that bear's
-  story), the river strip, the deliveries and the failures; it buys nothing. `StampBook` (off the title and the end
-  card) has two tabs: Stamps lists every unlock and buys them; Postcards lists every bear (`collection()`: the cards
-  that have come and those to come) and opens one's story, card by card, with sealed places for those to come
-  (`show('postcards', name)` opens it straight away; LB and RB turn to the next bear). `ui/stamps.ts` banks a run's
-  stamps on the save (`bankRun`) and spends them (`buyUnlock`), and the app passes the unlocks owned to the next run
-  (`RunSetup.unlocks`; none on a page an address or a tool drives, so those runs are the same everywhere).
-  `ui/postcards.ts` banks a run's cards (`bankPostcards`: each name the sim gave moves that story on by a card until it
-  is told) and draws them; the words, homes and stamps are content in `ui/stories.ts`, keyed by the recipient's name,
-  never in the sim. The screens hold no rules: what is offered, taken or refused is the sim's.
+  coins and what is owed where. `packages.ts` holds the words for a package, so the boards, the ledger and the summary
+  say it the same way: what it is (the contract's `item`: a stove, honey), what to mind about it, a perishable's
+  `worth` now and an express package's metres to its `due`. The end card carries `summaryBlock(run, save, {
+  openStamps, postcards, openStory })` (`Hud.endExtra`): the stamps the run earned and, on the player's own run
+  (`save` given), the stamps to spend, the next unlock and a button to the stamp book, then each postcard the run
+  brought (a button to that bear's story), the river strip, the deliveries and the failures; it buys nothing.
+  `StampBook` (off the title and the end card) has two tabs: Stamps lists every unlock and buys them; Postcards lists
+  every bear (`collection()`: the cards that have come and those to come) and opens one's story, card by card, with
+  sealed places for those to come (`show('postcards', name)` opens it straight away; LB and RB turn to the next bear).
+  `ui/stamps.ts` banks a run's stamps on the save (`bankRun`) and spends them (`buyUnlock`), and the app passes the
+  unlocks owned to the next run (`RunSetup.unlocks`; none on a page an address or a tool drives, so those runs are the
+  same everywhere). `ui/postcards.ts` banks a run's cards (`bankPostcards`: each name the sim gave moves that story on
+  by a card until it is told) and draws them; the words, homes and stamps are content in `ui/stories.ts`, keyed by the
+  recipient's name, never in the sim. The screens hold no rules: what is offered, taken or refused is the sim's.
 - **The day's river** (`src/game/daily.ts`). The page makes a seed from the local date: `dailySeed('YYYY-MM-DD')`,
   FNV-1a over the date and a murmur finaliser into 1 to `MAX_SEED` (tests pin its values, as changing it changes
   every day's river). The sim is handed it like any seed and never reads the clock. Today's river on the title and
