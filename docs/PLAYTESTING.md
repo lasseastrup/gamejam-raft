@@ -259,6 +259,12 @@ yet built.
   look, as the game does: no keyboard focus ring. `?state=end-sunk` picks one, `?clean` hides the list (for pictures),
   `?seed=` picks the river the strip shows; on an end state the card shows 1.1 s after the page, its stamps settle
   0.75 s after that, and its postcards' postmarks land 1.25 s after it shows, 0.35 s apart. The smoke test opens it.
+- **`dev/music.html`** renders the music (`src/audio/score.ts` played by `src/audio/music.ts`) into an
+  `OfflineAudioContext`, its timer run every 0.1 s of the render by suspending it as the page's runs, and reads the
+  samples: every section heard in every bar and never clipped, busy the brightest and night the darkest, a change of
+  section waiting for the bar's line, silence 3 s after the music is told to stop, each sting on a beat and then
+  silence, two renders alike, and the phone's voice cap. A table of peaks, levels, brightness and notes, and a button
+  to play each render, for whoever has speakers. The smoke test opens it and counts its 17 passed checks (about 3 s).
 - **Scenarios** (`src/sim/scenarios/index.ts`) are named, hand-made starting situations: a place on the river, a
   raft layout (rows of piece letters, bow first: `L` log, `B` barrel, `D` plank deck, `.` none), optional ballast and
   where the bear stands. Most start at the top of the seed's generated river; `bend` and `narrows` are places on

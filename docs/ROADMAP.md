@@ -12,7 +12,7 @@ milestone starts or ends.
 | M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main; then the rigged bear in the game, every run starting at the post office with the raft built by hand, the debug menu in the game, and the playground on the real controller; the river camera and the view's yaw built, and streaming chunks measured and not needed yet (see below). Still to do: the done-when playtests with all of it together |
 | M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass; contracts, deliveries, mooring, the landing's counter (boons, shop, contracts), the summary, stamps and unlocks, and the courier bot, whose harbour rate (83 %) is above its band; the run's boards, the ledger and the postcard restyled, with the stamp book (see below) |
 | M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes; five stretches, common forks and the night; the weather (sky, wind, squalls, fog banks and the dusk storm), on screen and in the sound, merged into main; the courier reaches the harbour on 61 %, a point above its band (see below) |
-| M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play, the stamp book, a pause on the run's boards for touch (see below); a real phone still to check |
+| M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play, the stamp book, a pause on the run's boards for touch; 2026-12-13 the juice (the hit-stop, splinters, splashes by the impact, drips, the basket's slow beat, coins to the ledger, the stamp's thump, the rumble), music made in code, and fixes for touch and phones on their side (see below); a real phone, a real gamepad and a listen still to come |
 
 After M0, M1, M2 and M3a can run at the same time, each in its own branch, because each owns its own folders:
 M1 `src/render/water/` and `dev/water.html`, M2 `art/bear/`, `src/sim/bear/`, `src/render/bear/` and
@@ -591,6 +591,29 @@ home screen, sound unlocking on iOS) and offline play on the deployed Pages buil
 **Progress (2026-12-12): the stamp book and touch on the boards.** The stamp book opens from the title and the
 postcard, the run's boards have a pause button a finger can reach, and menus, stamps and shakes keep still where the
 player asks for reduced motion ([M4](#m4-the-first-playable-loop) has the rest).
+
+**Progress (2026-12-13): the juice, the music, the rumble, gamepad and touch.** A big knock holds the picture for 60
+to 120 ms by its size before the camera shakes, and the clock makes the held time up a quarter faster afterwards, so
+the ticks, the hashes and a replay are the same with it on (`src/game/juice.ts`, `loop.ts`; tests against
+`runHeadless`). A basket throw the page sees landing slows the picture to 0.4 for its last moment (about 0.55 s), on
+the page's clock alone. Knocked cells throw pale splinters that tumble, float off on the current or lie where they
+fall (a pooled instanced mesh, one draw call); a break throws more. Splashes are sized by the impact (a ram, the
+raft landing from a fall, the bear's splashdown, a package hitting the water), and a package lifted out drips. A
+delivery pops its coins from the basket to the ledger's count, which ticks up as they ring in, and the ledger's
+stamp thumps. The gamepad rumbles and a phone buzzes on a big knock, a break, a basket catch, the raft lost and each
+postcard's postmark. Light acoustic music is written and played in code (`src/audio/score.ts`, `music.ts`): plucked
+strings and a soft pad, calm, busy in rough water, softer at night, the title's, and stings at the harbour and on
+sinking, scheduled on the audio clock, with its own volume; nothing is downloaded. Settings has Music (half by
+default), Screen shake and hit-stop, and Vibration. Every menu was walked with a gamepad alone (the title, Settings
+and its tabs and sliders, the stamp book, Play, the office's board, pause and back) and with a finger on an emulated
+390 px phone with a notch and home bar: the wide cards (a landing's board, the postcard) went under the side insets
+on a phone held sideways, and they, the stamp book and Settings now keep clear of them; the HUD's round buttons, the
+river number's dice and Settings' toggles and sliders take presses past their drawn edges. The phone tier at the
+busiest place found (seed 11's river, the idle bot, cells breaking off in rough water, splinters and splashes in the
+air): 124–136 draw calls and 186–193 k triangles a frame, 98–102 and 156–159 k in the storm; the splinters add one
+call. Frames that re-bake the sky still reach 185 calls (LOOK §7). Not checked: a real phone, a real gamepad's
+motors, iOS's lack of vibrate in practice, and the music by ear: nobody has heard it, it is checked by reading the
+samples of an offline render (`dev/music.html`).
 
 **Owner gate: the prototype proves the vision.**
 
