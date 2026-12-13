@@ -26,6 +26,8 @@ export interface PropCounts {
   trees: number;
   rocks: number;
   grass: number;
+  /** How far from the camera each kind is drawn, as a share of its REACH (the quality tier's propReach); 1 if absent. */
+  reach?: number;
 }
 
 const smooth = (e0: number, e1: number, x: number) => {
@@ -457,8 +459,11 @@ export class PropsView {
   private readonly wind = { value: new Vector3(0, 1, 0) };
   private readonly fade = { value: new Vector2(0, 0) };
   private readonly sight = { value: new Vector4(0, 0, 0, 0) };
+  /** The share of each kind's REACH drawn on this tier. */
+  private readonly reach: number;
 
   constructor(river: RiverField, ground: Ground, counts: PropCounts, textures: DataArrayTexture, seed = 1) {
+    this.reach = counts.reach ?? 1;
     const rng = new Rng(seed, 'render:props');
     const probe = emptySample();
     const isle: Island = { d: 0, half: 0 };
@@ -497,14 +502,14 @@ export class PropsView {
     const pineGeo = pineGeometry(rng), birchGeo = birchGeometry(rng), bushGeo = bushGeometry(rng);
     const leafy = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
     windy(leafy, this.wind, 0.025, this.fade);
-    const pines = this.batch(pineGeo, leafy, Math.ceil(treeQuota * most('trees')), true, false, REACH.trees);
+    const pines = this.batch(pineGeo, leafy, Math.ceil(treeQuota * most('trees')), true, false, this.reach * REACH.trees);
     const groves = Math.max(...landSpans.map((l) => l.groves));
-    const birches = this.batch(birchGeo, leafy, Math.ceil(treeQuota * (0.25 + groves * 0.5)), true, false, REACH.trees);
-    const bushes = this.batch(bushGeo, leafy, Math.ceil(bushQuota * most('bushes')), true, false, REACH.bushes);
+    const birches = this.batch(birchGeo, leafy, Math.ceil(treeQuota * (0.25 + groves * 0.5)), true, false, this.reach * REACH.trees);
+    const bushes = this.batch(bushGeo, leafy, Math.ceil(bushQuota * most('bushes')), true, false, this.reach * REACH.bushes);
     // Dead snags only where some biome on the river has them.
     const snagShare = Math.max(...landSpans.map((l) => l.snags));
     const snags = snagShare > 0
-      ? this.batch(snagGeometry(new Rng(seed, 'render:snags')), this.snagMaterial(), Math.ceil(treeQuota * snagShare), true, false, REACH.trees)
+      ? this.batch(snagGeometry(new Rng(seed, 'render:snags')), this.snagMaterial(), Math.ceil(treeQuota * snagShare), true, false, this.reach * REACH.trees)
       : null;
     const tint = new Color();
     // The quota counts the spots the pine gorge fills with pines, wherever they are: a biome with fewer trees leaves
@@ -571,7 +576,7 @@ export class PropsView {
     const tuftGeo = tuftGeometry(rng);
     const grassMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: DoubleSide });
     windy(grassMat, this.wind, 0.12);
-    const grass = this.batch(tuftGeo, grassMat, grassQuota, false, false, REACH.grass);
+    const grass = this.batch(tuftGeo, grassMat, grassQuota, false, false, this.reach * REACH.grass);
     for (let tries = 0; tries < grassQuota * 4 && grass.count < grassQuota; tries++) {
       const s = rng.range(-20, river.length + 60);
       const side = rng.chance(0.5) ? 1 : -1;
@@ -608,7 +613,7 @@ export class PropsView {
     const shapes = [rockGeometry(rng), rockGeometry(rng), rockGeometry(rng)];
     const extra = river.falls.length * 8;
     // Tries for the rockiest biome on the river, the others taking their share of them; room for the river's mean.
-    const rocks = shapes.map((g) => this.batch(g, rockMat, Math.ceil((counts.rocks * rockPer * meanRocks) / shapes.length) + extra, true, true, REACH.rocks));
+    const rocks = shapes.map((g) => this.batch(g, rockMat, Math.ceil((counts.rocks * rockPer * meanRocks) / shapes.length) + extra, true, true, this.reach * REACH.rocks));
     // Each waterfall's ledge: broken rock heaped at both ends of the lip and along the plunge pool's sides.
     for (const f of river.falls) {
       for (let k = 0; k < 20; k++) {
@@ -730,7 +735,7 @@ export class PropsView {
     if (list.length === 0) return;
     const rng = new Rng(1, 'render:boulders');
     const shapes = [rockGeometry(rng), rockGeometry(rng)];
-    const meshes = shapes.map((g) => this.batch(g, material, list.length, true, true, REACH.boulders));
+    const meshes = shapes.map((g) => this.batch(g, material, list.length, true, true, this.reach * REACH.boulders));
     const probe = emptySample();
     const land = emptyLand(), mix = emptyMix();
     for (const b of list) {

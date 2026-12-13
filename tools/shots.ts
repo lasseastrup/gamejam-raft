@@ -102,7 +102,8 @@ try {
         l.draw(4);
       }, shot);
       const file = join(outDir, `${shot.name}.png`);
-      await page.screenshot({ path: file });
+      // On a software GPU under load a frame can take many seconds, and the screenshot waits for one.
+      await page.screenshot({ path: file, timeout: 300000 });
       console.log(`  ${shot.name.padEnd(24)} ${shot.tier.padEnd(7)} ${String(shot.hours).padEnd(5)} ${shot.camera ?? 'placed'}`);
     }
     if (problems.length) failures.push(...problems.map((p) => `${first.tier}/${first.scenario ?? 'lab'}: ${p}`));
