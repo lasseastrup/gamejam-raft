@@ -190,36 +190,44 @@ export class MenuNav {
       }
     }
     const a = cur.getBoundingClientRect();
+    const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
     // Up and down go to the nearest row of controls that way, to the one in it most nearly in line, so a list moves
     // row by row whatever side its controls sit on. Left and right stay within the row: a d-pad press sideways
-    // never jumps to another line.
-    const cands: { el: HTMLElement; along: number; off: number }[] = [];
-    for (const el of this.controls(top.root)) {
-      if (el === cur) continue;
-      const b = el.getBoundingClientRect();
-      const ax = a.left + a.width / 2, ay = a.top + a.height / 2, bx = b.left + b.width / 2, by = b.top + b.height / 2;
-      let along: number, off: number;
-      if (dir === 'down' || dir === 'up') {
-        if (dir === 'down' ? by <= ay + 1 || b.top < ay : by >= ay - 1 || b.bottom > ay) continue;
-        along = dir === 'down' ? b.top - a.bottom : a.top - b.bottom;
-        off = Math.abs(bx - ax);
-      } else {
-        if (dir === 'right' ? bx <= ax + 1 : bx >= ax - 1) continue;
-        if (b.top >= a.bottom - 2 || b.bottom <= a.top + 2) continue;
-        along = dir === 'right' ? b.left - a.right : a.left - b.right;
-        off = Math.abs(by - ay);
+    // never jumps to another line. A control in a scrolling area the focus is not in counts first by the part of it
+    // in sight: up from a narrow end card's buttons goes to the postcard showing just above them, whose whole box
+    // runs on under the fold. Only when nothing in sight lies that way does the focus go to what is scrolled away.
+    const pick = (inSight: boolean): HTMLElement | null => {
+      const cands: { el: HTMLElement; along: number; off: number }[] = [];
+      for (const el of this.controls(top.root)) {
+        if (el === cur) continue;
+        const b = inSight ? shownBox(el, cur) : el.getBoundingClientRect();
+        if (!b) continue;
+        const bx = b.left + b.width / 2, by = b.top + b.height / 2;
+        let along: number, off: number;
+        if (dir === 'down' || dir === 'up') {
+          if (dir === 'down' ? by <= ay + 1 || b.top < ay : by >= ay - 1 || b.bottom > ay) continue;
+          along = dir === 'down' ? b.top - a.bottom : a.top - b.bottom;
+          off = Math.abs(bx - ax);
+        } else {
+          if (dir === 'right' ? bx <= ax + 1 : bx >= ax - 1) continue;
+          if (b.top >= a.bottom - 2 || b.bottom <= a.top + 2) continue;
+          along = dir === 'right' ? b.left - a.right : a.left - b.right;
+          off = Math.abs(by - ay);
+        }
+        cands.push({ el, along: Math.max(0, along), off });
       }
-      cands.push({ el, along: Math.max(0, along), off });
-    }
-    if (cands.length === 0) return;
-    const nearest = Math.min(...cands.map((c) => c.along));
-    let best: HTMLElement | null = null, bestOff = Infinity;
-    for (const c of cands) {
-      if (c.along <= nearest + 12 && c.off < bestOff) {
-        best = c.el;
-        bestOff = c.off;
+      if (cands.length === 0) return null;
+      const nearest = Math.min(...cands.map((c) => c.along));
+      let found: HTMLElement | null = null, bestOff = Infinity;
+      for (const c of cands) {
+        if (c.along <= nearest + 12 && c.off < bestOff) {
+          found = c.el;
+          bestOff = c.off;
+        }
       }
-    }
+      return found;
+    };
+    let best = pick(true) ?? pick(false);
     // Into a row of tabs from outside it: the open tab, not whichever is nearest.
     if (best?.getAttribute('role') === 'tab' && cur.getAttribute('role') !== 'tab') {
       const open = best.parentElement?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
@@ -363,6 +371,24 @@ export class MenuNav {
     else if (tap(PAD.lb)) this.top?.tab?.(-1);
     else if (tap(PAD.rb)) this.top?.tab?.(1);
   }
+}
+
+/**
+ * What shows of a control, seen from the focused one: its box cut to each scrolling area it sits in that the focused
+ * one is not in, or null when it is scrolled wholly out of sight there.
+ */
+function shownBox(el: HTMLElement, from: HTMLElement): DOMRect | null {
+  let { left, top, right, bottom } = el.getBoundingClientRect();
+  for (let p = el.parentElement; p && !p.contains(from); p = p.parentElement) {
+    const style = getComputedStyle(p);
+    if (!/auto|scroll/.test(style.overflowX + style.overflowY)) continue;
+    const view = p.getBoundingClientRect();
+    left = Math.max(left, view.left);
+    top = Math.max(top, view.top);
+    right = Math.min(right, view.right);
+    bottom = Math.min(bottom, view.bottom);
+  }
+  return right > left && bottom > top ? new DOMRect(left, top, right - left, bottom - top) : null;
 }
 
 /** The caret sits at that end of a text field with nothing selected: an arrow key that way leaves the field. */
