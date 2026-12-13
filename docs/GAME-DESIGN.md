@@ -376,8 +376,9 @@ stove or an anvil, fish or honey.
   it down. In the river it sinks.
 - **Perishable**: from the launch (or from when it is taken, at a landing) what it pays falls by a fifth of its pay a
   minute, and at nothing it has spoiled and the contract fails. It goes only to a dock of the stretch ahead, so it
-  can arrive while it is still worth something. The contract keeps what it is worth now (`worth`); the boards and
-  the HUD do not show it yet (still to come, with each new kind's name and an express package's deadline).
+  can arrive while it is still worth something. The contract keeps what it is worth now (`worth`): the ledger shows
+  it beside the metres to its dock, and a landing's board strikes the full pay through once one taken there starts
+  to lose worth (the clock runs at a landing).
 - **Live**: a crate on the deck shuffles every 2.5 s or so, up to 6 cm and 10°, from the run's own random stream,
   never off the deck or into another package. A jolt over 3 m/s (a drop of half a metre, a hard knock, any throw but
   one into a basket) bursts it, and its four chickens run loose: small birds that hop every 1.4 s or so and shy from
@@ -386,6 +387,7 @@ stove or an anvil, fish or honey.
   and fails (`escaped`) once none is left. A net holds a crate still and shut.
 - **Express**: any kind, × 1.5 pay, due before the next landing: still aboard once the raft passes the end of the
   stretch it was offered for, it fails (`late`). Like perishables, express goes only to docks of the stretch ahead.
+  The board says so, and the ledger how far it has left ("due in 340 m").
 
 **Built so far** (`src/sim/cargo/`, numbers in `src/sim/rules/cargo.ts`; the `laden`, `knock`, `soaked` and `drop`
 scenarios). Every package is a box of real size and mass, so the water decides what floats: the heavy one sinks,
@@ -580,4 +582,4 @@ All of these live in `src/sim/rules/` and are tuned with bots and the owner. The
 | Crate of chickens | 4 chickens. Shuffles every 2.5 s or so, up to 6 cm and 10°; bursts on a jolt over 3 m/s. A chicken hops every 1.4 s or so (2.4 m/s up, 1.3 m/s along); Grab catches one within 0.9 m |
 | Express | × 1.5 pay, due before the next landing |
 | Unlocks | 10–60 stamps each |
-| Bot targets | The idle bot sinks within stretch 2 on at least 95 % of seeds. The helmsman reaches stretch 3 on at least 70 %. The courier reaches the harbour on 30–60 %. Over 200 rivers (M5, 2026-12-13, five stretches): idle 99 %, helmsman 90 % (the harbour on 83 %), courier 61 %, a point above its band (it was 83 % on three stretches); the 300-river balance settles it once the weather, the events and the new packages are in. |
+| Bot targets | The idle bot sinks within stretch 2 on at least 95 % of seeds. The helmsman reaches stretch 3 on at least 70 %. The courier reaches the harbour on 30–60 %. Over 200 rivers (M5, 2026-12-13, five stretches): idle 99 %, helmsman 90 % (the harbour on 83 %), courier 61 %, a point above its band (it was 83 % on three stretches); the 300-river balance settles it once the weather, the events and the new packages are in. With the new packages and the courier's fixes for them (100 rivers): courier 81 %, near the helmsman's 85 % to the harbour (92 % to stretch 3), idle 99 % sunk within stretch 2. |

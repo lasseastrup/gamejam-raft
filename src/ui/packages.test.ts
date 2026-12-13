@@ -17,8 +17,8 @@ describe('package words', () => {
 
   it('says an express one is due before the next landing, and how far it has left under way', () => {
     expect(packageNote({ kind: 'parcel', express: true })).toMatch(/^express/);
-    expect(underWay({ kind: 'parcel', worth: 23, express: true, due: 500 }, 160)).toBe('express, 340 m left');
-    expect(underWay({ kind: 'parcel', worth: 23, express: true, due: 500 }, 520)).toBe('express, late');
+    expect(underWay({ kind: 'parcel', worth: 23, express: true, due: 500 }, 160)).toBe('due in 340\u00a0m');
+    expect(underWay({ kind: 'parcel', worth: 23, express: true, due: 500 }, 520)).toBe('late');
     expect(underWay({ kind: 'letters', worth: 8, express: false, due: -1 }, 100)).toBe('');
   });
 

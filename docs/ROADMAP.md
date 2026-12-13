@@ -525,31 +525,36 @@ it once the weather, the events and the new packages are in: the new packages' c
 loads slow it); the river invariants hold over 1,000. Two night shots (28 in all), three biome shots moved.
 SIM_VERSION 21.
 
-**Progress (2026-12-13): heavy, perishable, live and express packages, and 22 boons.** The boards offer all six
-kinds of GAME-DESIGN §6, a fifth of their contracts express. A stove or an anvil (50 kg) goes in both paws at 60 %
-pace and will not throw: set down facing a dock's deck from a raft tied up alongside, it is heaved up there. Fish and
-honey lose a fifth of their pay a minute and spoil at nothing. A crate of chickens shuffles about the deck, and a
-jolt over 3 m/s bursts it: its four chickens (`cargo/live.ts`) hop about, shy of the deck's edge, and are lost in the
-water; Grab by one puts it back, and the crate pays by the share caught. Express pays × 1.5 and fails late once the
-raft passes the end of its stretch. Fourteen new boons (22 in all), six behind three new unlocks (Cold Larder,
-Counting House, Franking Machine), each with a test. The courier moors for crates and stoves as for jam jars, heaves
-stoves up, catches loose chickens, nets crates first and weighs a perishable by what it will pay. Seven hangs of its
-own were found and fixed: walking straight back to the tiller into a crate; by a post and the grip at once, facing
-the post, tying up and casting off by turns (140 times running on one river); tied up at the tiller, working the oar
-and never casting off; wedged between packages at the harbour with letters owed there, tied up for ever; at the post
-office, a crate and a stove it took before walking to the lever landing across its way; pinned against a dock with
-its basket 1.5 m off, waiting for one far enough to throw at (the aim bends the shortest throw in from 1.4 m); and
-tied up at a landing, rocking a step out of its post's reach, the deck's corner by the post full of netted packages.
-Three tests in `bots/courier.test.ts` keep the middle ones fixed. The post's rule for the
-harbour stays: a lost or ruined package fails its contract at once, so only one still aboard and deliverable keeps a
-run there, and casting off ends it past the pier. The renderer draws each package as what it is (an express one in a
-red ribbon, a crate with a head for each chicken in it) and loose chickens as small white birds that peck, hop and
-flap; a package is one mesh, its paints texels of a palette texture, so cargo costs fewer draw calls (the emulated
-phone: 140 draws and 210 k triangles with every new package aboard). Five scenarios (`heavy-moor`, `perishable`,
-`chickens`, `express-late`, `menagerie`), 29 tests, two gallery shots (30 in all, with the night's two).
-SIM_VERSION 23. Still to come: the boards, the ledger and the summary naming the new kinds and showing a perishable's
-worth and an express package's metres left (`src/ui/packages.ts` has the words, for once the reworked run screens
-are in).
+**Progress (2026-12-13): heavy, perishable, live and express packages, and 22 boons.** The boards offer all six kinds
+of GAME-DESIGN §6, a fifth of their contracts express. A stove or an anvil (50 kg) goes in both paws at 60 % pace and
+will not throw: set down facing a dock's deck from a raft tied up alongside, it is heaved up there. Fish and honey
+lose a fifth of their pay a minute and spoil at nothing. A crate of chickens shuffles about the deck, and a jolt over
+3 m/s bursts it: its four chickens (`cargo/live.ts`) hop about, shy of the deck's edge, and are lost in the water;
+Grab by one puts it back, and the crate pays by the share caught. Express pays × 1.5 and fails late once the raft
+passes the end of its stretch. Fourteen new boons (22 in all), six behind three new unlocks (Cold Larder, Counting
+House, Franking Machine), each with a test. The courier moors for crates and stoves as for jam jars, heaves stoves up,
+catches loose chickens, nets crates first and weighs a perishable by what it will pay. Eight hangs of its own were
+found and fixed: walking straight back to the tiller into a crate; by a post and the grip at once, facing the post,
+tying up and casting off by turns (140 times running on one river); tied up at the tiller, working the oar and never
+casting off; wedged between packages at the harbour with letters owed there, tied up for ever; at the post office, a
+crate and a stove it took before walking to the lever landing across its way; pinned against a dock with its basket
+1.5 m off, waiting for one far enough to throw at (the aim bends the shortest throw in from 1.4 m); tied up at a
+landing, rocking a step out of its post's reach, the deck's corner by the post full of netted packages; and, on the
+five-stretch river, aground in the slack corner of a wide basin short of a dock or the harbour, waiting on a current
+that never comes (now, still there 5 s on the way in, it lets that dock go). Three tests in `bots/courier.test.ts`
+keep the middle ones fixed. The post's rule for the harbour stays: a lost or ruined package fails its contract at
+once, so only one still aboard and deliverable keeps a run there, and casting off ends it past the pier. The renderer
+draws each package as what it is (an express one in a red ribbon, a crate with a head for each chicken in it) and
+loose chickens as small white birds that peck, hop and flap; a package is one mesh, its paints texels of a palette
+texture, so cargo costs fewer draw calls (the emulated phone: 140 draws and 210 k triangles with every new package
+aboard). Five scenarios (`heavy-moor`, `perishable`, `chickens`, `express-late`, `menagerie`), 29 tests, two gallery
+shots (30 in all, with the night's two). The boards, the ledger and the summary name each package as its contract does
+("A stove for Old Burdock", honey, chickens), with a line icon for each kind (a weight, a fish, a hen); the ledger
+adds a perishable's worth now and an express package's metres left ("due in 340 m"), and a landing's board strikes a
+spoiling perishable's pay through (`src/ui/packages.ts`). Over 100 rivers with every bot (five stretches): the courier
+reaches the harbour on 81 % (stuck 6, wrecked 12, one timeout), near the helmsman's 85 %, with 4.8 deliveries a run
+(3.5 into the basket), 197 coins and 21 stamps; the idle bot sinks within stretch 2 on 99 %; the river invariants
+hold. The courier stands above its band, as it did on three stretches: the 300-river balance settles it.
 
 ### M6: Polish
 

@@ -1,7 +1,7 @@
 // What the run's screens are to say of a package (docs/GAME-DESIGN.md §6): what it is as its contract names it (a
 // stove, fish, chickens), what to mind about it, and for those that run against time what they are worth now and how
-// far they have left. Kept in one place so that the boards (board.ts), the ledger (screens.ts) and the summary say it
-// the same way; they take it up once the reworked run screens are in (docs/ROADMAP.md, M5).
+// far they have left. Kept in one place so that the boards (board.ts), the ledger (screens.ts) and the summary
+// (summary.ts) say it the same way.
 import type { Contract } from '../sim/post/contracts.ts';
 import { ITEMS, type PackageKind } from '../sim/rules/cargo.ts';
 
@@ -40,7 +40,8 @@ export function underWay(c: Pick<Contract, 'kind' | 'worth' | 'express' | 'due'>
   if (c.kind === 'perishable') parts.push(`${c.worth}¢`);
   if (c.express && c.due >= 0) {
     const left = Math.round(c.due - raftS);
-    parts.push(left > 0 ? `express, ${left} m left` : 'express, late');
+    // Short, as the ledger's corner is narrow: the recipient's name gives way to it.
+    parts.push(left > 0 ? `due in ${left}\u00a0m` : 'late');
   }
   return parts.join(' · ');
 }

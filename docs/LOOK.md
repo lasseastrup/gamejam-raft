@@ -453,7 +453,9 @@ who delivers the post. `src/ui/style.css` holds it; `dev/hud.html` shows every s
   faded but still pressable. A refused pick shakes its row, and a red tag over the foot says why for 3.5 s ("No room
   on the deck", "Not enough coins for the barrel").
 - **The ledger** shows the run's clock (amber from dusk, blue after dark), the coins, "tied up" while moored, and what
-  is owed where (up to five, metres to go). On a desktop it is a glass card in the top-left corner, as wide as the
+  is owed where (up to five, metres to go, and after them what a perishable is worth now or how far an express one
+  has left). Each package kind has its line icon there and on the boards: an envelope for letters, a box for a
+  parcel, a glass for fragile, a weight for heavy, a fish for perishable, a hen for live. On a desktop it is a glass card in the top-left corner, as wide as the
   room left of the strip and its post office mark. On a phone held upright it is one line under the distance and the
   round buttons (the clock, the coins, how many to deliver and how far the next is) and the hint moves below it; on a
   phone on its side it keeps to the corner with its list folded into that line. It hides under menus.

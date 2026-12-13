@@ -16,6 +16,7 @@ import { renderContracts } from './board.ts';
 import { renderBoons } from './boons.ts';
 import { iconButton } from './hud.ts';
 import type { MenuNav, NavSound, Screen } from './nav.ts';
+import { underWay } from './packages.ts';
 import { renderShop } from './shop.ts';
 
 /** How long the board says why a pick was refused (ms). */
@@ -221,7 +222,8 @@ export class RunScreens {
     const lines = owed.slice(0, 5).map((c) => {
       const dock = obs.post.docks[c.dock];
       const ahead = dock ? Math.round(dock.s - obs.raft.s) : 0;
-      return `<li${ahead > 0 ? '' : ' class="passed"'}>${kindIcon(c.kind)}<span class="who">${c.recipient}</span><small>${ahead > 0 ? `${ahead} m` : 'passed'}</small></li>`;
+      const more = underWay(c, obs.raft.s);
+      return `<li${ahead > 0 ? '' : ' class="passed"'}>${kindIcon(c.kind)}<span class="who">${c.recipient}</span><small>${ahead > 0 ? `${ahead} m` : 'passed'}${more ? ` · ${more}` : ''}</small></li>`;
     });
     const late = post.hour >= CLOCK.dark ? ' dark' : post.hour >= CLOCK.dusk ? ' dusk' : '';
     // Where there is no room for the list (a phone), one line instead: how many to deliver and how far the next one is.
