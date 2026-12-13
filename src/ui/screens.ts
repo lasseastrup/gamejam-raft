@@ -108,11 +108,13 @@ export class RunScreens {
     // A head with what the board is, the clock and the coins, and a pause a finger can reach; a body that scrolls on
     // its own; Done always in reach.
     const landing = offers.board === 'landing';
+    // The trader's raft (sim/encounters): a swap and a few pieces, nothing else.
+    const trader = offers.board === 'trader';
     this.card.classList.toggle('wide', landing);
     const head = document.createElement('div');
     head.className = 'run-head';
-    head.innerHTML = `<span class="run-head-icon">${landing ? ICONS.shop : ICONS.office}</span>` +
-      `<div><h1>${landing ? 'The trading post' : 'The post office'}</h1><p class="run-sub">` +
+    head.innerHTML = `<span class="run-head-icon">${landing || trader ? ICONS.shop : ICONS.office}</span>` +
+      `<div><h1>${landing ? 'The trading post' : trader ? "The trader's raft" : 'The post office'}</h1><p class="run-sub">` +
       `<span class="run-chip">${ICONS.clock}<span class="run-chip-clock">${clockText(post.hour)}</span></span>` +
       `<span class="run-chip coins">${ICONS.coin}${post.coins}</span></p></div>`;
     // The HUD's pause button is under the screen: this one pauses the same way Start and Esc do here (the pause card
@@ -133,6 +135,8 @@ export class RunScreens {
       renderShop(buy, offers, post.coins, choose);
       renderContracts(carry, offers, obs.post.docks, obs.raft.s, choose);
       body.append(buy, carry);
+    } else if (trader) {
+      renderShop(body, offers, post.coins, choose);
     } else {
       renderContracts(body, offers, obs.post.docks, obs.raft.s, choose);
     }

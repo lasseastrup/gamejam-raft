@@ -37,6 +37,7 @@ const STATES: Record<string, string> = {
   'board-office': 'the post office\'s contracts',
   'board-landing': 'a landing\'s counter',
   'board-refused': 'a pick refused',
+  'board-trader': 'the trader\'s raft',
   title: 'the title',
   stamps: 'the stamp book',
   'settings-sound': 'settings: sound',
@@ -125,7 +126,7 @@ const docks = gen.river.docks.map((d) => ({ id: d.id, kind: d.kind, s: d.s, side
 const postDocks = docks.filter((d) => d.kind !== 'post');
 const contract = (id: number, kind: string, dock: number, pay: number, state = 'offered') =>
   ({ id, kind, dock: postDocks[dock].id, recipient: postDocks[dock].recipient ?? '', pay, board: 0, state, pkg: -1, how: null, condition: 1, paid: 0, why: null, tick: -1 });
-const office = state === 'board-office', landing = state === 'board-landing' || state === 'board-refused';
+const office = state === 'board-office', landing = state === 'board-landing' || state === 'board-refused', trader = state === 'board-trader';
 const offers = office
   ? { board: 'contracts', take: 2, shop: null, boons: null, boonPicked: null,
     contracts: [contract(0, 'letters', 0, 8, 'taken'), contract(1, 'parcel', 1, 12), contract(2, 'fragile', 2, 20), contract(3, 'parcel', 3, 14), contract(4, 'letters', postDocks.length - 1, 24)] }
@@ -134,7 +135,11 @@ const offers = office
       contracts: [contract(5, 'parcel', 3, 15), contract(6, 'fragile', 4, 22), contract(7, 'letters', 5, 12)],
       shop: [{ piece: 'log', price: 6, sold: false }, { piece: 'deck', price: 4, sold: true }, { piece: 'net', price: 9, sold: false }, { piece: 'barrel', price: 30, sold: false }],
       boons: BOONS.slice(0, 3).map((b) => ({ id: b.id, name: b.name, line: b.line })) }
-    : null;
+    : trader
+      // The trader's raft (sim/encounters): the swap for the raft's most battered log, and two pieces cheap.
+      ? { board: 'trader', take: 0, contracts: [], boons: null, boonPicked: null, race: null,
+        shop: [{ piece: 'log', price: 4, sold: false, swap: { i: 2, j: 0, hp: 0.4 } }, { piece: 'log', price: 5, sold: false }, { piece: 'net', price: 6, sold: false }] }
+      : null;
 const taken = [contract(0, 'letters', 0, 8, outcome ? 'delivered' : 'taken'), contract(1, 'parcel', 3, 12, 'taken'), contract(2, 'fragile', 4, 20, 'taken')];
 const post = {
   phase: office ? 'office' : landing ? 'landing' : 'stretch', leg: landing ? 0 : 1, hour: office ? 8 : 10.4, launched: !office,

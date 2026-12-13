@@ -457,8 +457,8 @@ and the bots see is `Snapshot.encounters` and `Observation.encounters`):
   and only in calm water: a glide or a bend, 12 m inside its ends, 25 m from jetties, fallen trees, bridges and
   whirlpools, 8 m from boulders, and never in the 30 m run-out below rocks, rapids, a narrows or a waterfall. Where
   a river has no room for one, it has one fewer. They draw from their own streams of the seed, so a river is the
-  same with them as without (`node tools/rivers.ts` counts the same features). Over 300 rivers, a run has 0.70
-  stranded otters, 0.70 otter families, 0.51 toll bridges, 0.51 traders and 0.58 rivals.
+  same with them as without (`node tools/rivers.ts` counts the same features). Over 300 rivers of five stretches,
+  a run has 0.70 stranded otters, 0.69 otter families, 0.54 toll bridges, 0.45 traders and 0.61 rivals.
 - **Treasure crates** come besides the set pieces: each stretch has one adrift with a chance of 35 % (the first) to
   55 % (the last), 3 m off the banks and clear of boulders and driftwood: 2.3 a river. Like driftwood, a crate waits
   where it lies, bobbing, until the raft's middle comes within 6 m (let go sooner, it would drift as fast as the

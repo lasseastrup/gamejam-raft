@@ -538,9 +538,9 @@ idle bot ignore it all. The renderer builds the otters, crates, booth and rafts 
 are the bear in other fur with a hat (LOOK §4); in the emulated phone near each encounter the frame stayed within 150
 draw calls and 239 k triangles. Short notes on the HUD say what each did (`src/ui/toasts.ts`), and the balance
 report counts what the encounters came to. Six scenarios (`crate`, `otter-lift`, `otter-thieves`, `toll`, `rival`,
-`trader`), 14 tests, seven gallery shots. Still to come for M5: weather, five stretches and common forks,
-boons, pieces and packages, postcards and the daily seed, the balance over 300 rivers, and the trader's own board on
-the restyled run screens (it opens as a trading post's, its swap a plain shop row).
+`trader`), 14 tests, seven gallery shots. On the restyled run screens the trader's raft has its own board: the swap
+for the most battered cell and its pieces (`dev/hud.html?state=board-trader`). Still to come for M5: weather, boons,
+pieces and packages, postcards and the daily seed, and the balance over 300 rivers.
 
 ### M6: Polish
 

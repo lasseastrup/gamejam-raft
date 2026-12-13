@@ -245,7 +245,7 @@ yet built.
   for each ending with its summary, the run's boards (`board-office`: the post office's contracts, one taken;
   `board-landing`: a landing's counter with a boon, the shop and new contracts; `board-refused`: the same counter with
   the barrel pressed though it costs more than the coins, the sim's refusal stood in for, again every 3 s so its line
-  stays up), the title, the stamp book (`stamps`) and each Settings tab. Its save holds 24 stamps, one unlock and some
+  stays up; `board-trader`: the trader's raft, its swap and two pieces), the title, the stamp book (`stamps`) and each Settings tab. Its save holds 24 stamps, one unlock and some
   records. On a touch screen (an emulated phone) it takes the touch look, as the game does: no keyboard focus ring.
   `?state=end-sunk` picks one, `?clean` hides the list (for pictures), `?seed=` picks the river the strip shows; on an
   end state the postcard shows 1.1 s after the page and its stamps settle 0.75 s after that. The smoke test opens it.
