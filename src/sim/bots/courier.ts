@@ -18,6 +18,7 @@ import type { DockView } from '../post/post.ts';
 import { CARRY, THROW } from '../rules/bear.ts';
 import { LIVE, PACKAGES, type PackageKind } from '../rules/cargo.ts';
 import { AIM, BOON, type BoonId, MOORING } from '../rules/post.ts';
+import { RUN } from '../rules/run.ts';
 import { DeckMap, type Spot } from './deck.ts';
 import { makeHelm, type Prefer, toTiller, walkTo } from './helm.ts';
 import type { Bot } from './index.ts';
@@ -48,13 +49,15 @@ import { postOffice } from './office.ts';
  * deck is within `heaveIn` of CARRY.putUpReach. On the boards it weighs a perishable's pay by `spoilWeight` (it loses
  * some on the way). On its way back to the tiller it goes round the packages till it is within `tillerIn` m of the
  * grip; walled in by them on the way there or to a post, so that it has not moved for `walled` ticks, it hops over
- * them, every `hopEvery` ticks, and on its way to throw it throws from where it stands.
+ * them, every `hopEvery` ticks, and on its way to throw it throws from where it stands. Come to a stop in water
+ * slower than `slack` m/s for `aground` ticks while drawn in toward a dock, it lets the dock go.
  */
 const COURIER = {
   gap: 1, mooringGap: 0.2, approach: 45, pull: 0.4, finalIn: 15, leave: 18, leavePost: 5, pass: 7, passMoor: 3,
   near: 2.2, far: 7.5, farMoored: 9, deckIn: 0.8, facing: 10, nudge: 0.12, wind: 4, follow: 20, settle: 100,
   grabMargin: 0.1, coneMargin: 15, wrongGrabs: 8, mooredTicks: 1500, postTicks: 100, edgeStick: 0.3, squeeze: 0.42, aimDown: 15, tidyTries: 6, tidyTicks: 750, spare: 20, stall: 6, back: 12, stowTicks: 400,
   catchTicks: 750, catchIn: 0.7, heaveIn: 0.85, spoilWeight: 0.6, tillerIn: 0.8, walled: 100, hopEvery: 30, snapIn: 1.05,
+  aground: 250, slack: 1,
   boons: [
     'tar', 'beaver', 'oar', 'strong', 'basket', 'eagle', 'sticky', 'honey', 'double', 'hens', 'feather', 'back',
     'pockets', 'lucky', 'icebox', 'tip', 'lane', 'postmark', 'thrifty', 'knots', 'wax',
@@ -104,6 +107,9 @@ export function courier(): Bot {
   let byPost = 0;
   /** The dock whose post it has come to the spot nearest and edges toward, or -1. */
   let edging = -1;
+  /** The tick the raft came to a stop in slack water on its way in to a dock (or -1), and the tick that was last seen. */
+  let stopped = -1;
+  let stoppedSeen = -1;
   /** Docks too far off the moored raft to heave a heavy package onto. */
   const noHeave = new Set<number>();
   /** Walking the deck (to the tiller, a post, where it throws): where and when it last made headway, and walked. */
@@ -251,6 +257,19 @@ export function courier(): Bot {
     if (obs.bear.carrying) return stow(obs);
     if (!obs.bear.steering) return backToTiller(obs);
     if (!t) return helm.steer(obs, null);
+    // Come to a stop in slack water while drawn in toward a dock (aground on a bay's shelving bank, its line to a pier
+    // run across the bay's corner), it lets that dock go and steers off: no current there pulls the raft free, and in
+    // 20 s the run is stuck. The count starts afresh each time it takes the tiller again.
+    const r = obs.raft;
+    const still = r.speed < RUN.stuckSpeed && r.flowSpeed < COURIER.slack && r.s >= t.dock.s - COURIER.approach;
+    if (!still || obs.tick - stoppedSeen > 1) stopped = -1;
+    stoppedSeen = obs.tick;
+    if (still && stopped < 0) stopped = obs.tick;
+    if (still && obs.tick - stopped > COURIER.aground) {
+      done.add(t.dock.id);
+      stopped = -1;
+      return helm.steer(obs, null);
+    }
     // The last stretch in to tie up: straight for the jetty's tip.
     const d = t.dock;
     const postAlong = d.s + d.length / 2 - 0.3 - obs.raft.s;
