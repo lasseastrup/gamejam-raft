@@ -233,16 +233,17 @@ file's own constants:
   ambient light and the bake agree with what the player sees:
   - under a closed deck the sun keeps 5 % of its light (`overcastSun`), and its disc is gone by a third grey;
   - its shadows fade out as its light falls from 25 % to 10 % of a clear day's, too weak to read against the grey
-    sky's; once they are gone the shadow map is not drawn at all, which saves more draw calls than the rain costs;
+    sky's, and its glitter on the water with them (the glitter is the disc mirrored, and the disc is gone); once
+    the shadows are gone their map is not drawn at all, which saves more draw calls than the rain costs;
   - level ground gets 34 % of a clear day's light (`overcastLight`), and 16 % in the storm (`stormLight`);
   - the grey keeps a quarter of the clear light's hue, so a grey dusk is still a dusk;
   - the exposure follows the grey light only as far as the eye adapts over the day (`exposureAdapt`), so a grey
     day reads at about two thirds of a clear one's brightness and the storm at about half; a flash never moves it;
-  - at night the deck covers the moon as it does the sun: its light, its shadows and its disc; the night sky's blue
-    gives way to the deck as it closes, and its stars go with any cloud. The night is already as dark as it can be
-    and still read, so after dark the storm's light comes 60 % of the way back to the grey's (`stormNight`): at 22:00
-    a rainy night reads as bright as a clear one in the lab, a stormy night at about four fifths of that, and a flash
-    lights it at least to a clear night's brightness.
+  - at night the deck covers the moon as it does the sun: its light, its shadows, its glitter and its disc; the
+    night sky's blue gives way to the deck as it closes, and its stars go with any cloud. The night is already as
+    dark as it can be and still read, so after dark the storm's light comes 60 % of the way back to the grey's
+    (`stormNight`): at 22:00 in the lab a rainy night reads at 95 % of a clear one's brightness, a stormy night at
+    about four fifths, and a flash lights it at least to a clear night's.
 
   The sky's values move in 20 steps and hold a step until well past it, so the environment is re-baked a few times
   as a squall comes on, never every frame.
@@ -468,26 +469,30 @@ and only the chunks near the raft drawn into its shadow map.
   an 80 m map from far off.
 - `high` and `medium` are unchanged: every shape, every shadow.
 
-**What M5's weather measured** (2026-12-12, counts only: this machine renders through SwiftShader, so no frame times).
-The helmsman's whole run on seed 7, a sample every 10 s of game time, on the emulated phone (585×1266, `phone`), each
-weather held from the start, before m5's five stretches and props in chunks were merged:
+**What M5's weather measured** (2026-12-13, counts only: this machine renders through SwiftShader, so no frame times).
+The helmsman's run on seed 7 of the five-stretch river with the lean props, its first 600 s (1.15 km: the first
+landing and the misty canyon), a sample every 10 s of game time on the emulated phone (585×1266, `phone`), each
+weather held from the start. A sample is the frame drawn again where it stands, as most frames in play are:
 
 | Weather | Draw calls, mean | at most | Triangles, mean | at most |
 |---|---|---|---|---|
-| clear | 101 | 155 | 223 k | 249 k |
-| rain, the sun's shadow map still drawn | 103 | 156 | 226 k | 252 k |
-| rain | 82 | 133 | 152 k | 184 k |
-| storm | 81 | 132 | 152 k | 185 k |
+| clear | 100 | 143 | 200 k | 268 k |
+| rain | 79 | 117 | 158 k | 217 k |
+| storm | 80 | 121 | 158 k | 218 k |
 
-- The rain's streaks are one draw call, its rings are in the ripple field's own step, and the fog banks are worked
-  out in the composite, so the weather adds one call of its own. Under a closed deck the sun's shadow map is not drawn,
-  which takes about 15 calls and 70 k triangles off each frame, so rain and the storm stay inside the phone's 150
-  calls and clear weather does not: the game peaks at 155 at seed 7's second landing, with no weather in it.
-- A frame that re-bakes the sky draws about 55 calls more (the sky's cube map and its PMREM); a squall coming on
-  re-bakes a few times as its sky steps.
-- In the lab, desktop `high` at 960×540: clear 153 calls and 833 k triangles, rain 127 and 433 k, the storm 129 and
-  439 k; the phone at noon 66 and 214 k clear, 55 and 141 k in rain. At 22:00 after m5's merge the phone draws 74 calls
-  and 120 k triangles in rain or the storm.
+- The worst frames are seed 7's at 360 s, the follow camera high over the misty canyon: 143 calls clear, 117 in
+  rain and 121 in the storm. The rain's streaks are one draw call, its rings are in the ripple field's own step, and
+  the fog banks are worked out in the composite, so the weather adds one call of its own; under a closed deck the
+  sun's shadow map is not drawn, which takes 10–31 calls (23 on most frames) and 26–59 k triangles off each frame.
+- A frame that re-bakes the sky draws about 55 calls more (the sky's cube map and its PMREM): a few dozen frames in a
+  biome crossing, one each five minutes of the run's clock, and a few as a squall's sky steps. The walk's first
+  frame after each 10 s jump re-bakes in a crossing and catches the ripples up (about 7 calls; in play they take a
+  step a frame): at seed 7's first landing it drew 172 calls clear, 148 in rain and 154 in the storm.
+- Before m5's merge (three stretches, every prop shape and shadow) clear peaked at 155 calls at seed 7's second
+  landing, rain at 133 and the storm at 132; with the sun's shadow map still drawn, rain peaked at 156.
+- The gallery's weather shots in the lab: on `high` at 1600×900 156–164 calls and 0.41–0.45 M triangles in rain,
+  the storm and the headwind, and 251 calls and 0.72 M with the fog bank (it looks far down the river); on the
+  phone 64–69 calls and 121 k triangles in rain and the storm, by day or at 22:00.
 - To watch on a real phone: the composite's fog loop runs over up to 24 puffs for every pixel (sky included) while a
   bank is near, and the rain's streaks are drawn over the whole view; neither can be timed here.
 

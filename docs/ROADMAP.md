@@ -508,25 +508,25 @@ reaches stretch 3 on 95 % (the harbour on 93 %); the invariants hold. Six galler
 and four tests. SIM_VERSION 17, with M4's deliveries merged in. Still to come for M5: weather, five stretches and common forks, events, otters,
 boons, pieces and packages, postcards and the daily seed, and the balance over 300 rivers.
 
-**Progress (2026-12-12): weather.** Every run has weather, planned from its seed stretch by stretch (GAME-DESIGN
-§7): a fair or grey sky, a steady wind up or down the river with gusts, rain squalls and fog banks, more of each
-further down, and the dusk storm with its lightning for a run still on the river after about 18:20. The wind pushes
-on the hull above the water, on what stands on the deck and on the bear: a minute's drift in a 7 m/s headwind costs
-the starter raft 13 % of its way. Rain soaks the packages no net covers. On screen (LOOK §3): a grey deck that closes
-over the sky, greys its light and takes the sun's shadows (and at night the moon's, its disc and the stars), rain
-streaks round the camera and rings on the water, the land darker and glossier when wet, fog banks lying on the river
-(thinned round the raft, so it and the next hazard always read), lightning that lights the sky toward the strike,
-and plants bent by the wind. In the sound: rain and wind, and thunder distance / 343 s after the flash. On the page:
-the wind beside the HUD's speed and the next stretch's forecast on a landing's counter. `?weather=`,
+**Progress (2026-12-12): weather.** Every run has weather, planned from its seed stretch by stretch (GAME-DESIGN §7):
+a fair or grey sky, a steady wind up or down the river with gusts, rain squalls and fog banks, more of each further
+down, and the dusk storm with its lightning for a run still on the river after about 18:20. The wind pushes on the
+hull above the water, on what stands on the deck and on the bear: a minute's drift in a 7 m/s headwind costs the
+starter raft 13 % of its way. Rain soaks the packages no net covers. On screen (LOOK §3): a grey deck that closes over
+the sky, greys its light and takes the sun's shadows and glitter (and at night the moon's, its disc and the stars),
+rain streaks round the camera and rings on the water, the land darker and glossier when wet, fog banks lying on the
+river (thinned round the raft, so it and the next hazard always read), lightning that lights the sky toward the
+strike, and plants bent by the wind. In the sound: rain and wind, and thunder distance / 343 s after the flash. On the
+page: the wind beside the HUD's speed and the next stretch's forecast on a landing's counter. `?weather=`,
 `__game.setWeather`, the lab's weather row, `playtest --weather` and a shot's `weather` hold a preset; seven gallery
-shots show it, one of them at night. On the emulated phone (seed 7, the helmsman's whole run, a sample every 10 s,
-before m5's merge) clear peaks at 155 draw calls and 249 k triangles: the game is already over the phone's 150 calls
-at the second landing. Under a closed deck the sun's shadow map is skipped, so rain peaks at 133 calls and 184 k
-triangles (82 and 152 k on average) and the storm at 132 and 185 k (LOOK §7). Six sim tests, two for thunder, four
-for the weather view and two for the page's weather. The quick balance passes (the helmsman reaches the harbour on
-83 % of 24 rivers, the idle bot fails within stretch 2 on 92 %); the 200-river balance runs once m5 is on main.
-Still to come for M5: events, otters, boons, pieces and packages, postcards and the daily seed, and the balance over
-300 rivers.
+shots show it, one of them at night. On the emulated phone with m5's lean props (seed 7, the helmsman's first 600 s, a
+sample every 10 s) clear peaks at 143 draw calls and 268 k triangles, high over the misty canyon. Under a closed deck
+the sun's shadow map is skipped, so rain peaks there at 117 calls and 217 k triangles (79 and 158 k on average) and
+the storm at 121 and 218 k; a frame that re-bakes the sky draws about 55 more (LOOK §7). Six sim tests, two for
+thunder, four for the weather view and two for the page's weather. The quick balance passes (the helmsman reaches the
+harbour on 83 % of 24 rivers, the idle bot fails within stretch 2 on 92 %); the 200-river balance runs once m5 is on
+main. Still to come for M5: events, otters, boons, pieces and packages, postcards and the daily seed, and the balance
+over 300 rivers.
 
 ### M6: Polish
 
