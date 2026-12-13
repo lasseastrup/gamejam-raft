@@ -441,27 +441,28 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
 `src/render/` mirrors the sim: views for river chunks, terrain, raft, bear, packages and effects. It reads a
 snapshot each frame and interpolates, and it never writes to the sim.
 
-**The whole river is built at load** (`View.setRiver`), not streamed. M3b measured it on the phone tier
-(2026-12-12, [LOOK §7](LOOK.md#7-quality-tiers-and-budgets)): the longest of 300 generated rivers (1.3 km) takes
-0.6 s of building on the dev machine and 3 s with the CPU slowed 4× (a mid-range phone), holds 17–22 MB of
-geometry and a 15 MB heap, and draws 105 calls and 241 k triangles on average along the run (129 and 303 k at
-most) against the phone's 150 and 400 k, because three.js culls the water's 48 m chunks, the banks' 48 m chunks
-and the ground's tiles of 32 grid cells on its own. Since M6 the phone's tier cuts them coarser for wide views
-(`Quality.terrainTile`, `bankRows`, `waterChunks`, `terrainFar`; LOOK §7): the ground's tiles are 64 cells of its
-4.5 m grid, the banks' chunks 384 m, the water three chunks to a mesh, and each frame `TerrainView.lod` draws a tile
-or bank chunk more than 300 m from the camera at every other grid line or column, from a second range of its own
-index (one buffer, so nothing is uploaded as it switches; skirts under the tiles' edges hide the seams). A five-stretch river (1.8 km) builds in 0.8 s (4 s slowed). Streaming
-would cost seams and popping for no gain yet. When it is needed (M5's 2.2 km rivers on slow phones, or bigger
-worlds), the seam is `View.setRiver`: water (`water/layout.ts`), banks and ground (`terrain.ts`) are already cut
-into chunks along s, so a worker builds the chunks within a few hundred metres of the raft and the view adds and
-drops them. The props were the exception, one instanced mesh per kind for the whole river with a fixed count per
-tier, so a longer river got sparser forest; since M5 a river gets as many per metre as the lab's at any length, and
-each kind's instances are cut into meshes for 300 m squares of ground, drawn only within that kind's reach of the
-camera (trees 1.6 km, boulders 1 km, rocks 800 m, bushes 700 m, grass 260 m; 60 % of that on phones, where the haze
-hides it). A phone's props are also lean (`Quality.leanProps`): one rock and one boulder shape instead of three and
-two, shadows from trees only, and only the chunks near the raft drawn into its shadow map (`PropsView.castNear`). On
-five-stretch rivers (seeds 1, 3 and 7, the helmsman, 2026-12-13) the emulated phone draws 93–104 calls a frame on
-average and at most 140, and at most 268 k triangles (LOOK §7).
+**The whole river is built at load** (`View.setRiver`), not streamed. M3b measured it on the phone tier (2026-12-12,
+[LOOK §7](LOOK.md#7-quality-tiers-and-budgets)): the longest of 300 generated rivers (1.3 km) takes 0.6 s of building on
+the dev machine and 3 s with the CPU slowed 4× (a mid-range phone), holds 17–22 MB of geometry and a 15 MB heap, and
+draws 105 calls and 241 k triangles on average along the run (129 and 303 k at most) against the phone's 150 and 400 k,
+because three.js culls the water's 48 m chunks, the banks' 48 m chunks and the ground's tiles of 32 grid cells on its
+own. Since M6 every tier cuts them coarser for wide views (`Quality.terrainTile`, `bankRows`, `waterChunks`,
+`terrainFar`; LOOK §7): the ground's tiles are 128 cells of a desktop tier's grid (256 m on `high`, 320 m on `medium`)
+and 64 of the phone's 4.5 m grid (288 m), the banks' chunks 384 m, the water three chunks to a mesh, and each frame
+`TerrainView.lod` draws a tile or bank chunk past the tier's reach of the camera (400 m on `high`, 350 m on `medium`,
+300 m on a phone) at every other grid line or column, from a second range of its own index (one buffer, so nothing is
+uploaded as it switches; skirts under the tiles' edges hide the seams). A five-stretch river (1.8 km) builds in 0.8 s
+(4 s slowed). Streaming would cost seams and popping for no gain yet. When it is needed (M5's 2.2 km rivers on slow
+phones, or bigger worlds), the seam is `View.setRiver`: water (`water/layout.ts`), banks and ground (`terrain.ts`) are
+already cut into chunks along s, so a worker builds the chunks within a few hundred metres of the raft and the view adds
+and drops them. The props were the exception, one instanced mesh per kind for the whole river with a fixed count per
+tier, so a longer river got sparser forest; since M5 a river gets as many per metre as the lab's at any length, and each
+kind's instances are cut into meshes for 300 m squares of ground, drawn only within that kind's reach of the camera
+(trees 1.6 km, boulders 1 km, rocks 800 m, bushes 700 m, grass 260 m; 60 % of that on phones, where the haze hides it).
+A phone's props are also lean (`Quality.leanProps`): one rock and one boulder shape instead of three and two, shadows
+from trees only, and only the chunks near the raft drawn into its shadow map (`PropsView.castNear`). On five-stretch
+rivers (seeds 1, 3 and 7, the helmsman, 2026-12-13) the emulated phone draws 93–104 calls a frame on average and at most
+140, and at most 268 k triangles (LOOK §7).
 
 What M0 settled ([LOOK.md](LOOK.md) has the reasons):
 

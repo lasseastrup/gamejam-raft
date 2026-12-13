@@ -39,13 +39,15 @@ export interface Quality {
   /**
    * The terrain's grid cells per tile side, and the bank mesh's cross-sections per chunk. Each tile and chunk is a draw
    * call, culled whole: bigger ones draw fewer calls and a few more triangles off screen. A view as wide as a desktop's
-   * (or a phone held sideways) sees three times the tiles of a phone held upright, which put the phone over its calls.
+   * (or a phone held sideways) sees three times the tiles of a phone held upright, and on M5's longer rivers the
+   * smaller tiles put the phone and `medium` over their calls and `high` at its edge.
    */
   terrainTile: number;
   bankRows: number;
   /**
    * m from the camera past which a terrain tile draws every other grid line, a quarter of its triangles (Infinity:
-   * never). A wide view sees most of the river's land at once, and far off a phone's haze hides the difference.
+   * never). A wide view sees most of the river's land at once, and far off the haze hides the difference: a frame drawn
+   * either way differs no more than two draws of one frame do (docs/LOOK.md §7).
    */
   terrainFar: number;
   /** The water's 48 m chunks drawn as one mesh, a draw call: a wide view of the river sees a dozen or more. */
@@ -89,15 +91,15 @@ export interface Quality {
 const QUALITY: Record<QualityTier, Quality> = {
   high: {
     tier: 'high', maxPixelRatio: 2, shadows: 'cascades', shadowMapSize: 2048, trees: 1100, rocks: 320, grass: 5000, propReach: 1, leanProps: false, terrainStep: 2,
-    terrainTile: 32, bankRows: 24, terrainFar: Infinity,
-    waterChunks: 1, waterDetail: true, waterNormalSize: 256, fieldStep: 0.5, fieldCols: 128, ssrSteps: 28, caustics: true, ripples: 512,
+    terrainTile: 128, bankRows: 192, terrainFar: 400,
+    waterChunks: 3, waterDetail: true, waterNormalSize: 256, fieldStep: 0.5, fieldCols: 128, ssrSteps: 28, caustics: true, ripples: 512,
     refraction: 1, bloomLevels: 6, ao: 'full', aa: 'smaa', spray: 900, splinters: 96, rain: 7000, lanterns: 2,
     budget: { frameMs: 8, drawCalls: 400, triangles: 2_000_000 },
   },
   medium: {
     tier: 'medium', maxPixelRatio: 1.5, shadows: 'cascades', shadowMapSize: 1024, trees: 700, rocks: 200, grass: 2500, propReach: 1, leanProps: false, terrainStep: 2.5,
-    terrainTile: 32, bankRows: 24, terrainFar: Infinity,
-    waterChunks: 1, waterDetail: true, waterNormalSize: 256, fieldStep: 0.5, fieldCols: 96, ssrSteps: 14, caustics: true, ripples: 256,
+    terrainTile: 128, bankRows: 192, terrainFar: 350,
+    waterChunks: 3, waterDetail: true, waterNormalSize: 256, fieldStep: 0.5, fieldCols: 96, ssrSteps: 14, caustics: true, ripples: 256,
     refraction: 1, bloomLevels: 5, ao: 'half', aa: 'fxaa', spray: 500, splinters: 64, rain: 4500, lanterns: 2,
     budget: { frameMs: 16.7, drawCalls: 300, triangles: 1_200_000 },
   },

@@ -1,13 +1,12 @@
-// The ground far off (docs/LOOK.md §7): a tier with Quality.terrainFar draws the grid's far tiles at every other grid
-// line and the banks' far chunks at every other column, and hangs a skirt from every tile's edges so the seam where a
-// coarse tile meets a fine one shows ground, not sky.
+// The ground far off (docs/LOOK.md §7): every tier draws the grid's far tiles (past Quality.terrainFar) at every other
+// grid line and the banks' far chunks at every other column, and hangs a skirt from every tile's edges so the seam
+// where a coarse tile meets a fine one shows ground, not sky.
 import { type BufferGeometry, type Mesh, type MeshStandardMaterial, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { labRiver } from '../sim/river/sample.ts';
+import { quality, type QualityTier } from './quality.ts';
 import { TerrainView } from './terrain.ts';
 
-const view = new TerrainView(labRiver(), { step: 4.5, textureSize: 16, tile: 64, bankRows: 192, far: 300 });
-const meshes = view.group.children as Mesh[];
 const isGrid = (m: Mesh) => (m.material as MeshStandardMaterial).polygonOffset;
 
 interface Triangle {
@@ -31,7 +30,7 @@ function triangles(g: BufferGeometry, start: number, count: number): Triangle[] 
 }
 
 /** The full density's range and the half's, after it: with the camera over the piece, and far off. */
-function ranges(g: BufferGeometry): { full: number; half: number } {
+function ranges(view: TerrainView, g: BufferGeometry): { full: number; half: number } {
   const saved = { ...g.drawRange };
   g.computeBoundingBox();
   const over = g.boundingBox!.getCenter(new Vector3());
@@ -46,11 +45,17 @@ function ranges(g: BufferGeometry): { full: number; half: number } {
   return { full: near.count, half: far.count };
 }
 
-describe('the ground far off', () => {
+describe.each(['high', 'medium', 'phone'] as QualityTier[])('the ground far off on %s', (tier) => {
+  const q = quality(tier);
+  const view = new TerrainView(labRiver(), {
+    step: q.terrainStep, textureSize: 16, tile: q.terrainTile, bankRows: q.bankRows, far: q.terrainFar,
+  });
+  const meshes = view.group.children as Mesh[];
+
   it('has grid tiles and bank chunks, every one with a coarser range', () => {
     expect(meshes.filter(isGrid).length).toBeGreaterThan(2);
     expect(meshes.filter((m) => !isGrid(m)).length).toBeGreaterThan(0);
-    for (const m of meshes) ranges(m.geometry);
+    for (const m of meshes) ranges(view, m.geometry);
   });
 
   it('draws a tile at a quarter of its ground triangles, and its skirts upright and facing out of it', () => {
@@ -58,7 +63,7 @@ describe('the ground far off', () => {
       const g = m.geometry;
       g.computeBoundingBox();
       const middle = g.boundingBox!.getCenter(new Vector3());
-      const { full, half } = ranges(g);
+      const { full, half } = ranges(view, g);
       const count = (from: number, n: number) => {
         let ground = 0, skirts = 0;
         for (const t of triangles(g, from, n)) {
@@ -84,7 +89,7 @@ describe('the ground far off', () => {
   it('draws a bank chunk at about half its triangles, all facing up', () => {
     for (const m of meshes.filter((x) => !isGrid(x))) {
       const g = m.geometry;
-      const { full, half } = ranges(g);
+      const { full, half } = ranges(view, g);
       for (const t of triangles(g, 0, full + half)) expect(t.normal.y).toBeGreaterThan(0);
       expect(half / full).toBeGreaterThan(0.4);
       expect(half / full).toBeLessThan(0.6);
@@ -95,9 +100,9 @@ describe('the ground far off', () => {
     const g = meshes.filter(isGrid)[0].geometry;
     g.computeBoundingBox();
     const box = g.boundingBox!;
-    view.lod(box.max.x + 290, (box.min.z + box.max.z) / 2);
+    view.lod(box.max.x + q.terrainFar - 10, (box.min.z + box.max.z) / 2);
     expect(g.drawRange.start).toBe(0);
-    view.lod(box.max.x + 310, (box.min.z + box.max.z) / 2);
+    view.lod(box.max.x + q.terrainFar + 10, (box.min.z + box.max.z) / 2);
     expect(g.drawRange.start).toBeGreaterThan(0);
   });
 });

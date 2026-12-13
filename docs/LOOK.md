@@ -519,8 +519,8 @@ steps on high, 14 on medium) rather than a pass at half or quarter resolution.
   0.24–0.66 ms a tick.
 - With vsync the GPU's own timer reads 3.5–7.4 ms a frame, because the GPU clocks down when it has time to spare;
   PLAYTESTING §4 says how frames are judged.
-- Not measured: `medium` on an integrated GPU, `phone` on a real phone (its 30 fps waits for the owner's phone and
-  the Pages build), Safari and Firefox.
+- Not measured: `medium` on an integrated GPU, `phone` on a real phone (its 30 fps waits for the owner's phone on
+  the Pages build, live since 2026-12-13), Safari and Firefox.
 
 **What M3b measured** (2026-12-12): the helmsman's whole runs on seeds 1–10, sampled every 5 s of game time, on the
 emulated phone (585×1266, `phone`) and on `high` at 1280×720, with the M3b camera and, back to back on the same
@@ -658,10 +658,42 @@ The same moments again, stepped as the playtest steps (100 ticks, then a frame) 
 - Bigger tiles alone (64 cells at 4.5 m) took the calls under budget and the triangles over it (up to 424 k): a
   288 m tile is drawn whole, out of sight or not. The far tiles' and chunks' coarser ranges pay for it. Held upright,
   the bigger tiles and chunks draw 11–55 k more triangles off screen than before, for 25–31 fewer calls.
-- `high` and `medium` are unchanged: 32-cell tiles at their own steps, 48 m bank chunks and water chunks, every grid
-  line and column at any distance. The phone gallery's seven shots look the same before and after.
-- To watch: the far tiles' switch at 300 m moves a hill's skyline by a few pixels at most, inside the haze; on a real
-  phone held sideways it is not yet seen.
+- The phone gallery's seven shots look the same before and after. `high` and `medium` were measured next (below).
+- The far tiles' switch at 300 m does not show. The same frame drawn by hand with the far tiles coarse and with every
+  tile at full detail differs no more than two draws of one frame do: scattered single pixels, up to 0.2 % of a wide
+  frame and 0.02 % of an upright one, none gathered on the far ground (three moments each of seeds 1 and 5 wide and
+  of seed 1 upright; drawing every chunk of props however far does the same, at three of seed 1's). On a real phone
+  it is not yet seen.
+
+**What the desktop tiers measured** (2026-12-13, counts only, SwiftShader at 1280×720 with the tier forced by
+`?quality`). A desktop gets `high` with a discrete GPU and `medium` with any other, so `medium` is most laptops' tier.
+At the same nine moments, stepped the same way, five-stretch rivers put `medium` over its 300 calls at every one
+(329–354) and `high` within 6 of its 400 (333–394). The ground took the most: at seed 1's 206 s, 176 of `high`'s 394
+calls, for its 64 m tiles (32 cells of a 2 m grid) and 48 m bank chunks; the props' shadows in the two cascades took
+116, the props 42 and the water 18. Both tiers now cut the ground as the phone does, at their own steps:
+
+- tiles of 128 cells (256 m on `high`, 320 m on `medium`), the far ones at every other grid line past 400 m on `high`
+  and 350 m on `medium`, with the phone's skirts;
+- banks in 384 m chunks, the far ones at every other column, and the water three chunks to a mesh;
+- `src/render/terrain.test.ts` holds every tier's coarse ranges facing up and its skirts upright and facing out.
+
+| 1280×720, nine moments of seeds 1 and 5 | Draw calls | Triangles |
+|---|---|---|
+| `high` (budget 400 and 2 M): before | 333–394 | 827–1,029 k |
+| `high`: now | 228–260 | 902–1,244 k |
+| `medium` (budget 300 and 1.2 M): before | 329–354 | 615–779 k |
+| `medium`: now | 219–245 | 697–910 k |
+
+- At seed 1's 206 s `high`'s ground now takes 49 calls (176 before) and its water 11 (18). The props' shadows are now
+  the biggest share of a desktop frame's calls, and they are as they were.
+- The bigger tiles draw more triangles off screen: up to 160 k more on `medium` (910 k at seed 5's 384 s, three
+  quarters of its budget) and 230 k more on `high`.
+- The far tiles' switch does not show on `medium` either: at seed 1's 206 s and 512 s, with 20 of its 29 tiles and
+  chunks coarse, a frame drawn with them coarse and with them fine differs no more than two draws of one frame do
+  (up to 0.22 % of the pixels, scattered over the frame), and drawing every chunk of props however far does the same.
+- The gallery's shots that see furthest come out the same before and after (1600×900, SwiftShader): `biome-glacier`
+  and `biome-redrock` pixel for pixel, `biome-mist` within 3 levels, and `bank-noon` (`medium`) with 8 pixels of
+  1.44 million off by more than 24, along one faint line.
 
 ## 8. How we know it looks great
 
