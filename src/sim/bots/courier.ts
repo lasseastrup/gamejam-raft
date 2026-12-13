@@ -925,9 +925,11 @@ function pick(obs: Observation, tried: Set<string>): number {
     for (let i = 0; i < offers.shop.length; i++) {
       const item = offers.shop[i];
       if (item.sold || item.price > coins) continue;
-      // The trader's swap is what it tied up there for.
+      // A mast or an anchor it leaves on the shelf: it works no station but the tiller, and a sail left set would
+      // break at the first low bridge. An iron-banded log is a float like any other. The trader's swap is what it
+      // tied up there for.
       const want = item.swap !== undefined || (item.piece === 'net' && aboard + coming > room) ||
-        ((item.piece === 'log' || item.piece === 'barrel') && worn) ||
+        ((item.piece === 'log' || item.piece === 'barrel' || item.piece === 'iron') && worn) ||
         ((item.piece === 'bumper' || item.piece === 'lantern') && coins - item.price >= COURIER.spare);
       if (want && fresh('shop', i)) {
         coins -= item.price;

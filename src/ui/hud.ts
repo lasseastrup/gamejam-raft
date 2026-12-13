@@ -27,6 +27,28 @@ const ENDINGS: Record<Outcome, { title: string; line: string; stamp: string; ton
   broken: { title: 'Something broke', line: 'The simulation hit an impossible state. Please send the replay.', stamp: 'Error', tone: 'bad' },
 };
 
+/** What the bear is doing at the mast or the anchor (sim/raft/rig.ts statuses). */
+const STATION_WORK: Record<string, string> = {
+  setting: 'Setting the sail', striking: 'Striking the sail: the mast lowers along the deck',
+  dropping: 'Dropping the anchor', raising: 'Hauling up the anchor',
+  set: 'The sail is set', struck: 'The sail is struck', down: 'At anchor', dragging: 'The anchor drags: the water is too fast to hold',
+  up: 'The anchor is aboard',
+};
+
+/**
+ * The rig in a word beside the speed: the sail's state while the bear is at or by the mast, the anchor's at or by
+ * the anchor, and whenever the raft lies at anchor; else nothing.
+ */
+function rigWord(obs: Observation): string {
+  const b = obs.bear;
+  const at = b.station === 'mast' || b.station === 'anchor' ? { name: b.station, status: b.stationStatus } :
+    b.nearUsable === 'mast' || b.nearUsable === 'anchor' ? { name: b.nearUsable, status: b.nearStatus } : null;
+  if (at?.name === 'mast') return at.status === 'set' || at.status === 'setting' ? 'sail set' : 'sail struck';
+  if (at?.name === 'anchor' && (at.status === 'up' || at.status === 'raising')) return 'anchor up';
+  if (at?.name === 'anchor' || obs.rig?.anchored) return obs.rig?.dragging ? 'anchor dragging' : 'at anchor';
+  return '';
+}
+
 /** Seconds of run time the opening hint (how to move) stays up; the hints for what is near stay whenever they fit. */
 const OPENING_HINT_S = 14;
 /** ms between the run ending and its postcard, so the crash or the arrival can be seen. */
@@ -175,7 +197,9 @@ export class Hud {
       this.fill.style.width = `${(progress * 100).toFixed(2)}%`;
       this.raft.style.left = `${(progress * 100).toFixed(2)}%`;
     }
-    const label = `<b>${Math.max(0, Math.round(obs.raft.s))} m</b> <span class="of">of ${Math.round(course.finish)}</span> · ${obs.raft.speed.toFixed(1)} m/s`;
+    const rig = rigWord(obs);
+    const label = `<b>${Math.max(0, Math.round(obs.raft.s))} m</b> <span class="of">of ${Math.round(course.finish)}</span> · ${obs.raft.speed.toFixed(1)} m/s` +
+      (rig ? ` · <span class="hud-rig">${rig}</span>` : '');
     if (label !== this.labelText) this.labelMain.innerHTML = this.labelText = label;
     this.updateWind(obs);
     // A new run starts its clock again. While a board is open the controls work its screen, not the bear: no hint.
@@ -264,8 +288,19 @@ export class Hud {
     }
     if (bear.carry === 'heavy') return `Grab${g('grab')} puts it down · too heavy to throw: tied up, set it down facing the dock`;
     if (bear.carrying) return `Grab${g('grab')} puts it down · hold Throw${g('throw')} to aim, let go to throw`;
+    // The mast and the anchor: a job each, done at a press (and the tiller's spot may be in reach too: Use works the
+    // one the bear faces).
+    if (bear.station === 'mast' || bear.station === 'anchor') return STATION_WORK[bear.stationStatus ?? ''] ?? '';
     // A chicken loose within reach: the same Grab that takes a package puts it back in its crate.
     if (obs.chickens.some((c) => Math.hypot(c.x - bear.wx, c.z - bear.wz) <= LIVE.catch)) return `Grab${g('grab')} catches the chicken`;
+    if (bear.nearUsable === 'mast') {
+      const set = bear.nearStatus === 'set' || bear.nearStatus === 'setting';
+      return set ? `Use${g('use')} strikes the sail: lower it for a low bridge or a headwind` : `Use${g('use')} sets the sail`;
+    }
+    if (bear.nearUsable === 'anchor') {
+      const up = bear.nearStatus === 'up' || bear.nearStatus === 'raising';
+      return up ? `Use${g('use')} drops the anchor: it holds in slow water` : `Use${g('use')} hauls up the anchor`;
+    }
     if (bear.nearTiller) return `Use${g('use')} takes the tiller`;
     if (bear.nearUsable === 'mooring') return obs.post.moored >= 0 ? `Use${g('use')} casts off` : `Use${g('use')} ties up to the post`;
     // At the post office: the pile in reach. The lever waits till the opening hint is down, since the bear starts beside

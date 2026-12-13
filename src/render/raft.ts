@@ -1,18 +1,19 @@
 // The raft drawn from the same parts the sim floats (src/sim/rules/pieces.ts), so what holds it up is what you see:
-// lashed logs, plank decks on light frames, sealed barrels under the planks, ballast crates on top, and the tiller:
-// a post on the stern edge with the sweep oar pivoting on it, its blade in the water where the sim pushes it, and the
-// cargo nets, a square of rope on their cells. Worn cells look battered, and the pieces that break off float away as
-// they looked on the raft.
+// lashed logs (bound with iron bands in an iron-banded bundle), plank decks on light frames, sealed barrels under the
+// planks, ballast crates on top, and the tiller: a post on the stern edge with the sweep oar pivoting on it, its blade
+// in the water where the sim pushes it, and the cargo nets, a square of rope on their cells. Masts and anchors are
+// render/rig.ts's. Worn cells look battered, and the pieces that break off float away as they looked on the raft.
 import {
-  BoxGeometry, type BufferGeometry, Color, CylinderGeometry, Group, InstancedMesh, LatheGeometry, type Material,
-  Matrix4, Mesh, MeshStandardMaterial, Quaternion, TorusGeometry, Vector2, Vector3,
+  BoxGeometry, type BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, Group, InstancedMesh, LatheGeometry,
+  type Material, Matrix4, Mesh, MeshStandardMaterial, Path, Quaternion, Shape, TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { Rng } from '../sim/core/rng.ts';
 import { NET } from '../sim/rules/cargo.ts';
-import { type BuildPiece, PIECES, type PieceName } from '../sim/rules/pieces.ts';
+import { type BuildPiece, IRON_BANDS, PIECES, type PieceName } from '../sim/rules/pieces.ts';
 import { BALLAST, CELL, TILLER } from '../sim/rules/raft.ts';
 import type { Snapshot } from '../sim/sim.ts';
 import { BuildView } from './build.ts';
+import { type DeckBounds, RigView, type StationAt } from './rig.ts';
 
 type RaftSnapshot = Snapshot['raft'];
 type TillerSnapshot = Snapshot['tiller'];
@@ -58,6 +59,10 @@ const NET_ROPES = 7;
 const NET_SPAN = 0.9;
 /** Where a barrel's three hoops sit along it, as a share of its half length. */
 const HOOPS = [-0.72, 0, 0.72];
+/** m: where an iron-banded bundle's bands sit along it (clear of the beams across its top). */
+const BANDS = Array.from({ length: IRON_BANDS.count }, (_, k) => (k - (IRON_BANDS.count - 1) / 2) * 0.42);
+/** How much less a worn iron-banded bundle's logs spread than a lashed one's: the bands hold them. */
+const BANDED_SPREAD = 0.3;
 
 /** A barrel's outline: narrower at the heads than across its belly, and closed by them (they show on the jetty's pile). */
 function barrelGeometry(radius: number, halfLength: number): LatheGeometry {
@@ -74,6 +79,23 @@ function barrelGeometry(radius: number, halfLength: number): LatheGeometry {
 
 function barrelRadius(radius: number, t: number): number {
   return radius * (0.88 + 0.12 * (1 - t * t));
+}
+
+/**
+ * An iron band round the three logs of a banded bundle, in the cell's frame about the logs' axis height: a stadium
+ * hugging the outer two and lying on the middle one, IRON_BANDS.width wide along them.
+ */
+function bandGeometry(radius: number): ExtrudeGeometry {
+  const half = 2 * radius;
+  const stadium = <T extends Path>(r: number, path: T): T => {
+    path.absarc(half, 0, r, -Math.PI / 2, Math.PI / 2, false);
+    path.absarc(-half, 0, r, Math.PI / 2, (3 * Math.PI) / 2, false);
+    return path;
+  };
+  const shape = stadium(radius + 0.004 + IRON_BANDS.thickness, new Shape());
+  shape.holes.push(stadium(radius + 0.004, new Path()));
+  return new ExtrudeGeometry(shape, { depth: IRON_BANDS.width, bevelEnabled: false, curveSegments: 10 })
+    .translate(0, 0, -IRON_BANDS.width / 2);
 }
 
 function cylinderOf(piece: PieceName, part: number): { radius: number; halfLength: number } {
@@ -112,6 +134,7 @@ export class RaftView {
     shaft: new CylinderGeometry(0.042, 0.05, 1, 8).rotateX(Math.PI / 2),
     blade: new BoxGeometry(0.035, TILLER.bladeArea / BLADE_LENGTH, BLADE_LENGTH),
     cord: new BoxGeometry(1, 0.014, 0.014),
+    band: bandGeometry(LOG.radius),
   };
   private readonly materials = {
     log: new MeshStandardMaterial({ color: new Color(0.3, 0.19, 0.1), roughness: 0.82 }),
@@ -123,6 +146,8 @@ export class RaftView {
     crate: new MeshStandardMaterial({ color: new Color(0.33, 0.31, 0.29), roughness: 0.92 }),
     oar: new MeshStandardMaterial({ color: new Color(0.4, 0.25, 0.12), roughness: 0.72 }),
     cord: new MeshStandardMaterial({ color: new Color(0.42, 0.33, 0.2), roughness: 0.95 }),
+    // Wrought iron gone dark and a little rusty, so it reads against the wet logs.
+    band: new MeshStandardMaterial({ color: new Color(0.2, 0.13, 0.09), roughness: 0.55, metalness: 0.5 }),
   };
   /** The tiller: the post on the stern edge, and the oar on its pivot (the oar's +z runs down to the blade). */
   private readonly tiller = new Group();
@@ -131,6 +156,12 @@ export class RaftView {
   private readonly oarPitch: number;
   /** The ghost of the piece the bear holds, the lanterns and bumpers, and the slipway (render/build.ts). */
   private readonly extras = new BuildView((cells) => this.build(cells, []));
+  /** The masts and anchors (render/rig.ts). */
+  private readonly rig = new RigView();
+  /** The station the bear works, for its paws (grips). */
+  private station: StationAt = null;
+  /** The deck's outline in the raft's frame, for an anchor's line over the side. */
+  private readonly deck: DeckBounds = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
 
   constructor() {
     const drop = PIVOT_HEIGHT + TILLER.depth;
@@ -152,8 +183,22 @@ export class RaftView {
       m.castShadow = true;
       m.receiveShadow = true;
     }
-    this.group.add(this.tiller, this.extras.onRaft);
-    this.loose.add(this.extras.world);
+    this.group.add(this.tiller, this.extras.onRaft, this.rig.group);
+    this.loose.add(this.extras.world, this.rig.world);
+  }
+
+  /** The lanterns' glass, which glows while they are lit (render/lanterns.ts). */
+  get lanternGlass(): Material {
+    return this.extras.glass;
+  }
+
+  /**
+   * Poses the masts and anchors between two ticks (after the group has its matrix for the frame), and notes the
+   * station the bear works, for its paws.
+   */
+  setRig(prev: RaftSnapshot['fittings'], next: RaftSnapshot['fittings'], alpha: number, time: number, station: StationAt): void {
+    this.station = station;
+    this.rig.update(prev, next, alpha, time, this.group.matrixWorld, this.deck);
   }
 
   /** Places the tiller between two ticks: its post, the oar's swing, and a wag while the bear sculls. */
@@ -164,8 +209,12 @@ export class RaftView {
     this.oar.rotation.set(this.oarPitch, swing, 0);
   }
 
-  /** The tiller's two grips in the world, where the bear's paws hold the drawn oar (BearView.gripsAt). */
+  /**
+   * Where the bear's paws hold the station it works, in the world (BearView.gripsAt): the drawn oar's two grips, or
+   * the mast's spar or the anchor's line.
+   */
   grips(out: { L: Vector3; R: Vector3 }): boolean {
+    if (this.station && this.station.name !== 'tiller') return this.rig.grips(this.station, out);
     this.oar.updateWorldMatrix(true, false);
     out.L.set(0, 0, -INBOARD * GRIP_L).applyMatrix4(this.oar.matrixWorld);
     out.R.set(0, 0, -INBOARD * GRIP_R).applyMatrix4(this.oar.matrixWorld);
@@ -194,6 +243,11 @@ export class RaftView {
     if (key === this.key) return;
     this.key = key;
     this.clear();
+    const half = CELL.size / 2;
+    this.deck.minX = Math.min(...raft.cells.map((c) => c.x)) - half;
+    this.deck.maxX = Math.max(...raft.cells.map((c) => c.x)) + half;
+    this.deck.minZ = Math.min(...raft.cells.map((c) => c.z)) - half;
+    this.deck.maxZ = Math.max(...raft.cells.map((c) => c.z)) + half;
     this.meshes = this.build(raft.cells, raft.ballast, raft.nets);
     for (const mesh of this.meshes) this.group.add(mesh);
   }
@@ -227,13 +281,13 @@ export class RaftView {
    * The instanced meshes for these cells, crates and nets: every part of every piece, one mesh per kind of part. Each cell
    * draws from its own random numbers, so it looks the same whatever else is on the raft and once it floats off;
    * the wear draws from others, so an unhurt cell looks as it always did. A worn cell's lashings work loose: its logs
-   * spread, slew and dip, its planks lift and skew, a battered one loses a plank or a beam, and the splintered wood
-   * shows paler.
+   * spread, slew and dip (less in an iron-banded bundle, whose bands hold them), its planks lift and skew, a battered
+   * one loses a plank or a beam, and the splintered wood shows paler.
    */
   private build(cells: readonly CellLook[], ballast: readonly { x: number; z: number; kg: number }[],
     nets: readonly { x: number; z: number }[] = []): InstancedMesh[] {
     const batches = new Map<string, Batch>();
-    type Name = 'log' | 'beam' | 'plank' | 'joist' | 'barrel' | 'hoop' | 'crate' | 'cord';
+    type Name = 'log' | 'beam' | 'plank' | 'joist' | 'barrel' | 'hoop' | 'crate' | 'cord' | 'band';
     let rng = new Rng(1, 'render:raft');
     const add = (name: Name, at: Vector3, q: Quaternion, scale: Vector3, shade: number, pale = 0, skip = false) => {
       const g = rng.range(0.96, 1.03), b = rng.range(0.92, 1.02);
@@ -260,7 +314,7 @@ export class RaftView {
           const roll = turn(Z_AXIS, rng.range(0, Math.PI * 2));
           const at = new Vector3(x, y + rng.range(-0.012, 0.012), z + rng.range(-0.03, 0.03));
           const shade = rng.range(0.85, 1.12);
-          at.x += Math.sign(part.x) * 0.05 * w;
+          at.x += Math.sign(part.x) * 0.05 * w * (c.kind === 'iron' ? BANDED_SPREAD : 1);
           at.z += wear.range(-0.1, 0.1) * w;
           const q = turn(Y_AXIS, wear.range(-0.09, 0.09) * w).multiply(turn(X_AXIS, wear.range(-0.08, 0.08) * w)).multiply(roll);
           add('log', at, q, one, shade, pale);
@@ -283,7 +337,10 @@ export class RaftView {
           }
         }
       }
-      if (c.kind === 'log') {
+      if (c.kind === 'iron') {
+        for (const dz of BANDS) add('band', new Vector3(c.x, -LOG.radius, c.z + dz), level, one, rng.range(0.9, 1.1));
+      }
+      if (c.kind === 'log' || c.kind === 'iron') {
         const missing = stage === WORN_STAGES ? wear.int(0, 2) : -1;
         [-0.3, 0.3].forEach((dz, k) => {
           const shade = rng.range(0.9, 1.1);
@@ -330,6 +387,7 @@ export class RaftView {
     this.clear();
     this.setLoose([], [], 0);
     this.extras.dispose();
+    this.rig.dispose();
     for (const g of Object.values(this.geometries)) g.dispose();
     for (const m of Object.values(this.materials)) m.dispose();
   }

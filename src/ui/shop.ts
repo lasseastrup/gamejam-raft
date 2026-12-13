@@ -9,18 +9,25 @@ const PIECE_NOTES: Record<string, string> = {
   log: 'a float cell: more buoyancy, more raft',
   barrel: 'a float cell that floats high',
   deck: 'planks: a better grip for packages',
+  iron: 'a float cell bound in iron: heavy, and hard to break',
   net: 'holds two packages fast',
   bumper: 'takes the knocks at an edge',
-  lantern: 'light after dark (later)',
+  lantern: 'lights the river after dark',
+  mast: 'speed with the wind behind: strike it for low bridges',
+  anchor: 'Use it to stop dead in slow water',
 };
+
+/** Names that are not just the piece's own, capitalised. */
+const PIECE_NAMES: Record<string, string> = { iron: 'Iron-banded log', mast: 'Mast and sail' };
 
 export function renderShop(parent: HTMLElement, offers: Offers, coins: number, choose: (code: number) => void): void {
   if (!offers.shop) return;
   const box = section(parent, 'Shop', `${coins} coins to spend. What you buy is built into the raft.`, ICONS.coin);
   offers.shop.forEach((item, i) => {
     // The trader's swap makes the raft's most battered cell a fresh piece of its kind.
-    const name = item.swap ? `Swap for a fresh ${item.piece}` : item.piece[0].toUpperCase() + item.piece.slice(1);
-    const note = item.swap ? `your most battered ${item.piece}, at ${Math.round(item.swap.hp * 100)} %` : PIECE_NOTES[item.piece] ?? '';
+    const piece = PIECE_NAMES[item.piece] ?? item.piece[0].toUpperCase() + item.piece.slice(1);
+    const name = item.swap ? `Swap for a fresh ${piece.toLowerCase()}` : piece;
+    const note = item.swap ? `your most battered ${piece.toLowerCase()}, at ${Math.round(item.swap.hp * 100)} %` : PIECE_NOTES[item.piece] ?? '';
     const row = choiceRow(`shop:${i}`, name, note, item.sold ? chip('bought') : `<span class="run-pay">${item.price}¢</span>`,
       () => choose(CHOICE.SHOP + i), pieceIcon(item.piece));
     // The coin rings once the purchase shows in the snapshot, not on the press: the sim may refuse it (screens.ts answer()).

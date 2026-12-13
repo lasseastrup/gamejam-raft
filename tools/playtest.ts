@@ -19,6 +19,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { RUN } from '../src/sim/rules/run.ts';
 import { runHeadless } from '../src/sim/run.ts';
 import { DEFAULT_SCENARIO } from '../src/sim/scenarios/index.ts';
 import { args, ROOT } from './lib/args.ts';
@@ -86,7 +87,9 @@ try {
   let nextShot = every;
   let lastEventTick = Math.max(-1, ...state.events.map((e) => e.tick));
   let lastEventShot = -Infinity;
-  while (state.phase === 'running' && state.time < 900) {
+  // The sim ends a run itself at RUN.maxSeconds (a timeout), so this bound only guards against a page that stops
+  // ending runs; five stretches take 15 to 20 minutes of game time.
+  while (state.phase === 'running' && state.time <= RUN.maxSeconds + 1) {
     state = await page.evaluate((n) => window.__game!.step(n), CHUNK);
     const fresh = state.events.filter((e) => e.tick > lastEventTick);
     if (fresh.length) lastEventTick = fresh[fresh.length - 1].tick;
@@ -106,7 +109,7 @@ try {
   writeFileSync(join(OUT, 'replay.json'), JSON.stringify(replay));
 
   // Node plays the same seed, bot and scenario, and must land on the same hash at the same tick.
-  const node = await runHeadless({ seed, bot, scenario, weather });
+  const node = await runHeadless({ seed, bot, scenario, weather, maxTicks: final.tick });
   const agrees = node.hash === hash && node.ticks === final.tick;
   if (!agrees) problems.push(`Node does not reproduce the run: Node ${node.hash} at tick ${node.ticks}, Chrome ${hash} at tick ${final.tick}`);
   if (final.outcome === 'broken' || final.outcome === 'outside') problems.push(`the run broke an invariant: ${final.outcome}`);

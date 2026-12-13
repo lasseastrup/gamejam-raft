@@ -1,8 +1,8 @@
 // What building shows (src/sim/raft/build.ts, src/sim/structures/slipway.ts): the ghost of the piece the bear holds,
 // where it would snap and turned the way it would go, green where it may go and red where it may not; the lanterns and
-// bumpers on the raft; and the post office's slipway: its jetty on piles, the slip's head beam, the lever, and the pile
-// of pieces laid out on the jetty; and a scenario's fixed blocks (the bear's yard) as plain stone. Plain stylised wood,
-// rope and rubber, like the raft. RaftView hosts it.
+// bumpers on the raft (its masts and anchors move, so render/rig.ts draws those); and the post office's slipway: its
+// jetty on piles, the slip's head beam, the lever, and the pile of pieces laid out on the jetty; and a scenario's fixed
+// blocks (the bear's yard) as plain stone. Plain stylised wood, rope and rubber, like the raft. RaftView hosts it.
 import {
   BoxGeometry, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, Group, InstancedMesh, type Material, Matrix4,
   Mesh, MeshStandardMaterial, type Object3D, Quaternion, SphereGeometry, TorusGeometry, Vector3,
@@ -14,8 +14,10 @@ import { BUILD, SLIPWAY } from '../sim/rules/build.ts';
 import { NET } from '../sim/rules/cargo.ts';
 import { type BuildPiece, FITTINGS, fullHp, halfHeight, isFloatPiece, PIECES, type PieceName } from '../sim/rules/pieces.ts';
 import { CELL } from '../sim/rules/raft.ts';
+import { MAST } from '../sim/rules/rig.ts';
 import type { Snapshot } from '../sim/sim.ts';
 import type { SlipwaySnapshot } from '../sim/structures/slipway.ts';
+import { AnchorLook, MastLook, RigKit } from './rig.ts';
 
 type Fittings = Snapshot['raft']['fittings'];
 /** Builds a float piece's cells as the raft draws them, from RaftView. */
@@ -32,6 +34,8 @@ const LEVER_SET = -0.5;
 const LEVER_PULLED = 0.65;
 /** No blocks: one list, so a snapshot without them changes nothing frame to frame. */
 const NO_BLOCKS: readonly PlacedBlock[] = [];
+/** The fittings render/rig.ts draws, as they move. */
+const RIGGED = new Set(['mast', 'anchor']);
 
 export class BuildView {
   /** In the raft's frame: RaftView adds it to its group. */
@@ -80,6 +84,8 @@ export class BuildView {
     glass: new MeshStandardMaterial({ color: new Color(1, 0.82, 0.5), emissive: new Color(1, 0.62, 0.25), emissiveIntensity: 1.6 }),
     stone: new MeshStandardMaterial({ color: new Color(0.34, 0.33, 0.31), roughness: 0.92 }),
   };
+  /** The mast's and the anchor's parts, for their ghosts and as they lie on the pile or in the paws. */
+  private readonly rigKit = new RigKit();
 
   constructor(cells: CellBuilder) {
     this.cells = cells;
@@ -87,6 +93,11 @@ export class BuildView {
     this.onRaft.add(this.ghost, this.fittings);
     this.carried.visible = false;
     this.world.add(this.pile, this.carried, this.blocks);
+  }
+
+  /** The lanterns' glass: render/lanterns.ts lights it at night. */
+  get glass(): Material {
+    return this.materials.glass;
   }
 
   /** The piece in the bear's paws (null: none), resting on them as it would lie on the jetty, at `at` turned `q`. */
@@ -144,11 +155,12 @@ export class BuildView {
   }
 
   private setFittings(fittings: Fittings): void {
-    const key = fittings.map((f) => `${f.kind},${f.x},${f.z},${f.yaw}`).join(';');
+    const still = fittings.filter((f) => !RIGGED.has(f.kind));
+    const key = still.map((f) => `${f.kind},${f.x},${f.z},${f.yaw}`).join(';');
     if (key === this.fittingsKey) return;
     this.fittingsKey = key;
     this.empty(this.fittings);
-    for (const f of fittings) {
+    for (const f of still) {
       const look = this.piece(f.kind as BuildPiece, f.hp);
       look.position.set(f.x, f.y, f.z);
       look.rotation.y = f.yaw;
@@ -253,6 +265,15 @@ export class BuildView {
       look.position.y = -Math.min(...PIECES[piece].parts.map((p) => p.y - halfHeight(p.shape)));
       return look;
     }
+    if (piece === 'mast') {
+      // Struck, lying along the deck with its sail furled on the yard, its middle on the spot.
+      const mast = new MastLook(this.rigKit);
+      mast.pose(0, 1, 0, 0, 0);
+      mast.group.position.z = -(MAST.foot + MAST.height / 2);
+      const look = new Group();
+      look.add(mast.group);
+      return look;
+    }
     if (piece === 'net') {
       // Rolled up.
       const roll = new Group();
@@ -298,6 +319,13 @@ export class BuildView {
       look.add(mesh);
       return mesh;
     };
+    if (piece === 'mast' || piece === 'anchor') {
+      // Set, its sail filling a little, so the ghost shows which way it will face; the anchor aboard on its coil.
+      const rigged = piece === 'mast' ? new MastLook(this.rigKit, material) : new AnchorLook(this.rigKit, material);
+      if (rigged instanceof MastLook) rigged.pose(1, -1, 0, -3, 0);
+      look.add(rigged.group);
+      return look;
+    }
     const spec = FITTINGS[piece];
     if (piece === 'bumper') {
       // Lashed to the deck's edge: the tyre's face against the side, its top just above the deck.
@@ -334,6 +362,8 @@ export class BuildView {
     });
     group.traverse((o) => {
       if (o instanceof InstancedMesh && o.userData.own) o.dispose();
+      // A mast's canvas is its own (render/rig.ts).
+      else if (o instanceof Mesh && o.userData.ownGeometry) o.geometry.dispose();
     });
     group.clear();
     if (group === this.slipway) this.lever = null;
@@ -345,6 +375,7 @@ export class BuildView {
     if (this.slipway) this.empty(this.slipway);
     for (const g of Object.values(this.geometries)) g.dispose();
     for (const m of Object.values(this.materials)) m.dispose();
+    this.rigKit.dispose();
   }
 }
 

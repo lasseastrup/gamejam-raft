@@ -14,6 +14,7 @@ import { CameraRig } from './camera.ts';
 import { CargoView } from './cargo.ts';
 import { EncountersView } from './encounters/view.ts';
 import { SprayView } from './fx/spray.ts';
+import { Lanterns } from './lanterns.ts';
 import { isLookKey, LOOK, type LookKey } from './look.ts';
 import { Pipeline, type PostFrame } from './post/pipeline.ts';
 import { PropsView } from './props.ts';
@@ -70,6 +71,8 @@ export class View {
   /** Keeps the water's colour, the air and the grade to the biome the camera is in. */
   private biomeLooks: BiomeLooks | null = null;
   private readonly raft = new RaftView();
+  /** The lanterns' light at night (src/render/lanterns.ts). */
+  private readonly lanterns: Lanterns;
   private readonly cargo = new CargoView();
   /** The otters, crates, toll booth, trader's raft and rival courier (src/render/encounters). */
   private readonly encounters: EncountersView;
@@ -133,6 +136,7 @@ export class View {
     this.ripples = quality.ripples > 0 ? new RippleSim(quality.ripples) : null;
     this.encounters = new EncountersView(bearModel, quality.tier === 'phone');
     this.weather = new WeatherView(quality);
+    this.lanterns = new Lanterns(quality, this.raft.lanternGlass);
     this.scene.add(this.raft.group, this.raft.loose, this.cargo.group, this.encounters.group, this.weather.rain.mesh);
     this.ready = BearView.load(bearModel).then((bear) => {
       if (this.disposed) {
@@ -172,6 +176,7 @@ export class View {
     this.encounters.setRiver(river, this.terrain.ground);
     this.spray = new SprayView(river, this.quality.spray, this.quality.spray / 900, this.waterTextures.foam);
     this.scene.add(this.water.group, this.terrain.group, this.props.group, this.spray.mesh);
+    this.lanterns.newRiver();
     this.rig.snap();
   }
 
@@ -248,6 +253,8 @@ export class View {
     this.raft.group.position.copy(this.p);
     this.raft.group.quaternion.copy(this.q);
     this.raft.group.updateMatrixWorld();
+    this.raft.setRig(prev.raft.fittings, next.raft.fittings, a, time, next.bear.station);
+    this.lanterns.update(this.scene, next.raft.fittings, this.raft.group.matrixWorld, this.sky.solarDir.y);
     this.drawBear(prev, next, a, dt);
 
     let dy = next.viewYaw - prev.viewYaw;
@@ -355,6 +362,7 @@ export class View {
     this.sky.follow(this.rig.focus, time);
     const water = this.water;
     water?.update(time, this.sky);
+    water?.setLamps(this.lanterns);
     const sway = this.weather.sway();
     this.props?.update(time, sway.strength, sway.x, sway.z);
     this.props?.setFade(this.freeFocus ? 0 : this.rig.fadeDistance);
@@ -439,6 +447,7 @@ export class View {
   dispose(): void {
     this.clearRiver();
     this.raft.dispose();
+    this.lanterns.dispose();
     this.cargo.dispose();
     this.encounters.dispose();
     this.weather.dispose();

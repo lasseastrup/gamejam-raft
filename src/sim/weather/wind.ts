@@ -1,5 +1,5 @@
 // The wind's push on what stands above the water (docs/ARCHITECTURE.md §4): the sides of a hull's cells above the
-// surface, what stands on its deck (packages, the bear) and, once rafts have them, sails. Each takes the air's
+// surface, what stands on its deck (packages, the bear) and sails (raft/rig.ts). Each takes the air's
 // pressure on the air's speed past it, as the water's form drag does below (physics/water.ts): a tailwind carries a
 // raft along faster than the current, a headwind holds it back, and the push goes in where it acts, so a raft with
 // its cargo stacked at one end turns in the wind. Like the water's forces these are forces, not impulses.
@@ -12,13 +12,19 @@ import { AIR, BEAR_WINDAGE } from '../rules/weather.ts';
 
 /**
  * Something on a deck that stands in the wind: its middle in the body's frame and the m² it shows the wind, which
- * pushes on it with AIR.drag. A sail is one too, with its own area (a sail's lift, should it need it, would add here).
+ * pushes on it with AIR.drag. A sail is one too (raft/rig.ts), with its own drag coefficient and a face: a flat sheet
+ * shows the wind only the share of its area that stands square to the wind past it (a sail's lift, should it need
+ * it, would add here).
  */
 export interface AirLoad {
   x: number;
   y: number;
   z: number;
   area: number;
+  /** Its drag coefficient, if not AIR.drag. */
+  drag?: number;
+  /** A flat sheet's normal in the body's frame (level, unit length). */
+  face?: { x: number; z: number };
 }
 
 /** The wind, m/s in the world. */
@@ -96,7 +102,13 @@ export class Windage {
       const p = this.point(r, t, com, l.x, l.y, l.z);
       const rx = v.x + w.y * p.z - w.z * p.y - wind.x;
       const rz = v.z + w.x * p.y - w.y * p.x - wind.z;
-      const drag = k * AIR.drag * l.area * Math.sqrt(rx * rx + rz * rz);
+      const speed = Math.sqrt(rx * rx + rz * rz);
+      let area = l.area;
+      if (l.face) {
+        const nx = r[0] * l.face.x + r[2] * l.face.z, nz = r[6] * l.face.x + r[8] * l.face.z;
+        area *= speed > 1e-9 ? Math.abs(nx * rx + nz * rz) / speed : 0;
+      }
+      const drag = k * (l.drag ?? AIR.drag) * area * speed;
       this.add(p, -drag * rx, -drag * rz);
     }
     force.x = this.fx;

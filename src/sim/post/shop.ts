@@ -17,7 +17,10 @@ export interface ShopItem {
   swap?: { i: number; j: number; hp: number };
 }
 
-/** The pool the shop draws from with these unlocks: the base pool, and what the cooper and the smithy add. */
+/**
+ * The pool the shop draws from with these unlocks: the base pool, and what the cooper, the smithy, the chandler, the
+ * sailmaker and the ironworks add.
+ */
 export function shopPool(unlocks: ReadonlySet<string>): (readonly [BuildPiece, number])[] {
   const pool = [...SHOP.pool];
   for (const [id, more] of Object.entries(SHOP_UNLOCKS)) if (unlocks.has(id)) pool.push(...more);
@@ -47,8 +50,9 @@ export function stockShop(rng: Rng, unlocks: ReadonlySet<string>): ShopItem[] {
 /**
  * Where a bought piece does most good, or null if it fits nowhere. A float piece fills a gap first (the cell with
  * the most neighbours), then widens or lengthens the raft, keeping it square and its middle under the tiller; a net
- * goes on the cell with the most loose packages on it, then the middlemost; a lantern amidships; a bumper on the
- * bow's edge first, then the sides.
+ * goes on the cell with the most loose packages on it, then the middlemost; a lantern amidships; a mast on the bow
+ * row's middle, where it lowers along the deck clear of the tiller; an anchor on the stern row beside the tiller,
+ * where its line holds the raft bow downstream; a bumper on the bow's edge first, then the sides.
  */
 export function bestSlot(raft: Raft, cargo: Cargo, piece: BuildPiece): SlotRef | null {
   const plan = raft.plan();
@@ -87,7 +91,8 @@ export function bestSlot(raft: Raft, cargo: Cargo, piece: BuildPiece): SlotRef |
       const loose = piece === 'net'
         ? cargo.packages.filter((p) => p.held && !p.held.net && Math.abs(p.held.x - x) < CELL.size / 2 && Math.abs(p.held.z - z) < CELL.size / 2).length
         : 0;
-      consider({ i: c.i, j: c.j, side: null }, -3 * loose + 0.3 * Math.abs(c.i - midI) + 0.2 * Math.abs(c.j - midJ));
+      const along = piece === 'mast' ? 0.5 * (c.j - jMin) : piece === 'anchor' ? 0.5 * (jMax - c.j) : 0.2 * Math.abs(c.j - midJ);
+      consider({ i: c.i, j: c.j, side: null }, -3 * loose + 0.3 * Math.abs(c.i - midI) + along);
     }
   } else if (mount === 'edge') {
     for (const c of plan.cells) {

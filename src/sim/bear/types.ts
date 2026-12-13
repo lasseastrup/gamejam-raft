@@ -108,8 +108,11 @@ export interface BearSnapshot {
   aim: number;
   /** The edge while hanging, climbing or teetering: a point on its top at its face, and the yaw facing it. */
   edge: { x: number; y: number; z: number; yaw: number } | null;
-  /** At a station: where it stands to work it (world), and the oar's sweep (-1 to 1). */
-  station: { name: string; x: number; y: number; z: number; sweep: number } | null;
+  /**
+   * At a station: which (tiller, mast, anchor), where it stands to work it (world), the oar's sweep (-1 to 1), and the
+   * station's state in a word (bear/usables.ts Usable.status), or null.
+   */
+  station: { name: string; x: number; y: number; z: number; sweep: number; status: string | null } | null;
   /** In the water (swimming or wading): the surface's height and the water's depth at the bear. */
   water: { surface: number; depth: number } | null;
   /** The last jolt above JOLT.push: the ground's acceleration at its feet (m/s², x and z) and its size. */
@@ -159,8 +162,12 @@ export interface BearObservation {
   atTiller: boolean;
   /** Near enough to the grip for Use to take the tiller. */
   nearTiller: boolean;
-  /** The usable Use would act on now, by name, or null. */
+  /** The usable Use would act on now, by name, or null, and its state in a word (a sail 'set'), or null. */
   nearUsable: string | null;
+  nearStatus: string | null;
+  /** The station it is at (tiller, mast, anchor), or null, and that station's state in a word, or null. */
+  station: string | null;
+  stationStatus: string | null;
   carry: CarryStyle;
   carrying: ItemRef | null;
   /** Jump now would climb out of the water onto an edge (the raft's). */

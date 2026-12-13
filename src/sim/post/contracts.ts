@@ -112,16 +112,19 @@ export function contract(
 
 /**
  * Where a taken contract's package goes on the deck (raft frame): the middle of a free cell, bow first and middle
- * first, under a net where one has room, never the tiller's cell nor within 0.9 m of the bear (`bear`, raft frame).
- * Null if the deck is full.
+ * first, under a net where one has room, never the tiller's cell, a mast's or an anchor's, nor within 0.9 m of the
+ * bear (`bear`, raft frame). Null if the deck is full.
  */
 export function deckSpot(raft: Raft, cargo: Cargo, bear: { x: number; z: number } | null, holds: number): { x: number; z: number; net: boolean } | null {
   const plan = raft.plan();
   const tiller = plan.tiller;
   const cells = raft.hull.cells.slice().sort((a, b) => a.j - b.j || Math.abs(a.x) - Math.abs(b.x) || a.x - b.x);
   let best: { x: number; z: number; net: boolean } | null = null;
+  // A mast's or an anchor's cell is a station the bear works: kept clear, as the tiller's is.
+  const stations = raft.fittings.filter((f) => f.kind === 'mast' || f.kind === 'anchor');
   for (const c of cells) {
     if (tiller && c.i === tiller.i && c.j === tiller.j) continue;
+    if (stations.some((f) => f.i === c.i && f.j === c.j)) continue;
     if (bear && (c.x - bear.x) * (c.x - bear.x) + (c.z - bear.z) * (c.z - bear.z) < 0.81) continue;
     const slot = raft.slot(c.i, c.j);
     const net = raft.nets.includes(slot) && raft.nettedOn(slot).length < holds;
