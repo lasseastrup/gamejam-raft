@@ -63,9 +63,9 @@ export class Tiller {
   /**
    * Adds the blade's push to the body for the next step. `held` says whether the bear is working the oar; (sx, sz)
    * is the push it wants at the stern, in the raft's frame (x to the right, z to the stern), at most 1 long.
-   * Not held, the oar trails and pushes nothing.
+   * Not held, the oar trails and pushes nothing. `power` is a boon's factor on the push (Steady Oar).
    */
-  work(body: RigidBody, river: RiverField, held: boolean, sx: number, sz: number): void {
+  work(body: RigidBody, river: RiverField, held: boolean, sx: number, sz: number, power = 1): void {
     // To push the stern one way the bear swings the blade the other.
     const swing = held ? -sx * TILLER.swing : 0;
     this.swing += (swing - this.swing) * Math.min(1, TILLER.swingRate * DT);
@@ -107,6 +107,8 @@ export class Tiller {
       fx *= TILLER.strength / f;
       fz *= TILLER.strength / f;
     }
+    fx *= power;
+    fz *= power;
     this.fx = fx;
     this.fz = fz;
     force.x = r[0] * fx + r[2] * fz;

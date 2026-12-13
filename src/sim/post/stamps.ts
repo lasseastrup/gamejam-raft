@@ -1,6 +1,6 @@
 // What a run comes to (docs/GAME-DESIGN.md §7): its summary, the stamps it pays (a pure function of the summary, so
 // the page and the tools count the same) and the unlocks stamps buy, which a run takes as SimOptions.unlocks.
-import { STAMPS, UNLOCKS } from '../rules/post.ts';
+import { BOON, STAMPS, UNLOCKS } from '../rules/post.ts';
 import type { Section } from './map.ts';
 
 export interface DeliveryLine {
@@ -39,6 +39,8 @@ export interface RunSummary {
   coins: number;
   spent: number;
   basketThrows: number;
+  /** Deliveries made with Postmark held: a stamp more each. */
+  postmarks?: number;
   boons: string[];
   /** The river as a strip: its sections, its docks (and what was delivered to each), and where the raft ended. */
   strip: { sections: Section[]; docks: { s: number; kind: string; side: number; recipient: string | null; delivered: number }[]; end: number };
@@ -50,14 +52,21 @@ export interface StampTally {
   lines: { what: string; count: number; stamps: number }[];
 }
 
-/** The stamps a run pays: 1 per delivery, +1 per basket throw, +2 per stretch passed, +5 for reaching the harbour. */
-export function stampsFor(run: Pick<RunSummary, 'deliveries' | 'basketThrows' | 'stretchesPassed' | 'reachedHarbour'>): StampTally {
+/**
+ * The stamps a run pays: 1 per delivery, +1 per basket throw, +2 per stretch passed, +5 for reaching the harbour, and
+ * with Postmark +1 per delivery made while it was held (a line only when there were some).
+ */
+export function stampsFor(
+  run: Pick<RunSummary, 'deliveries' | 'basketThrows' | 'stretchesPassed' | 'reachedHarbour' | 'postmarks'>,
+): StampTally {
   const lines = [
     { what: 'deliveries', count: run.deliveries.length, stamps: run.deliveries.length * STAMPS.delivery },
     { what: 'basket throws', count: run.basketThrows, stamps: run.basketThrows * STAMPS.basket },
     { what: 'stretches passed', count: run.stretchesPassed, stamps: run.stretchesPassed * STAMPS.stretch },
     { what: 'reached the harbour', count: run.reachedHarbour ? 1 : 0, stamps: run.reachedHarbour ? STAMPS.harbour : 0 },
   ];
+  const marks = run.postmarks ?? 0;
+  if (marks > 0) lines.push({ what: 'postmarks', count: marks, stamps: marks * BOON.postmark });
   return { total: lines.reduce((sum, l) => sum + l.stamps, 0), lines };
 }
 

@@ -79,7 +79,8 @@ describe('contracts', () => {
     const g = generatedRiver(6);
     const docks = g.river.docks;
     const names = recipients(new Rng(6, 'post:recipients'), docks);
-    const offer = () => offerContracts(new Rng(6, 'post:board:office'), docks, names, 0, 0, g.stretches.length, CONTRACTS.office, 0, 0);
+    const offer = () => offerContracts(new Rng(6, 'post:board:office'), docks, names, 0, 0, g.stretches.length, CONTRACTS.office, 0, 0,
+      g.stretches[0].s1);
     const a = offer();
     expect(a).toEqual(offer());
     expect(a).toHaveLength(CONTRACTS.office);
@@ -87,9 +88,10 @@ describe('contracts', () => {
       expect(['dock', 'harbour']).toContain(docks[c.dock].kind);
       expect(c.recipient.length).toBeGreaterThan(0);
       expect(c.pay).toBeGreaterThan(0);
+      expect(c.worth).toBe(c.pay);
     }
     const byKind = new Map<string, { s: number; pay: number }[]>();
-    for (const c of a) byKind.set(c.kind, [...(byKind.get(c.kind) ?? []), { s: docks[c.dock].s, pay: c.pay }]);
+    for (const c of a) byKind.set(`${c.kind}:${c.express}`, [...(byKind.get(`${c.kind}:${c.express}`) ?? []), { s: docks[c.dock].s, pay: c.pay }]);
     for (const list of byKind.values()) {
       list.sort((p, q) => p.s - q.s);
       for (let k = 1; k < list.length; k++) expect(list[k].pay).toBeGreaterThanOrEqual(list[k - 1].pay);

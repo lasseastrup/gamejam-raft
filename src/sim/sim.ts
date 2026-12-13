@@ -4,6 +4,7 @@ import { Bear, bearStart, type Builder } from './bear/bear.ts';
 import type { BearSnapshot } from './bear/types.ts';
 import { leverUsable, tillerUsable, type Usable } from './bear/usables.ts';
 import { Cargo, type CargoSnapshot } from './cargo/cargo.ts';
+import type { ChickenSnapshot } from './cargo/live.ts';
 import { asin, cos, PI, wrapAngle } from './core/dmath.ts';
 import { EventLog, type SimEvent } from './core/events.ts';
 import { forwardOf, rotate, yawOf, yawOfQuat } from './core/frames.ts';
@@ -86,6 +87,8 @@ export interface Snapshot {
   blocks: readonly PlacedBlock[];
   /** Every package not lost, where it is in the world. */
   cargo: CargoSnapshot[];
+  /** Chickens out of their crates (cargo/live.ts). */
+  chickens: ChickenSnapshot[];
   /** Loose pieces adrift: each its own body, its cells placed in its own frame (the raft's when it broke off). */
   loose: {
     id: number;
@@ -249,7 +252,7 @@ export class Sim {
     // In the slipway, the slip holds it until the lever is pulled.
     this.slipway?.hold(this.raft);
     // The cargo moves with the raft from the start.
-    this.cargo = new Cargo(this.world, this.raft);
+    this.cargo = new Cargo(this.world, this.raft, this.seed);
     this.cargo.load(loads, motionOf(this.raft.body, emptyMotion()));
     this.post = new Post({
       river: this.river,
@@ -267,7 +270,10 @@ export class Sim {
       atOffice: this.slipway !== null || (generated !== null && s0 < generated.stretches[0].s0 && !start.post),
       slipway: this.slipway !== null,
       unlocks,
-      start: start.post,
+      // A package a scenario places by a dock on the left bank is mirrored, as the bear is.
+      start: start.post && mirror < 0
+        ? { ...start.post, contracts: start.post.contracts?.map((k) => (k.at ? { ...k, at: { ...k.at, x: -k.at.x } } : k)) }
+        : start.post,
       near: nearDock?.id,
       startS: s0,
       bear: spot,
@@ -320,7 +326,7 @@ export class Sim {
     }
     // At the oar the stick works it in the raft's own frame: right turns the raft right (the stern pushed left), up
     // rows ahead, down back-rows.
-    this.raft.tiller.work(body, this.river, this.bear.atTiller, -input.mx, -input.my);
+    this.raft.tiller.work(body, this.river, this.bear.atTiller, -input.mx, -input.my, this.post.oar);
     this.cargo.float(this.river);
     this.slipway?.step(this.raft, DT);
     this.post.beforeStep();
@@ -554,6 +560,7 @@ export class Sim {
       slipway: this.slipway ? this.slipway.snapshot() : null,
       blocks: this.blocks,
       cargo: this.cargo.draw(),
+      chickens: this.cargo.chickens.draw(),
       loose: this.loose.map((l) => {
         const lt = l.body.translation(), lq = l.body.rotation();
         return {
@@ -628,6 +635,7 @@ export class Sim {
       build: this.observeBuild(),
       afloat: this.afloatNear(mx, mz),
       cargo: this.cargo.observe(),
+      chickens: this.cargo.chickens.observe(),
       viewYaw: this.viewYaw,
       river: this.river,
       post: this.post.observe(),

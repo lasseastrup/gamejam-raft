@@ -45,7 +45,7 @@ export interface ScenarioStart {
    * Where the raft starts beside one of the river's docks (the `index`-th of its `kind`, in order down the river), in
    * place of `raft`'s s and d: its middle `before` m upstream of the dock's middle (downstream if negative) and `out` m
    * from the line of the dock's tip toward mid-river. The bear's x is given for a dock on the right bank and mirrored
-   * for one on the left.
+   * for one on the left, and so is where the post's contracts put their packages (PostStart `at`).
    */
   near?: { kind: 'dock' | 'post' | 'harbour'; index: number; before: number; out: number };
   /** The run's loop at the start (sim/post): coins, contracts already taken with their packages aboard, boons held. */
@@ -407,6 +407,55 @@ export const SCENARIOS: Record<string, Scenario> = {
     start: {
       raft: at(14), layout: STARTER, carried: 1, near: { kind: 'post', index: 0, before: 20, out: 4 },
       post: { coins: 40, contracts: [{ kind: 'letters', dock: 2 }] },
+    },
+  },
+  'heavy-moor': {
+    name: 'heavy-moor',
+    description: 'At rest alongside the first dock\'s tip, the bear on the deck\'s edge by its mooring post and a stove for the dock\'s recipient at its feet. A stove will not throw: tie up, pick it up, turn to the dock and set it down, and the bear heaves it up onto the dock.',
+    start: {
+      raft: at(14), layout: STARTER, carried: 0, bear: { x: 1.1, z: -1 }, near: { kind: 'dock', index: 0, before: 0.6, out: 1.8 },
+      post: { contracts: [{ kind: 'heavy', dock: 'near', at: { x: 1.1, z: -1.6 } }] },
+    },
+  },
+  perishable: {
+    name: 'perishable',
+    description: 'The starter raft at the top of the run\'s river with fish for the second dock and honey for the third: what each pays falls by a fifth every minute from the start, and at nothing it has spoiled.',
+    start: {
+      raft: at(14), layout: STARTER, carried: 0,
+      post: { contracts: [{ kind: 'perishable', dock: 1 }, { kind: 'perishable', dock: 2, item: 1 }] },
+    },
+  },
+  chickens: {
+    name: 'chickens',
+    description: 'A crate of chickens for the second dock dropped onto the starter raft\'s bow from a metre up: it bursts open and its four chickens run loose about the deck, hopping and flapping. Grab by one puts it back in the crate; any that go over the side are lost.',
+    start: {
+      raft: at(14), layout: STARTER, carried: 0, bear: { x: 0, z: 1.2 },
+      post: { contracts: [{ kind: 'live', dock: 1, at: { x: 0, z: -1.2, above: 1 } }] },
+    },
+  },
+  'express-late': {
+    name: 'express-late',
+    description: 'Moving with the water 60 m above the first landing\'s trading post, near the end of the first stretch, with an express parcel for the first dock of the next: it was due before this landing, so it fails late as the raft drifts in.',
+    start: {
+      raft: at(14), layout: STARTER, carried: 1, near: { kind: 'post', index: 0, before: 60, out: 4 },
+      post: { contracts: [{ kind: 'parcel', dock: 2, express: true }] },
+    },
+  },
+  menagerie: {
+    name: 'menagerie',
+    description: 'For the gallery: every new package on a wider raft at rest at the top of the run\'s river (a stove and an anvil, a fish crate and a honey pot, an express parcel with its ribbon and a crate of chickens), and a second crate dropped from a metre that bursts and lets its chickens loose.',
+    start: {
+      raft: at(14), layout: ['LLLL', 'LLLL', 'LLLL', 'LLLL'], carried: 0, bear: { x: 1.4, z: 1.4 },
+      cargo: [
+        { kind: 'heavy', x: -1.4, z: -1.4 },
+        { kind: 'heavy', x: -0.5, z: -1.5, item: 1, yaw: 0.4 },
+        { kind: 'perishable', x: 0.5, z: -1.4, yaw: -0.2 },
+        { kind: 'perishable', x: 1.4, z: -1.4, item: 1 },
+        { kind: 'parcel', x: -1.4, z: -0.3, express: true, yaw: 0.3 },
+        { kind: 'live', x: 1.3, z: 0.3, yaw: -0.3 },
+        { kind: 'letters', x: -1.4, z: 0.7, express: true },
+        { kind: 'live', x: -0.2, z: 0.1, above: 1 },
+      ],
     },
   },
   sinking: {

@@ -430,7 +430,7 @@ describe('the bear (docs/BEAR.md §4)', () => {
     sim.dispose();
   });
 
-  it('a heavy package takes both paws: 0.6 times the pace, and no jumping or throwing', async () => {
+  it('a heavy package takes both paws: 0.6 times the pace, no jumping, and Throw only sets it down', async () => {
     const sim = await Sim.create({ seed: 1, scenario: 'carry' });
     steps(sim, NEUTRAL, ticksFor(0.5));
     walkTo(sim, 0, 0.7);
@@ -439,8 +439,15 @@ describe('the bear (docs/BEAR.md §4)', () => {
     expect(sim.observe().bear.carry).toBe('heavy');
     press(sim, BTN.JUMP);
     expect(sim.observe().bear.state).toBe('ground');
+    const feet = sim.observe().bear;
     for (let i = 0; i < 25; i++) sim.step({ ...NEUTRAL, buttons: BTN.THROW, aim: 1 });
     steps(sim, NEUTRAL, ticksFor(1));
+    // Set down in front of it, not thrown.
+    expect(sim.observe().bear.carry).toBe('none');
+    const stove = sim.observe().cargo.find((c) => c.kind === 'heavy')!;
+    expect(stove.where).toBe('aboard');
+    expect(Math.hypot(stove.deck!.x - feet.x, stove.deck!.z - feet.z)).toBeLessThan(CARRY.putDown + 0.3);
+    press(sim, BTN.GRAB);
     expect(sim.observe().bear.carry).toBe('heavy');
     steps(sim, stick(-1, 0), ticksFor(0.4));
     expect(sim.observe().bear.speed).toBeCloseTo(CARRY.heavySpeed * BEAR.runSpeed, 1);
