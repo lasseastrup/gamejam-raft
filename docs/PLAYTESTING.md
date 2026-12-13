@@ -87,9 +87,10 @@ the most important document after the architecture. Commands marked with a miles
 - **`npm run balance`** checks the done lines: on full runs of generated rivers the M4 targets of
   [GAME-DESIGN §10](GAME-DESIGN.md#10-first-version-numbers) (the idle bot sinks within stretch 2 on at least
   95 %, the helmsman reaches stretch 3 on at least 70 %, the courier reaches the harbour on 30–60 %); on `--quick`,
-  that the courier finishes some run and delivers something. It reports hits, cells lost, and for the courier its
-  deliveries, pay and stamps. It fails if a rules change moves the outcomes out of range. Its report says which
-  segment kinds the failures ended in, which is where to tune.
+  that the courier finishes some run and delivers something. It reports hits, cells lost, for the courier its
+  deliveries, pay and stamps, and for each bot what the encounters came to (crates, otters aboard and paid,
+  thieves and thefts, tolls, the race's legs, trader visits). It fails if a rules change moves the outcomes out of
+  range. Its report says which segment kinds the failures ended in, which is where to tune.
 
 ## 4. Browser playtests
 

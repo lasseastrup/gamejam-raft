@@ -66,7 +66,9 @@ function deliveries(run: RunSummary): HTMLDivElement {
 }
 
 /** The stamp lines' words for one (sim/post/stamps.ts names them for many). */
-const ONE: Record<string, string> = { deliveries: 'delivery', 'basket throws': 'basket throw', 'stretches passed': 'stretch passed' };
+const ONE: Record<string, string> = {
+  deliveries: 'delivery', 'basket throws': 'basket throw', 'otters given a lift': 'otter given a lift', 'stretches passed': 'stretch passed',
+};
 
 function stamps(run: RunSummary, save: SaveStore | null): HTMLDivElement {
   const el = document.createElement('div');
