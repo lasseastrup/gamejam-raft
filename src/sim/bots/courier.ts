@@ -102,6 +102,8 @@ export function courier(): Bot {
   /** The tick the mooring's board closed (or it tied up without one), and ticks stood by a post out of its reach. */
   let freeSince = -1;
   let byPost = 0;
+  /** The dock whose post it has come to the spot nearest and edges toward, or -1. */
+  let edging = -1;
   /** Docks too far off the moored raft to heave a heavy package onto. */
   const noHeave = new Set<number>();
   /** Walking the deck (to the tiller, a post, where it throws): where and when it last made headway, and walked. */
@@ -186,9 +188,19 @@ export function courier(): Bot {
     return towardPost(obs, d);
   }
 
-  /** To within reach of a dock's post: to the deck nearest it, then edging toward it. */
+  /**
+   * To within reach of a dock's post: to the deck nearest it (within `by` m), then edging toward it, on for as long as
+   * it is no further from the post than it may stand from that spot. Packages crowding the deck's corner by a post can
+   * hold the bear a step short of the spot, out of reach, where edging slides it on round them; a walk back to the
+   * spot from each step on had it rock there for good.
+   */
   function towardPost(obs: Observation, d: DockView): InputFrame {
-    const go = goTo(obs, postSpot(obs, d, deckOf(obs)), 0.25);
+    const by = 0.25;
+    const spot = postSpot(obs, d, deckOf(obs));
+    const [px, pz] = toRaft(obs, d.postX, d.postZ);
+    const post = { x: px, z: pz };
+    const go = edging === d.id && dist(obs.bear, post) <= dist(spot, post) + by ? null : goTo(obs, spot, by);
+    edging = go ? -1 : d.id;
     if (go) return hopping(obs, go);
     const dx = d.postX - obs.bear.wx, dz = d.postZ - obs.bear.wz;
     const len = Math.sqrt(dx * dx + dz * dz) || 1;
