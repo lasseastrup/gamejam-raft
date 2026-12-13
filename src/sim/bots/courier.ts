@@ -17,7 +17,7 @@ import type { CargoObservation, Observation } from '../observe.ts';
 import type { DockView } from '../post/post.ts';
 import { CARRY, THROW } from '../rules/bear.ts';
 import { LIVE, PACKAGES, type PackageKind } from '../rules/cargo.ts';
-import { BOON, type BoonId, MOORING } from '../rules/post.ts';
+import { AIM, BOON, type BoonId, MOORING } from '../rules/post.ts';
 import { DeckMap, type Spot } from './deck.ts';
 import { makeHelm, type Prefer, toTiller, walkTo } from './helm.ts';
 import type { Bot } from './index.ts';
@@ -27,8 +27,9 @@ import { postOffice } from './office.ts';
  * The courier's numbers. It comes in to a dock with `gap` m of water between its raft's edge and the line of the
  * dock's tip (`mooringGap` where it will tie up), drawn there from `approach` m above the dock with a pull of `pull`
  * per m off; to tie up it steers straight in for the last `finalIn` m above the post. It leaves the tiller `leave` m above a dock to throw, and gives up `pass` m past it; to moor it steers
- * on till the raft's middle is within `leavePost` m of the post, and gives up with the post `passMoor` m behind it. It throws at a basket `near` to `far` m away (flat; `farMoored` from a raft held still), or once the basket
- * is out of reach at the dock's deck `deckIn` m in from its edges, once the bear faces where it throws within
+ * on till the raft's middle is within `leavePost` m of the post, and gives up with the post `passMoor` m behind it. It throws at a basket up to `far` m away (flat; `farMoored` from a raft held still) and as near as the aim
+ * still bends the shortest throw into it (`snapIn` of that, for a margin), or once the basket is out of reach at the
+ * dock's deck `deckIn` m in from its edges and at least `near` m off, once the bear faces where it throws within
  * `facing` degrees (turning it with a `nudge` of the stick), after holding Throw for `wind` ticks (moored, it casts
  * off no sooner than `settle` ticks after its last throw, which may still land), and
  * stands still for `follow` ticks while the throw goes. It fetches a package from where it is in reach by `grabMargin`
@@ -53,7 +54,7 @@ const COURIER = {
   gap: 1, mooringGap: 0.2, approach: 45, pull: 0.4, finalIn: 15, leave: 18, leavePost: 5, pass: 7, passMoor: 3,
   near: 2.2, far: 7.5, farMoored: 9, deckIn: 0.8, facing: 10, nudge: 0.12, wind: 4, follow: 20, settle: 100,
   grabMargin: 0.1, coneMargin: 15, wrongGrabs: 8, mooredTicks: 1500, postTicks: 100, edgeStick: 0.3, squeeze: 0.42, aimDown: 15, tidyTries: 6, tidyTicks: 750, spare: 20, stall: 6, back: 12, stowTicks: 400,
-  catchTicks: 750, catchIn: 0.7, heaveIn: 0.85, spoilWeight: 0.6, tillerIn: 0.8, walled: 100, hopEvery: 30,
+  catchTicks: 750, catchIn: 0.7, heaveIn: 0.85, spoilWeight: 0.6, tillerIn: 0.8, walled: 100, hopEvery: 30, snapIn: 1.05,
   boons: [
     'tar', 'beaver', 'oar', 'strong', 'basket', 'eagle', 'sticky', 'honey', 'double', 'hens', 'feather', 'back',
     'pockets', 'lucky', 'icebox', 'tip', 'lane', 'postmark', 'thrifty', 'knots', 'wax',
@@ -320,13 +321,18 @@ export function courier(): Bot {
     // onto the dock's deck. Not winding yet, it waits for one or the other and faces it. (Letting go of Throw
     // throws, so once it is winding it goes on to the end, at what it aimed at.)
     const far = still ? COURIER.farMoored : COURIER.far;
-    const inRange = (x: number, z: number) => {
+    const range = obs.post.boons.some((b) => b.id === 'strong') ? BOON.throwRange : 1;
+    const inRange = (x: number, z: number, near: number = COURIER.near) => {
       const r = Math.sqrt((x - bear.wx) * (x - bear.wx) + (z - bear.wz) * (z - bear.wz));
-      return r >= COURIER.near && r <= far;
+      return r >= near && r <= far;
     };
+    // The aim bends a throw into a basket it would come down within AIM.slack of (post/aim.ts), so the shortest throw
+    // still takes a basket nearer than it lands: a raft pinned against the dock waited for ever with one 1.5 m off.
+    const eye = obs.post.boons.some((b) => b.id === 'eagle') ? BOON.snap : 1;
+    const nearBasket = Math.max(AIM.nearest, ((THROW.near * range) / (1 + AIM.slack * eye)) * COURIER.snapIn);
     if (held === 0) {
       aimAt = null;
-      if (inRange(dock.basketX, dock.basketZ)) aimAt = { x: dock.basketX, z: dock.basketZ };
+      if (inRange(dock.basketX, dock.basketZ, nearBasket)) aimAt = { x: dock.basketX, z: dock.basketZ };
       else if (still || dock.s < obs.raft.s) {
         const onDeck = deckPoint(dock, bear.wx, bear.wz, COURIER.deckIn);
         if (inRange(onDeck.x, onDeck.z)) aimAt = onDeck;
@@ -343,7 +349,6 @@ export function courier(): Bot {
     }
     const goal = aimAt ?? { x: dock.basketX, z: dock.basketZ };
     const reach = Math.sqrt((goal.x - bear.wx) * (goal.x - bear.wx) + (goal.z - bear.wz) * (goal.z - bear.wz));
-    const range = obs.post.boons.some((b) => b.id === 'strong') ? BOON.throwRange : 1;
     const aim = Math.max(0, Math.min(1, (reach / range - THROW.near) / (THROW.far - THROW.near)));
     if (held < COURIER.wind) {
       held++;
