@@ -2,6 +2,7 @@
 //
 //   npm run playtest -- --seed 7 --bot helmsman            the run from the post office, a shot every 10 s of game time
 //   npm run playtest -- --seed 7 --scenario narrows --every 5
+//   npm run playtest -- --seed 7 --software --every 30 --chunk 100   a whole run on SwiftShader: fewer frames drawn
 //   npm run playtest -- --seed 7 --weather storm            fixed weather (rules/weather.ts WEATHER_PRESETS)
 //   npm run playtest -- --phone | --quality medium | --dist | --software | --headed
 //   npm run playtest -- --perf               frame times against the tier's budget, at 1080p in a headed window placed
@@ -38,8 +39,11 @@ const quality = opts.optional('quality');
 const perf = opts.flag('perf');
 const uncapped = opts.flag('uncapped');
 const device = opts.flag('phone') ? PHONE : perf ? HD : DESKTOP;
-/** Ticks per step between looks at the run: events are caught within this much game time. */
-const CHUNK = 25;
+/**
+ * Ticks per step between looks at the run, each step one drawn frame: events are caught within this much game time.
+ * On SwiftShader every frame costs about a second, so a batch of whole runs there steps 100 at a time.
+ */
+const CHUNK = Math.max(1, Math.round(opts.number('chunk', 25)));
 /** s: the least game time between two shots taken for events, so a raft grinding along a bank is not 40 shots. */
 const EVENT_GAP = 3;
 

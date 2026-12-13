@@ -8,6 +8,7 @@ import { Player, Recorder, type Replay } from '../sim/replay.ts';
 import { Sim, type Snapshot } from '../sim/sim.ts';
 import type { Hud } from '../ui/hud.ts';
 import type { Input } from './input.ts';
+import { Juice } from './juice.ts';
 import { Loop } from './loop.ts';
 
 export interface RunSetup {
@@ -32,6 +33,8 @@ export class Game {
   readonly input: Input;
   readonly hud: Hud;
   readonly loop: Loop;
+  /** The hit-stop, the slow beat and the knocks the rumble answers: they bend the loop's time, never the sim's. */
+  readonly juice: Juice;
   sim: Sim | null = null;
   prev: Snapshot | null = null;
   next: Snapshot | null = null;
@@ -64,6 +67,8 @@ export class Game {
   onTick: ((sim: Sim, snap: Snapshot) => void) | null = null;
   /** Every frame, before the HUD (the app's menus and sound: src/game/app.ts). */
   onFrame: ((dt: number) => void) | null = null;
+  /** Game time as the last frame drew it (s): what the page's own animations of the run go by (src/ui/rewards.ts). */
+  shownTime = 0;
   /** The sky follows the run's clock (Snapshot.post.hour) unless ?time or a tool set the hour. */
   skyClock = true;
   private skyHour = -1;
@@ -76,7 +81,8 @@ export class Game {
     this.view = view;
     this.input = input;
     this.hud = hud;
-    this.loop = new Loop({ tick: () => this.tick(), frame: (alpha, dt) => this.frame(alpha, dt) });
+    this.loop = new Loop({ tick: () => this.tick(), frame: (alpha, dt, rate) => this.frame(alpha, dt, rate) });
+    this.juice = new Juice(this.loop);
   }
 
   /** Starts a new run. Resolves once it is ready to step. */
@@ -106,6 +112,7 @@ export class Game {
     this.hud.setTuned(this.recorder.isTuned);
     this.prev = this.next = sim.snapshot();
     this.afterEnd = 0;
+    this.juice.reset(sim);
     if (this.replayUrl) URL.revokeObjectURL(this.replayUrl);
     this.replayUrl = null;
     this.hud.setReplay(null);
@@ -155,8 +162,12 @@ export class Game {
     sim.step(frame);
     this.simMs += performance.now() - t0;
     this.simTicks++;
-    this.prev = this.next;
-    this.next = sim.snapshot();
+    const prev = this.next ?? sim.snapshot();
+    const next = sim.snapshot();
+    this.prev = prev;
+    this.next = next;
+    this.juice.tick(sim, prev, next);
+    this.view.ticked(prev, next);
     this.onTick?.(sim, this.next);
     if (sim.outcome) this.onEnd();
   }
@@ -174,11 +185,12 @@ export class Game {
     return this.sim ? this.sim.time + alpha * DT + this.afterEnd : 0;
   }
 
-  frame(alpha: number, dt: number): void {
+  /** Draws a frame `dt` real seconds after the last, game time having run at `rate` of real time in it (loop.ts). */
+  frame(alpha: number, dt: number, rate = 1): void {
     const sim = this.sim;
     if (!sim || !this.prev || !this.next) return;
     if (this.idle) this.afterEnd += dt;
-    else if (sim.outcome && !this.loop.paused) this.afterEnd += dt * this.loop.speed;
+    else if (sim.outcome && !this.loop.paused) this.afterEnd += dt * rate * this.loop.speed;
     this.view.resize();
     // The sky by the run's clock, in five-minute steps: each new hour re-bakes the light (src/render/sky.ts).
     if (this.skyClock) {
@@ -188,7 +200,8 @@ export class Game {
         this.view.setTime(hour);
       }
     }
-    this.view.render(this.prev, this.next, alpha, dt, this.time(alpha));
+    this.shownTime = this.time(alpha);
+    this.view.render(this.prev, this.next, alpha, dt, this.shownTime, rate);
     this.onFrame?.(dt);
     const obs = sim.observe();
     this.hud.update(obs, sim);

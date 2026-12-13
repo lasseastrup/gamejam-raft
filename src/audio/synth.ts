@@ -597,3 +597,55 @@ export function noiseLoop(sr: number, seconds: number, colour: NoiseColour, seed
   if (max > 0) for (let i = 0; i < n; i++) out[i] *= 0.9 / max;
   return out;
 }
+
+/**
+ * A plucked string (Karplus–Strong), for the music (music.ts): a burst of soft noise, plucked a fifth of the way along
+ * the string (which thins the overtones a node falls on), going round a delay one period long whose averaging lets
+ * the highs die before the fundamental, tuned to the exact pitch by an allpass for the fraction of a sample. `decay`
+ * is the seconds the note takes to fall 60 dB; `bright` from 0 (a thumb) to 1 (a pick). The music plays it at other
+ * pitches by speed.
+ */
+export function pluck(sr: number, f: number, seconds: number, decay: number, seed: number, bright = 0.5): Samples {
+  const out = buffer(seconds, sr);
+  const r = rng(seed);
+  // The loop's delay in samples: the averaging takes half a sample of it, the allpass the fraction left.
+  const total = sr / f - 0.5;
+  let n = Math.floor(total), frac = total - n;
+  if (frac < 0.1) {
+    n -= 1;
+    frac += 1;
+  }
+  const c = (1 - frac) / (1 + frac);
+  const line = new Float32Array(n);
+  const soft = 0.12 + 0.8 * bright;
+  let lp = 0;
+  for (let i = 0; i < n; i++) {
+    lp += soft * (r() * 2 - 1 - lp);
+    line[i] = lp;
+  }
+  const at = Math.max(1, Math.round(n * 0.2));
+  for (let i = n - 1; i >= at; i--) line[i] -= line[i - at];
+  let mean = 0;
+  for (let i = 0; i < n; i++) mean += line[i];
+  mean /= n;
+  for (let i = 0; i < n; i++) line[i] -= mean;
+  const loss = Math.pow(10, -3 / (decay * f));
+  let prev = 0, apIn = 0, apOut = 0, k = 0;
+  // A gentle body: a soft low-pass that rounds the pluck's edge.
+  const body = new Biquad('lowpass', 2600 + 2400 * bright, 0.6, sr);
+  for (let i = 0; i < out.length; i++) {
+    const y = line[k];
+    const avg = 0.5 * (y + prev) * loss;
+    prev = y;
+    const ap = c * avg + apIn - c * apOut;
+    apIn = avg;
+    apOut = ap;
+    line[k] = ap;
+    k = k + 1 === n ? 0 : k + 1;
+    out[i] = body.run(y);
+  }
+  // The end fades to nothing, so a buffer cut short never clicks.
+  const fade = Math.min(out.length, Math.round(0.08 * sr));
+  for (let i = 0; i < fade; i++) out[out.length - 1 - i] *= i / fade;
+  return normalize(out, 0.9);
+}

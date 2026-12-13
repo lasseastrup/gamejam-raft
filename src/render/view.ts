@@ -13,6 +13,8 @@ import { BiomeLooks } from './biomes.ts';
 import { CameraRig } from './camera.ts';
 import { CargoView } from './cargo.ts';
 import { EncountersView } from './encounters/view.ts';
+import { Impacts } from './fx/impacts.ts';
+import { Splinters } from './fx/splinters.ts';
 import { SprayView } from './fx/spray.ts';
 import { Lanterns } from './lanterns.ts';
 import { isLookKey, LOOK, type LookKey } from './look.ts';
@@ -68,6 +70,8 @@ export class View {
   private terrain: TerrainView | null = null;
   private props: PropsView | null = null;
   private spray: SprayView | null = null;
+  private splinters: Splinters | null = null;
+  private impacts: Impacts | null = null;
   /** Keeps the water's colour, the air and the grade to the biome the camera is in. */
   private biomeLooks: BiomeLooks | null = null;
   private readonly raft = new RaftView();
@@ -175,7 +179,9 @@ export class View {
     this.rig.setWorld(river, this.terrain.ground);
     this.encounters.setRiver(river, this.terrain.ground);
     this.spray = new SprayView(river, this.quality.spray, this.quality.spray / 900, this.waterTextures.foam);
-    this.scene.add(this.water.group, this.terrain.group, this.props.group, this.spray.mesh);
+    this.splinters = new Splinters(river, this.quality.splinters);
+    this.impacts = new Impacts(river, this.spray, this.splinters);
+    this.scene.add(this.water.group, this.terrain.group, this.props.group, this.spray.mesh, this.splinters.mesh);
     this.lanterns.newRiver();
     this.rig.snap();
   }
@@ -192,7 +198,13 @@ export class View {
       this.scene.remove(this.spray.mesh);
       this.spray.dispose();
     }
+    if (this.splinters) {
+      this.scene.remove(this.splinters.mesh);
+      this.splinters.dispose();
+    }
     this.water = this.terrain = this.props = this.spray = null;
+    this.splinters = null;
+    this.impacts = null;
     this.encounters.setRiver(null, null);
   }
 
@@ -237,8 +249,17 @@ export class View {
     this.pipeline.timer.enabled = on;
   }
 
-  /** Draws the world `alpha` of the way from `prev` to `next`. `time` is seconds of game time, for the water's motion. */
-  render(prev: Snapshot, next: Snapshot, alpha: number, dt: number, time: number): void {
+  /** After each sim tick, with the snapshots before and after it: what the tick knocked, splashed and broke. */
+  ticked(prev: Snapshot, next: Snapshot): void {
+    this.impacts?.ticked(prev, next);
+  }
+
+  /**
+   * Draws the world `alpha` of the way from `prev` to `next`. `time` is seconds of game time, for the water's motion;
+   * `dt` the real seconds since the last frame, in which game time ran at `rate` of real time (0 in the page's
+   * hit-stop, which holds the picture still: src/game/loop.ts).
+   */
+  render(prev: Snapshot, next: Snapshot, alpha: number, dt: number, time: number, rate = 1): void {
     const started = performance.now();
     const a = MathUtils.clamp(alpha, 0, 1);
     this.weather.read(prev, next, a);
@@ -255,7 +276,7 @@ export class View {
     this.raft.group.updateMatrixWorld();
     this.raft.setRig(prev.raft.fittings, next.raft.fittings, a, time, next.bear.station);
     this.lanterns.update(this.scene, next.raft.fittings, this.raft.group.matrixWorld, this.sky.solarDir.y);
-    this.drawBear(prev, next, a, dt);
+    this.drawBear(prev, next, a, dt * rate);
 
     let dy = next.viewYaw - prev.viewYaw;
     if (dy > Math.PI) dy -= 2 * Math.PI;
@@ -278,6 +299,7 @@ export class View {
       }
       this.rig.focus.copy(this.freeFocus);
     } else {
+      this.rig.still = rate === 0;
       this.rig.update(this.target, yaw, aspect, prev, next, a);
     }
     this.encounters.set(prev, next, a, dt, time, this.rig.camera.position);
@@ -293,6 +315,9 @@ export class View {
     if (this.spray && eye.distanceTo(this.lastEye) > 40) this.spray.prewarm(eye.x, eye.z);
     this.lastEye.copy(eye);
     this.spray?.step(gameDt, eye.x, eye.z);
+    this.splinters?.step(gameDt);
+    // What the ticks since the last frame hit, set going as old as it is now.
+    this.impacts?.spawn(next.tick, a);
     this.draw(time, surface);
     this.renderCpu = performance.now() - started;
     this.cpuTimes.push(this.renderCpu);
@@ -395,6 +420,7 @@ export class View {
     this.weather.dress(camera, this.sky, this.river, this.rig.focus, post, this.size.y, time);
     post.shadows = this.sky.shadows > 0;
     const spray = this.spray, sky = this.sky;
+    this.splinters?.update();
     this.pipeline.render(this.scene, camera, post, (copy, size) => {
       water?.setFrame(copy, size, camera);
       spray?.update(sky.sunDir, sky.sunLight, sky.skyLight, copy, size);

@@ -584,18 +584,18 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
 ## 7. Save data, UI and audio
 
 - **Save data** (`src/game/save.ts`). One versioned JSON object in `localStorage` (`rapid-post.save`), version 2:
-  settings (quality, volumes, mute, key and gamepad bindings, hints), records (best distance, best haul, runs, runs to
-  the harbour), stamps and unlocks, `postcards` (how many of each recipient's cards have come, by name: names without
-  a story are kept for a newer build, counts are capped at 12) and `daily` (the best on each of the last `DAILY_DAYS`,
-  7, days' rivers, oldest first: date, seed, best distance, best haul, runs). Version 1 had neither; its step in
-  `MIGRATIONS` starts an old save with no postcards and no daily bests. `migrate()` reads any save (older versions
-  step through `MIGRATIONS`, damaged fields fall back to defaults, a newer version is read as far as understood), and
-  `SaveStore` keeps it: `update(change)` writes and tells listeners, `recordRun()`, `recordDaily(date, seed, run)`
-  (the day's best; another seed for that date starts it afresh), `daily(date)`, `exportText()` and `importText()`
-  (which tests use).
-  A browser that will not keep it (a private window) plays on with defaults. To add a field: give it a default in
-  `defaultSave()`, sanitize it in `migrate()`, and if an old field changes meaning, bump `SAVE_VERSION` and add a
-  step to `MIGRATIONS`.
+  settings (quality, volumes (master, water, effects, menus, music), mute, key and gamepad bindings, hints, the shake
+  and hit-stop, vibration), records (best distance, best haul, runs, runs to the harbour), stamps and unlocks,
+  `postcards` (how many of each recipient's cards have come, by name: names without a story are kept for a newer
+  build, counts are capped at 12) and `daily` (the best on each of the last `DAILY_DAYS`, 7, days' rivers, oldest
+  first: date, seed, best distance, best haul, runs). Version 1 had neither; its step in `MIGRATIONS` starts an old
+  save with no postcards and no daily bests. `migrate()` reads any save (older versions step through `MIGRATIONS`,
+  damaged fields fall back to defaults, a newer version is read as far as understood), and `SaveStore` keeps it:
+  `update(change)` writes and tells listeners, `recordRun()`, `recordDaily(date, seed, run)` (the day's best; another
+  seed for that date starts it afresh), `daily(date)`, `exportText()` and `importText()` (which tests use). A browser
+  that will not keep it (a private window) plays on with defaults. To add a field: give it a default in
+  `defaultSave()`, sanitize it in `migrate()`, and if an old field changes meaning, bump `SAVE_VERSION` and add a step
+  to `MIGRATIONS`.
 - **UI** (`src/ui/`). The HUD and menus are DOM over the canvas, styled by `src/ui/style.css` (the look: LOOK §9).
   A menu is a *screen*: a full-screen element (class `screen`, `dim` to shade the game) holding a card, opened and
   closed through `MenuNav` (`nav.open(screen)`, `nav.close(screen)`), which moves a visible focus by keyboard
@@ -624,20 +624,24 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   say why). Rows the sim would refuse stay pressable, faded, so it can say why. A landing's counter gives the next
   stretch's forecast from `Snapshot.weather.ahead` (`ui/weather.ts` `forecastText`), and the HUD the wind beside the
   speed (`windGauge`: the wind turned to the screen by `viewYaw`). The ledger in the corner shows the clock, the
-  coins and what is owed where. `packages.ts` holds the words for a package, so the boards, the ledger and the summary
-  say it the same way: what it is (the contract's `item`: a stove, honey), what to mind about it, a perishable's
-  `worth` now and an express package's metres to its `due`. The end card carries `summaryBlock(run, save, {
-  openStamps, postcards, openStory })` (`Hud.endExtra`): the stamps the run earned and, on the player's own run
-  (`save` given), the stamps to spend, the next unlock and a button to the stamp book, then each postcard the run
-  brought (a button to that bear's story), the river strip, the deliveries and the failures; it buys nothing.
-  `StampBook` (off the title and the end card) has two tabs: Stamps lists every unlock and buys them; Postcards lists
-  every bear (`collection()`: the cards that have come and those to come) and opens one's story, card by card, with
-  sealed places for those to come (`show('postcards', name)` opens it straight away; LB and RB turn to the next bear).
-  `ui/stamps.ts` banks a run's stamps on the save (`bankRun`) and spends them (`buyUnlock`), and the app passes the
-  unlocks owned to the next run (`RunSetup.unlocks`; none on a page an address or a tool drives, so those runs are the
-  same everywhere). `ui/postcards.ts` banks a run's cards (`bankPostcards`: each name the sim gave moves that story on
-  by a card until it is told) and draws them; the words, homes and stamps are content in `ui/stories.ts`, keyed by the
-  recipient's name, never in the sim. The screens hold no rules: what is offered, taken or refused is the sim's.
+  coins and what is owed where. A delivery's reward is drawn there (`ui/rewards.ts`): `Rewards.tick` reads each tick's
+  `delivered` events and `frame` flies the coins (pooled spans in one layer, by the run's shown time, so a hold stops
+  them and the slow beat slows them) from the basket or the dock, projected through the camera each frame, to the
+  ledger's coin count, which shows the coins less those still in the air (`RunScreens.coinsAway`); its stamp count
+  thumps up 0.32 s after. `packages.ts` holds the words for a package, so the boards, the ledger and the summary say
+  it the same way: what it is (the contract's `item`: a stove, honey), what to mind about it, a perishable's `worth`
+  now and an express package's metres to its `due`. The end card carries `summaryBlock(run, save, { openStamps,
+  postcards, openStory })` (`Hud.endExtra`): the stamps the run earned and, on the player's own run (`save` given),
+  the stamps to spend, the next unlock and a button to the stamp book, then each postcard the run brought (a button to
+  that bear's story), the river strip, the deliveries and the failures; it buys nothing. `StampBook` (off the title
+  and the end card) has two tabs: Stamps lists every unlock and buys them; Postcards lists every bear (`collection()`:
+  the cards that have come and those to come) and opens one's story, card by card, with sealed places for those to
+  come (`show('postcards', name)` opens it straight away; LB and RB turn to the next bear). `ui/stamps.ts` banks a
+  run's stamps on the save (`bankRun`) and spends them (`buyUnlock`), and the app passes the unlocks owned to the next
+  run (`RunSetup.unlocks`; none on a page an address or a tool drives, so those runs are the same everywhere).
+  `ui/postcards.ts` banks a run's cards (`bankPostcards`: each name the sim gave moves that story on by a card until
+  it is told) and draws them; the words, homes and stamps are content in `ui/stories.ts`, keyed by the recipient's
+  name, never in the sim. The screens hold no rules: what is offered, taken or refused is the sim's.
 - **The day's river** (`src/game/daily.ts`). The page makes a seed from the local date: `dailySeed('YYYY-MM-DD')`,
   FNV-1a over the date and a murmur finaliser into 1 to `MAX_SEED` (tests pin its values, as changing it changes
   every day's river). The sim is handed it like any seed and never reads the clock. Today's river on the title and
@@ -647,23 +651,42 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
 - **The sky's hour** follows the run's clock (`Snapshot.post.hour`, in five-minute steps, since each new hour
   re-bakes the light), unless `?time=` or `window.__game.setTime` set it.
 - **Audio** (`src/audio/`). One `AudioContext`, made on the first touch, click or key (and resumed after the phone
-  takes it away), through a compressor; three buses (water, effects, menus) with the player's volumes (each the square
-  of its slider), the water and effects ducked by the scene (quiet on the title, under the pause card). Every sound is
-  synthesized into a buffer at unlock (`synth.ts`): the menu sounds a first press may make within that press (4 ms on
-  a desktop), then the rest one variant per timer between frames (about 90 ms in all on a desktop, 320 ms on a CPU
-  slowed four times, the longest job 20 ms there). One-shots play with a little random pitch, a cap on voices (10 on
-  the phone tier, 24 elsewhere) and a minimum gap per sound. The river (`river.ts`) is three looping noises through
-  filters in layers (calm, current, rapids, falls) whose levels follow the field ten times a second: the water's speed
-  at the raft, the roughest water within a few tens of metres up and down stream, the nearest fall's drop and
-  distance, panned. The weather (`weather.ts`, M5) adds rain and wind on the water's bus (two filtered loops each, one
-  on phones), following `Snapshot.weather` the same way, and thunder from the bank for each new strike, delayed by its
-  distance over the speed of sound. The cues (`cues.ts`) read each tick's sim and bear events and the snapshots
-  (footsteps from the bear's stride, creaks from the raft rocking under load, splashdowns from falls, the coin on a delivery) through
-  `Game.onTick`; ticks in a burst (a tool stepping) make no sound. The menus' sounds come from `MenuNav` and from the
-  screens once a press has done its work (the board's answer, the stamp book's stamp); the end card rings the coin as
-  its stamps land (`STAMPS_LAND_MS`, 560 ms after it shows, on the player's own run when it earned any), and each new
-  postcard's postmark lands with the stamp's thump (`POSTMARK_LAND_MS`, 1250 ms, then every `POSTMARK_STEP_MS`,
-  350 ms, the times style.css strikes them). The sim never makes a sound.
+  takes it away), through a compressor; four buses (water, effects, menus, music) with the player's volumes (each the
+  square of its slider), the water, effects and music ducked by the scene (quiet on the title but for the music, under
+  the pause card, the music to half; nothing while a river is carved). Every sound is synthesized into a buffer at
+  unlock (`synth.ts`): the menu sounds a first press may make within that press (4 ms on a desktop), then the rest one
+  variant per timer between frames (about 90 ms in all on a desktop, 320 ms on a CPU slowed four times, the longest
+  job 20 ms there). One-shots play with a little random pitch, a cap on voices (10 on the phone tier, 24 elsewhere)
+  and a minimum gap per sound. The river (`river.ts`) is three looping noises through filters in layers (calm,
+  current, rapids, falls) whose levels follow the field ten times a second: the water's speed at the raft, the
+  roughest water within a few tens of metres up and down stream, the nearest fall's drop and distance, panned. The
+  weather (`weather.ts`, M5) adds rain and wind on the water's bus (two filtered loops each, one on phones), following
+  `Snapshot.weather` the same way, and thunder from the bank for each new strike, delayed by its distance over the
+  speed of sound. The cues (`cues.ts`) read each tick's sim and bear events and the snapshots (footsteps from the
+  bear's stride, creaks from the raft rocking under load, splashdowns from falls) through `Game.onTick`; ticks in a
+  burst (a tool stepping) make no sound. A delivery's coins ring as they land on the ledger and its stamp thumps
+  (`ui/rewards.ts` `onSound`). The menus' sounds come from `MenuNav` and from the screens once a press has done its
+  work (the board's answer, the stamp book's stamp); the end card rings the coin as its stamps land (`STAMPS_LAND_MS`,
+  560 ms after it shows, on the player's own run when it earned any), and each new postcard's postmark lands with the
+  stamp's thump (`POSTMARK_LAND_MS`, 1250 ms, then every `POSTMARK_STEP_MS`, 350 ms, the times style.css strikes
+  them). The sim never makes a sound.
+- **Music** (`src/audio/score.ts`, `music.ts`). The score is pure: `barOf(section, n)` gives bar n of a section's
+  four-bar round (its notes by beat, voice, pitch, loudness and length, and the bar's pad), `stingOf(kind)` a sting.
+  `Music` plays it on any `BaseAudioContext`: a timer every 0.1 s schedules each note that starts within the next
+  0.4 s on the audio clock (never per frame, so a slow frame never makes it stumble), the strings from four
+  Karplus-Strong buffers (`synth.ts` `pluck`, made among the unlock jobs after the noises) played at other pitches by
+  speed, the pad from oscillators; a voice cap (10 on the phone tier, 18 elsewhere, 4 more for the bass and tune)
+  thins the picking first. A section asked for starts at the next bar's line, from the top of its round; a sting
+  comes in on the next beat after what is already scheduled, the bar's pad letting go, and the round starts again
+  after it. `MusicSound` (also `music.ts`) is the page's side, told each frame where the page is: the title's
+  section, calm, busy while `RoughWater` finds rough water round the raft or a fall's lip within 45 m ahead (four
+  times a second, held 6 s once the water calms; only on a stretch), night after `CLOCK.dusk`, and quiet once a run
+  has ended; a run reaching the harbour or lost (sunk, capsized, wrecked) gets its sting, and `cues.ts` keeps the
+  end's jingle quiet then (`musicStings`). `dev/music.html` renders it offline and checks the samples.
+- **The rumble** (`src/game/haptics.ts`). `Juice.onBeat` (a big knock, a break, a basket catch, the raft lost) and
+  the end card's postmarks call `Haptics.play(beat, device, now)` on the player's own run: the first gamepad's
+  `vibrationActuator` while the gamepad is the device in use, `navigator.vibrate` while it is touch, nothing
+  otherwise; a rumble is dropped within 90 ms of a stronger one. Settings' Vibration (`settings.vibration`).
 - **Loading** (`src/ui/loading.ts`). `#loading` in `index.html` shows before any script; the boot names its
   stages on it and waits for whatever the first frame needs: wrap such a promise (a model) in `track()`. It
   returns as a veil while a new river is carved. A failed boot writes "Something went wrong: ..." into it.
@@ -683,3 +706,16 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   `window.__game` and URL parameters ([PLAYTESTING §8](PLAYTESTING.md#8-debug-api-and-url-parameters)). Tests advance
   ticks, never wall-clock time.
 - **Long frames** are capped at 5 ticks (0.1 s) of catch-up, so a stalled tab slows the game rather than leaping it.
+- **The hold and the slow beat** (`src/game/juice.ts`) bend the page's time, never the sim's. After each tick
+  `Juice.tick(sim, prev, next)` reads the sim's new events: a knock from 0.3 of the camera's sense of its size
+  (`hitTrauma`) asks `loop.hold()` for 60 to 120 ms by its size, a cell broken off for 120 ms (one hold at a time, at
+  most 0.25 s). In a hold the loop steps no ticks, gives the frame `rate` 0 (the bear's animation and the effects
+  stand still, the camera holds its shake back until it lets go) and counts the time it held; afterwards it makes that
+  up at a quarter over real time until it is paid, ticks stopped mid-frame by a hold included. A package the bear
+  threw that the page sees will land in its own taken contract's basket (its velocity from the last two snapshots,
+  within the basket's reach and 0.14 s of landing) sets `loop.scale` to 0.4 until 0.08 s after it lands (0.6 s at
+  most), eased in and out over 0.07 s. Both only on the running clock at normal speed: a tool's step or advance, a
+  paused game and a sped-up one are untouched. Settings' shake toggle (or reduced motion) turns the hold off, not the
+  slow beat, which only slows what is already on the screen. The sim steps the same ticks with the same inputs either
+  way, so a run's hashes and its replay are unchanged (`src/game/juice.test.ts` checks both beats against
+  `runHeadless`).

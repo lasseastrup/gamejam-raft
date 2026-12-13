@@ -1,7 +1,8 @@
 // Spray and mist (docs/LOOK.md §2): droplets thrown up where water breaks (the foot of a waterfall, the crests of
-// standing waves, boulders in fast water) and mist that rolls off a plunge pool. A small pool of particles, simulated
-// on the CPU on game time (a paused game holds them still) and drawn as camera-facing quads in one instanced draw.
-// Render-only, seeded per river, so a shot repeats.
+// standing waves, boulders in fast water) and mist that rolls off a plunge pool; and the splashes and drips of what
+// meets the water (fx/impacts.ts), as big as it met it. A small pool of particles, simulated on the CPU on game time
+// (a paused game holds them still) and drawn as camera-facing quads in one instanced draw. Render-only, seeded per
+// river, so a shot repeats.
 import {
   Color, CustomBlending, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor,
   OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, SrcAlphaFactor, type Texture, Vector2, Vector3, ZeroFactor,
@@ -121,6 +122,8 @@ export class SprayView {
   private readonly max: number;
   private readonly scale: number;
   private readonly emitters: Emitter[] = [];
+  /** A splash's droplets on this tier, as a share of the high tier's: a phone's smaller pool throws fewer. */
+  private readonly splashShare: number;
   private readonly random: () => number;
   // Per particle: position, velocity, age and life, size and growth, kind, surface below, spin.
   private readonly p: Float32Array;
@@ -143,6 +146,7 @@ export class SprayView {
     this.river = river;
     this.max = max;
     this.scale = scale;
+    this.splashShare = Math.min(1, max / 450);
     this.random = generator(seed * 7919 + 17);
     this.p = new Float32Array(max * 3);
     this.v = new Float32Array(max * 3);
@@ -346,6 +350,85 @@ export class SprayView {
         this.v[k] -= e.tx * power * 0.4;
         this.v[k + 2] -= e.tz * power * 0.4;
       }
+    }
+  }
+
+  /**
+   * A splash where something met the water at (x, y, z), y the surface: `n` droplets (on the high tier) thrown up at
+   * about `power` m/s in a crown, carried at (vx, vz), and a few puffs of mist (`mist` of them), `age` s ago.
+   */
+  splash(x: number, y: number, z: number, n: number, power: number, vx: number, vz: number, mist: number, age: number): void {
+    const r = this.random;
+    const count = Math.max(1, Math.round(n * this.splashShare));
+    for (let k = 0; k < count && this.count < this.max; k++) {
+      const i = this.count++;
+      const o = i * 3;
+      const puff = r() < mist;
+      const a = r() * Math.PI * 2;
+      const out = 0.15 + r() * 0.25;
+      this.p[o] = x + Math.cos(a) * out;
+      this.p[o + 2] = z + Math.sin(a) * out;
+      this.floor[i] = y;
+      this.age[i] = 0;
+      this.spin[i] = r() * Math.PI * 2;
+      if (puff) {
+        this.kind[i] = MIST;
+        this.size[i] = 0.3 + r() * 0.4 + power * 0.06;
+        this.grow[i] = 0.5 + r() * 0.5;
+        this.life[i] = 0.9 + r() * 0.9;
+        this.p[o + 1] = y + this.size[i] * 0.3;
+        this.v[o] = vx * 0.8 + Math.cos(a) * 0.4;
+        this.v[o + 1] = 0.3 + r() * 0.4;
+        this.v[o + 2] = vz * 0.8 + Math.sin(a) * 0.4;
+      } else {
+        this.kind[i] = DROPLET;
+        this.size[i] = 0.03 + r() * 0.05;
+        this.grow[i] = 0;
+        this.life[i] = 1.5;
+        this.p[o + 1] = y + 0.03;
+        const up = power * (0.6 + r() * 0.5), side = power * (0.15 + r() * 0.35);
+        this.v[o] = vx * 0.8 + Math.cos(a) * side;
+        this.v[o + 1] = up;
+        this.v[o + 2] = vz * 0.8 + Math.sin(a) * side;
+      }
+      if (age > 0) this.age1(i, age);
+    }
+  }
+
+  /** A drop falling from (x, y, z), anywhere within (sx, sz) of it, to the surface at `floor`, `age` s ago. */
+  drip(x: number, y: number, z: number, sx: number, sz: number, floor: number, age: number): void {
+    if (this.count >= this.max) return;
+    const r = this.random;
+    const i = this.count++;
+    const o = i * 3;
+    this.p[o] = x + (r() * 2 - 1) * sx;
+    this.p[o + 1] = y;
+    this.p[o + 2] = z + (r() * 2 - 1) * sz;
+    this.v[o] = 0;
+    this.v[o + 1] = -0.2 - r() * 0.3;
+    this.v[o + 2] = 0;
+    this.kind[i] = DROPLET;
+    this.size[i] = 0.02 + r() * 0.018;
+    this.grow[i] = 0;
+    this.life[i] = 1.5;
+    this.floor[i] = floor;
+    this.age[i] = 0;
+    this.spin[i] = 0;
+    if (age > 0) this.age1(i, age);
+  }
+
+  /** Ages one particle just made by `t` s at once: it flew that long before the frame that draws it. */
+  private age1(i: number, t: number): void {
+    const o = i * 3;
+    this.age[i] = t;
+    this.p[o] += this.v[o] * t;
+    this.p[o + 2] += this.v[o + 2] * t;
+    if (this.kind[i] === DROPLET) {
+      this.p[o + 1] += this.v[o + 1] * t - 0.5 * GRAVITY * t * t;
+      this.v[o + 1] -= GRAVITY * t;
+    } else {
+      this.p[o + 1] += this.v[o + 1] * t;
+      this.size[i] += this.grow[i] * t;
     }
   }
 

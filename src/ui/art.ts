@@ -100,6 +100,14 @@ export const ICONS = {
   cloud: line('<path d="M7.5 18.5h9.8a3.7 3.7 0 0 0 .3-7.4 5.6 5.6 0 0 0-10.8 1.3 3.1 3.1 0 0 0 .7 6.1z"/>'),
 };
 
+/** A gold coin, filled and shining: the reward that flies from a basket to the ledger (src/ui/rewards.ts). */
+export const COIN = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<circle cx="12" cy="12.6" r="10.4" fill="#9a6114"/><circle cx="12" cy="11.4" r="10.2" fill="#f2b845"/>
+<circle cx="12" cy="11.4" r="7.3" fill="#f8cf62" stroke="#d6962a" stroke-width="1.3"/>
+<path d="M14.5 9a3.2 3.2 0 1 0 0 4.8M12 6.8v9.2" fill="none" stroke="#a5680f" stroke-width="1.9" stroke-linecap="round"/>
+<path d="M6.6 8.2a6.6 6.6 0 0 1 4.4-2.9" fill="none" stroke="#fff4c8" stroke-width="1.5" stroke-linecap="round"/>
+</svg>`;
+
 /** The little pictures on the recipients' stamps (ui/stories.ts): every bear on the river is named for a plant. */
 export type Motif = 'leaf' | 'flower' | 'berry' | 'clover' | 'sprig';
 

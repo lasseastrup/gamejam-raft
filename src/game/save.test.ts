@@ -56,7 +56,8 @@ describe('the save', () => {
       unlocks: ['bigger-pile', 'bigger-pile', 5, ''],
     });
     expect(d.settings.quality).toBe('auto');
-    expect(d.settings.volume).toEqual({ master: 1, water: 0, effects: defaultSave().settings.volume.effects, ui: 0.25 });
+    const volume = defaultSave().settings.volume;
+    expect(d.settings.volume).toEqual({ master: 1, water: 0, effects: volume.effects, ui: 0.25, music: volume.music });
     expect(d.settings.muted).toBe(false);
     expect(d.settings.keys.jump).toEqual(['KeyJ', '']);
     expect(d.settings.keys.grab).toEqual(DEFAULT_KEYS.grab);
@@ -77,6 +78,8 @@ describe('the save', () => {
 
   it('reads a save with no version, and one from a newer build as far as it can', () => {
     expect(migrate({ settings: { hints: false } }).settings.hints).toBe(false);
+    expect(migrate({ settings: { shake: false, vibration: false } }).settings).toMatchObject({ shake: false, vibration: false });
+    expect(migrate({ settings: { shake: 'no', volume: { music: 0.2 } } }).settings).toMatchObject({ shake: true, volume: { music: 0.2 } });
     const newer = migrate({ version: SAVE_VERSION + 5, settings: { muted: true }, stamps: 40, somethingNew: { a: 1 } });
     expect(newer.version).toBe(SAVE_VERSION);
     expect(newer.settings.muted).toBe(true);

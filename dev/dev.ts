@@ -50,6 +50,9 @@ section('The interface', 'Every HUD state (the hints, pause, the ends of a run, 
   ['HUD states', 'dev/hud.html'],
   ['the title', '?title'],
 ]);
+section('Sound', 'The music, rendered offline and checked by its samples, with buttons to hear each section and sting.', [
+  ['the music', 'dev/music.html'],
+]);
 section('Looks and tools', 'The light at other times of day, touch controls on a desktop, the debug panel and the render timings.', [
   ['dawn', '?time=6.8&seed=1'],
   ['evening', '?time=18.5&seed=1'],
