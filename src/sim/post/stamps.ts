@@ -39,11 +39,14 @@ export interface RunSummary {
   /** Contracts that failed (the package lost, broken or ruined), and taken ones never delivered. */
   failed: { contract: number; kind: string; item?: number; express?: boolean; recipient: string; why: string }[];
   undelivered: number;
-  /** Coins paid by deliveries, coins left at the end, and coins spent at the shops. */
+  /** Coins paid by deliveries, found on the way (crates, otters' fares, races won), left at the end, and spent (shops, the trader, tolls). */
   pay: number;
+  found: number;
   coins: number;
   spent: number;
   basketThrows: number;
+  /** Stranded otters given a lift and paid (sim/encounters). */
+  otters: number;
   /** Deliveries made with Postmark held: a stamp more each. */
   postmarks?: number;
   boons: string[];
@@ -63,15 +66,17 @@ export interface StampTally {
 }
 
 /**
- * The stamps a run pays: 1 per delivery, +1 per basket throw, +2 per stretch passed, +5 for reaching the harbour, and
- * with Postmark +1 per delivery made while it was held (a line only when there were some).
+ * The stamps a run pays: 1 per delivery, +1 per basket throw, +1 per otter given a lift, +2 per stretch passed, +5 for
+ * reaching the harbour, and with Postmark +1 per delivery made while it was held (a line only when there were some).
  */
 export function stampsFor(
-  run: Pick<RunSummary, 'deliveries' | 'basketThrows' | 'stretchesPassed' | 'reachedHarbour' | 'postmarks'>,
+  run: Pick<RunSummary, 'deliveries' | 'basketThrows' | 'stretchesPassed' | 'reachedHarbour' | 'postmarks'> & { otters?: number },
 ): StampTally {
+  const otters = run.otters ?? 0;
   const lines = [
     { what: 'deliveries', count: run.deliveries.length, stamps: run.deliveries.length * STAMPS.delivery },
     { what: 'basket throws', count: run.basketThrows, stamps: run.basketThrows * STAMPS.basket },
+    { what: 'otters given a lift', count: otters, stamps: otters * STAMPS.otter },
     { what: 'stretches passed', count: run.stretchesPassed, stamps: run.stretchesPassed * STAMPS.stretch },
     { what: 'reached the harbour', count: run.reachedHarbour ? 1 : 0, stamps: run.reachedHarbour ? STAMPS.harbour : 0 },
   ];

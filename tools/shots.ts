@@ -81,6 +81,8 @@ const launched = await launchBrowser({ headed: o.flag('headed') });
 console.log(`shots: ${shots.length} in ${groups.size} visits, ${launched.name} ${launched.gl} (${launched.renderer})`);
 const failures: string[] = [];
 const started = performance.now();
+/** How long a screenshot may take (ms). */
+const SHOT_TIMEOUT = 300000;
 try {
   for (const group of groups.values()) {
     const first = group[0];
@@ -106,7 +108,7 @@ try {
       }, shot);
       const file = join(outDir, `${shot.name}.png`);
       // On a software GPU under load a frame can take many seconds, and the screenshot waits for one.
-      await page.screenshot({ path: file, timeout: 300000 });
+      await page.screenshot({ path: file, timeout: SHOT_TIMEOUT });
       console.log(`  ${shot.name.padEnd(24)} ${shot.tier.padEnd(7)} ${String(shot.hours).padEnd(5)} ${shot.camera ?? 'placed'}`);
     }
     if (problems.length) failures.push(...problems.map((p) => `${first.tier}/${first.scenario ?? 'lab'}: ${p}`));
@@ -123,7 +125,7 @@ try {
     <style>main{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:0 12px 12px}figure{margin:0;background:#10262a;
     border-radius:6px;overflow:hidden;display:flex;flex-direction:column}img{width:100%;height:260px;object-fit:contain;background:#000}
     figcaption{padding:5px 8px;font-size:12px}</style><main>${all.map(cell).join('')}</main></body></html>`);
-  await sheet.screenshot({ path: join(outDir, 'gallery.png'), fullPage: true });
+  await sheet.screenshot({ path: join(outDir, 'gallery.png'), fullPage: true, timeout: SHOT_TIMEOUT });
   await sheet.close();
   console.log(`gallery: ${join(outDir, 'gallery.png')}`);
 

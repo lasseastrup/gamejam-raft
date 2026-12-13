@@ -1,6 +1,6 @@
 // What pushes the wake simulation (ripples.ts), read from the sim's snapshots: the raft's edges where they move
-// through the water and as the raft heaves, the oar's blade, loose pieces and packages afloat or falling in, and the
-// boulders the river runs past. Speeds are relative to the water, so a raft drifting with the current leaves no wake
+// through the water and as the raft heaves, the oar's blade, loose pieces, packages and crates afloat or falling in,
+// otters swimming, and the boulders the river runs past. Speeds are relative to the water, so a raft drifting with the current leaves no wake
 // and one rowed across it or pinned on a rock leaves a big one.
 import { Quaternion, Vector3 } from 'three';
 import { DT } from '../../sim/core/time.ts';
@@ -30,6 +30,8 @@ export class Wakes {
   private readonly b = new Vector3();
   private readonly lastBlade = new Vector3();
   private hasBlade = false;
+  private readonly oa: Body = { p: [0, 0, 0], q: [0, 0, 0, 1] };
+  private readonly ob: Body = { p: [0, 0, 0], q: [0, 0, 0, 1] };
 
   private next(): RippleSource {
     if (this.used === this.list.length) this.list.push({ x: 0, z: 0, radius: 1, rate: 0, foam: 0 });
@@ -80,6 +82,17 @@ export class Wakes {
       river.sample(pkg.p[0], pkg.p[2], s, s.segment);
       if (!s.inChannel || pkg.p[1] - pkg.size[1] * 0.5 > s.surfaceY + 0.05) continue;
       this.body(river, before, pkg, alpha, Math.max(pkg.size[0], pkg.size[2]) * 0.8, near, pkg.size[1]);
+    }
+
+    // Treasure crates adrift, and otters swimming (sim/encounters): small bodies in the water.
+    for (const crate of next.encounters.crates) {
+      const before = prev.encounters.crates.find((c) => c.id === crate.id) ?? crate;
+      this.body(river, before, crate, alpha, 0.6, near, 0.5);
+    }
+    for (const otter of next.encounters.otters) {
+      if (otter.pose !== 'swim' && otter.pose !== 'dive') continue;
+      const before = prev.encounters.otters.find((o) => o.id === otter.id) ?? otter;
+      this.body(river, bodyOf(before, this.oa), bodyOf(otter, this.ob), alpha, 0.35, near, 0.1);
     }
 
     // The oar's blade: it stirs where it moves through the water.
@@ -178,3 +191,11 @@ export class Wakes {
 
 const tmpA = new Vector3();
 const tmpB = new Vector3();
+
+/** An otter as a small body: where it is (it has no turn of its own to speak of). */
+function bodyOf(o: { x: number; y: number; z: number }, out: Body): Body {
+  out.p[0] = o.x;
+  out.p[1] = o.y;
+  out.p[2] = o.z;
+  return out;
+}

@@ -173,6 +173,28 @@ body.menu-open .hud-hint { visibility: hidden; }
 }
 .hud-btn svg { width: 22px; height: 22px; }
 .hud-btn:active { transform: scale(0.94); }
+/* What the encounters did (toasts.ts): short notes under the hint, the newest last, fading at the end. Lower on a
+   tall screen, where the hint can wrap to three lines. */
+.hud-toasts {
+  position: absolute; left: 50%; top: max(calc(118px + var(--safe-t)), 22vh); transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+}
+.hud-toast {
+  padding: 4px 14px; border-radius: 999px; white-space: nowrap; font-size: 14px; font-weight: 700; color: var(--ink);
+  background: var(--paper); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2), 0 0 0 1.5px rgba(12, 34, 38, 0.25);
+  animation: toast-in 0.25s ease-out; transition: opacity 0.4s;
+}
+.hud-toast.good { background: #fff1b8; box-shadow: 0 2px 0 #b8902c, 0 0 0 1.5px #d9a52a; }
+.hud-toast.bad { color: #fff; background: #c9503a; box-shadow: 0 2px 0 #7e2b1d; }
+.hud-toast.out { opacity: 0; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-6px) scale(0.96); } }
+@media (prefers-reduced-motion: reduce) { .hud-toast { animation: none; transition: none; } }
+/* A narrow screen's hint can sit lower (under the run's ledger) and wrap to three lines: the notes go below that, and
+   a long one wraps rather than run off a small phone's edges. */
+@media (max-width: 560px) {
+  .hud-toasts { top: calc(216px + var(--safe-t)); left: 12px; right: 12px; transform: none; }
+  .hud-toast { white-space: normal; text-align: center; border-radius: 16px; }
+}
 /* A thumb's reach round the small round controls: the hit area grows past what is drawn (to 48 px on a phone, where
    the HUD's buttons draw at 40), so a press just off the edge still counts. */
 .hud-btn, .seed-row .btn.icon { position: relative; }

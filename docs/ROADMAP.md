@@ -11,7 +11,7 @@ milestone starts or ends.
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
 | M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main; then the rigged bear in the game, every run starting at the post office with the raft built by hand, the debug menu in the game, and the playground on the real controller; the river camera and the view's yaw built, and streaming chunks measured and not needed yet (see below). Still to do: the done-when playtests with all of it together |
 | M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass; contracts, deliveries, mooring, the landing's counter (boons, shop, contracts), the summary, stamps and unlocks, and the courier bot, whose harbour rate (83 %) is above its band; the run's boards, the ledger and the postcard restyled, with the stamp book (see below) |
-| M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes; five stretches, common forks and the night; the weather (sky, wind, squalls, fog banks and the dusk storm), on screen and in the sound, merged into main; the courier reaches the harbour on 61 %, a point above its band (see below); postcards and the daily seed; heavy, perishable, live and express packages and 22 boons, with the courier's fixes for them (81 % over 100 rivers, see below); the mast and sail, the anchor, the iron-banded log and the lanterns' light (see below) |
+| M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes; five stretches, common forks and the night; the weather (sky, wind, squalls, fog banks and the dusk storm), on screen and in the sound, merged into main; the courier reaches the harbour on 61 %, a point above its band (see below); postcards and the daily seed; heavy, perishable, live and express packages and 22 boons, with the courier's fixes for them (81 % over 100 rivers, see below); the mast and sail, the anchor, the iron-banded log and the lanterns' light (see below); the events (treasure crates, a stranded otter, thieving otters, a toll bridge, a rival courier, a trader's raft) built 2026-12-13 and merged into main (see below) |
 | M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play, the stamp book, a pause on the run's boards for touch; 2026-12-13 the juice (the hit-stop, splinters, splashes by the impact, drips, the basket's slow beat, coins to the ledger, the stamp's thump, the rumble), music made in code, and fixes for touch and phones on their side (see below); a real phone, a real gamepad and a listen still to come |
 
 After M0, M1, M2 and M3a can run at the same time, each in its own branch, because each owns its own folders:
@@ -626,6 +626,27 @@ An open question for the owner: the sail does little. A bigger one would barely 
 7 m/s tailwind, 6 m² of canvas gains 6.4 % on the raft without a mast and 9 m² gains 6.5 % (the raft's drag in the
 water caps what wind can add), while in the headwind they lose 35 % and 44 %. So the built sail stays at 3 m². Whether
 it should push harder than its physics gives (a game boost on a set sail, say) is a design choice, not a tuning one.
+
+**Progress (2026-12-13): the events.** A run now meets 2–4 set pieces besides a few treasure crates
+(`src/sim/encounters/`, numbers in `src/sim/rules/encounters.ts`, GAME-DESIGN §7), placed in calm water from their own
+streams of the seed, so a river is the same with them as without. A crate adrift pays 5–15 coins to the raft that
+grabs it; a stranded otter on a rock rides to the next landing for a fare and a stamp; a family of otters on a log
+sends one out for a package that is not netted, unless the bear scares it off; a toll bridge and its keeper take 4–8
+coins; a rival courier races the raft from landing to landing (a contract fewer where it gets there first, a bonus
+where the raft does); and a trader's raft swaps the most battered cell and sells a piece or two cheap. All of it is in
+`Snapshot.encounters`, the observation and the hash. The courier bot takes crates near its line, gives otters a lift,
+goes to scare thieves and ties up at a trader with a cell to swap; the helmsman and the idle bot ignore it all. The
+renderer builds the otters, crates, booth and rafts from primitives, and the other bears are the bear in other fur
+with a hat (LOOK §4); in the emulated phone near each encounter the frame stayed within 142 draw calls and 236 k
+triangles. Short notes on the HUD say what each did (`src/ui/toasts.ts`), and the balance report counts what the
+encounters came to. Six scenarios (`crate`, `otter-lift`, `otter-thieves`, `toll`, `rival`, `trader`), 17 tests, seven
+gallery shots. On the restyled run screens the trader's raft has its own board: the swap for the most battered cell and
+its pieces (`dev/hud.html?state=board-trader`). With the new packages merged in, a thieving otter takes only what it can
+carry (12 kg at most: never a stove, an anvil or a crate of chickens), Thrifty takes a quarter off the trader's goods as
+off a shop's, and the courier lets a trader's raft go by while it owes fish, honey or an express package, and hops over
+packages that wall it in on its way to a crate or a thief. With the pieces merged in, a riding otter keeps off a mast's
+or an anchor's cell, as the packages do; with the juice, an otter's fare thumps the ledger's stamp down as a delivery's
+does. Still to come for M5: the balance over 300 rivers. SIM_VERSION 28 (merged after the juice, which took 27).
 
 ### M6: Polish
 

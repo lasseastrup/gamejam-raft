@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createBot } from '../sim/bots/index.ts';
 import { ticksFor } from '../sim/core/time.ts';
-import { CHOICE, NEUTRAL } from '../sim/input.ts';
+import { BTN, CHOICE, NEUTRAL } from '../sim/input.ts';
 import type { Contract } from '../sim/post/contracts.ts';
 import type { Offers, PostSnapshot } from '../sim/post/post.ts';
 import { CONTRACTS } from '../sim/rules/post.ts';
@@ -17,6 +17,18 @@ function press(sim: Sim, code: number, pressed: Offers | null = sim.snapshot().p
 }
 
 describe('what came of a pick on a board (ui/answer.ts)', () => {
+  it('at the trader\'s raft: the coin for the swap once, and none for a second press', async () => {
+    const sim = await Sim.create({ seed: 1, scenario: 'trader' });
+    sim.step({ ...NEUTRAL, buttons: BTN.USE });
+    sim.step(NEUTRAL);
+    expect(sim.snapshot().post.board).toBe('trader');
+    const pressed = sim.snapshot().post.offers!;
+    expect(pressed.shop![0].swap).toBeDefined();
+    expect(press(sim, CHOICE.SHOP + 0, pressed)).toEqual({ sound: 'coin' });
+    expect(press(sim, CHOICE.SHOP + 0, pressed)).toBeNull();
+    sim.dispose();
+  });
+
   it('at the post office: a click for one taken, back for one put back, and the sim\'s reason for a refusal', async () => {
     const sim = await Sim.create({ seed: 3 });
     expect(sim.snapshot().post.board).toBe('contracts');
@@ -67,7 +79,7 @@ describe('what came of a pick on a board (ui/answer.ts)', () => {
     const contract = (state: Contract['state']) => ({ id: 7, kind: 'parcel', state } as unknown as Contract);
     const landing = (take: number, coins: number): { offers: Offers; post: PostSnapshot } => {
       const offers: Offers = {
-        board: 'landing', contracts: [contract('offered')], take, boons: null, boonPicked: null,
+        board: 'landing', contracts: [contract('offered')], take, boons: null, boonPicked: null, race: null,
         shop: [{ piece: 'log', price: 8, sold: false }, { piece: 'barrel', price: 30, sold: false }],
       };
       return { offers, post: { offers, coins } as unknown as PostSnapshot };

@@ -361,6 +361,40 @@ file's own constants:
     sky and a warm, contrasty grade.
 
   Gallery: `biome-pine`, `biome-meadow`, `biome-marsh`, `biome-mist`, `biome-glacier` and `biome-redrock`.
+- **Encounters** (M5, `src/render/encounters/`): what a run meets on the way, built from primitives in vertex
+  colours like the bear, chunky and bright against the river's realistic water.
+  - **Otters:** sleek and brown with a darker back, a pale face and throat, dark eyes with a white glint, a round
+    nose, small ears, whiskers and a long tapering tail, drawn a little over life size (1.45×) so they read from the
+    raft's camera. Four poses: sat up on their haunches with their forepaws together at the chest (on a rock, a log
+    or the raft's deck), low in the water with the head up and the tail trailing, stretched out in a leap, and
+    swimming off with a stolen parcel in their jaws, rolling through the water. A sitting otter breathes and looks
+    about; a swimming one bobs and leaves a wake.
+  - **The stranded otter's rock**, grey with a mossy flat top, and **the otter family's log**, half in the water at
+    the bank with a stub of a branch, moss and their catch.
+  - **Treasure crates:** a small sea chest with a domed lid, iron bands and brass corners and lock that catch the
+    sun, bobbing in its own ripples.
+  - **The toll bridge:** the keeper's booth on the bank (plank walls low at the sides so the keeper shows, a red
+    gabled roof, a counter with coins, a sign with a gold coin, a lantern), and on the bridge's upstream rail a sign
+    with the same coin and bunting in red, cream and gold.
+  - **The trader's raft:** logs under a plank deck, a red-and-cream striped awning over its goods (barrels, a stack of
+    logs, a coil of net, a crate with planks leaning on it, a basket of fish), its mooring post, a lantern and the
+    anchor's rope.
+  - **The rival courier's raft:** small, with its parcels under a net, a red mailbag and a red banner with a cream
+    envelope at the bow, rowed with its own sweep oar.
+  - **The other bears** are the bear itself in other fur: the rival a black bear in a red courier's helmet, the
+    trader a honey-coloured bear in a straw sun hat with a red ribbon, the toll keeper a grizzled grey bear in a navy
+    peaked cap with a gold badge. A hat rides the head bone over the helmet, placed from the helmet's shell in the
+    bind pose, and the helmet under it takes the fur's colour. They stand, wave as the raft comes by, or row (their
+    paws on the oar, as the bear's on the tiller).
+
+  Each fixed thing is one draw, the otters one per pose in view, a crate two and the rival's raft two; only what is
+  near the camera is drawn (the other bears within 130 m, otters within 90 m). On the phone the small things (otters,
+  crates, the rock and the log) cast no shadow and the otter family sits still in its log's mesh: in the emulated
+  phone's game camera near each encounter's scenario the frame drew 81–142 calls and at most 236 k triangles (the most
+  calls with the otter aboard by a landing, the most triangles beside the rival), and the thieves cost 2 calls and
+  11 k triangles over the same view without them (122 calls: three packages and a net aboard, a jetty ahead). Gallery:
+  `event-crate`, `event-otter-lift` (and on a phone, `event-otter-lift-phone`), `event-otter-thieves`, `event-toll`,
+  `event-rival` and `event-trader`.
 - **Not built:** LODs and impostors (the budgets hold without them), Blender kits (the jetties are M4's code), life.
 
 ## 5. The bear and props on screen
@@ -403,9 +437,10 @@ file's own constants:
   flight and 0.08 s after (0.6 s at most), on the page's clock only (`juice.ts`); each delivery pops its coins out of
   the basket or the dock (one coin per 4 paid, 3 to 8), which fly on a curve to the ledger's coin count and ring as
   they land, the first brighter for a basket, the count ticking up with them (`src/ui/rewards.ts`); and the ledger's
-  stamp thumps down with the stamp's sound 0.3 s after. Also the coin's ring on a purchase once the sim has made it
-  and as the postcard's stamps land, the stamp's thump on an unlock bought, and each new postcard's postmark striking
-  with a thump and a tap in the hand. With reduced motion the coins and the stamp only count.
+  stamp thumps down with the stamp's sound 0.3 s after (as it does for a stretch passed or a stranded otter's fare).
+  Also the coin's ring on a purchase once the sim has made it and as the postcard's stamps land, the stamp's thump on
+  an unlock bought, and each new postcard's postmark striking with a thump and a tap in the hand. With reduced motion
+  the coins and the stamp only count.
 - **The rumble** (M6, `src/game/haptics.ts`): the gamepad in hand rumbles, or the phone being touched buzzes, on a
   big knock (70 to 160 ms by its size), a cell broken off, a basket catch (a light tap), the raft lost (half a
   second) and a postmark striking; never twice within 90 ms unless stronger, and only on the player's own run.
@@ -610,7 +645,9 @@ who delivers the post. `src/ui/style.css` holds it; `dev/hud.html` shows every s
   round sound and pause buttons in the corner. The wind shares the distance's pill, after a thin rule: an arrow the
   way it blows on the screen and its speed, green when it carries the raft and amber when it holds it back, with the
   word (headwind, tailwind) on a desktop; under 560 px the word goes so the pill clears the round buttons. A calm
-  (under 1.5 m/s) hides it.
+  (under 1.5 m/s) hides it. Under the hint, for 3.5 s of run time each, paper pills say what an
+  encounter did (`src/ui/toasts.ts`): a crate's coins or a fare on pale gold, a theft or a lost leg of the race in
+  red, a toll on plain paper.
 - **The postal theme.** The logo is a stamp (perforated edge, the bear in a hard hat over the river); a run ends on a
   postcard with a postmark: ARRIVED in green, LATE or STUCK in amber, SUNK, WRECKED, TIPPED or LOST in red. Records
   and stamps are written as a post office would.

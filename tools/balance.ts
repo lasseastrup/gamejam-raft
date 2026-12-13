@@ -10,7 +10,8 @@
 //                                         two on one with more than 8)
 //
 // Writes tmp/balance/report.json and report.md: each bot's outcomes, times, hits and cells lost, where on the river its
-// failures happened (which segment kind), which says what to tune, and for the courier its deliveries, pay and stamps.
+// failures happened (which segment kind), which says what to tune, for the courier its deliveries, pay and stamps, and
+// what the run's encounters came to (crates, otters, thieves, tolls, the race, the trader).
 // Fails (exit 1) on a broken river invariant, a NaN, a raft outside the river, a run that is not deterministic, or a
 // done line missed: the helmsman must get through on at least 80 % of seeds and reach stretch 3 on 70 %, the idle bot
 // must not get through and must sink within stretch 2 on 95 %, and the courier must reach the harbour on 30 to 60 %
@@ -20,6 +21,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
+import type { SimEvent } from '../src/sim/core/events.ts';
 import { generatedRiver, generateRiver } from '../src/sim/river/generate.ts';
 import { riverProblems } from '../src/sim/river/invariants.ts';
 import { runHeadless } from '../src/sim/run.ts';
@@ -42,8 +44,23 @@ interface RunSummary {
   cargo: { loaded: number; aboard: number; whole: number };
   /** The run's loop (sim/post): contracts delivered, failed and still owed at the end, pay, stamps, basket throws. */
   post: { delivered: number; failed: number; owed: number; pay: number; stamps: number; baskets: number; passed: number };
+  /** What the run's encounters came to (sim/encounters), counted from its events. */
+  meet: Meet;
   hash: string;
   deterministic: boolean;
+}
+
+interface Meet {
+  crates: number; crateCoins: number;
+  /** Otters that came aboard, paid their fare (and its coins), or swam off unpaid. */
+  aboard: number; paid: number; fares: number; unpaid: number;
+  /** Thieves that swam out, stole a package, or were scared off. */
+  thieves: number; stolen: number; scared: number;
+  tolls: number; tollCoins: number;
+  /** The race's legs won and lost, and the bonus coins. */
+  won: number; lost: number; bonus: number;
+  /** Times tied up at a trader, swaps and pieces bought there. */
+  trader: number; swaps: number; bought: number;
 }
 
 type Answer = { kind: 'river'; seed: number; problems: string[] } | { kind: 'run'; summary: RunSummary };
@@ -69,6 +86,7 @@ if (!isMainThread) {
         delivered: r.summary.deliveries.length, failed: r.summary.failed.length, owed: r.summary.undelivered, pay: r.summary.pay,
         stamps: r.summary.stamps.total, baskets: r.summary.basketThrows, passed: r.summary.stretchesPassed,
       },
+      meet: meetOf(r.events),
     };
     parentPort!.postMessage({ kind: 'run', summary } satisfies Answer);
   });
@@ -152,6 +170,17 @@ async function main(): Promise<void> {
         `pay ${mean(runs, (r) => r.post.pay).toFixed(0)} coins, ${mean(runs, (r) => r.post.stamps).toFixed(1)} stamps; ` +
         `${delivering} of ${runs.length} runs delivered something`);
     }
+    const met = (f: (m: Meet) => number) => runs.reduce((a, r) => a + f(r.meet), 0);
+    const per = (f: (m: Meet) => number) => (met(f) / runs.length).toFixed(2);
+    const of = (f: (m: Meet) => number, g: (m: Meet) => number) => (met(g) > 0 ? pct(met(f) / met(g)) : '-');
+    const each = (f: (m: Meet) => number, g: (m: Meet) => number) => (met(g) > 0 ? (met(f) / met(g)).toFixed(1) : '-');
+    if (runs.some((r) => Object.values(r.meet).some((n) => n > 0))) {
+      say(`- encounters, a run: ${per((m) => m.crates)} crates (${each((m) => m.crateCoins, (m) => m.crates)} coins each); ` +
+        `${per((m) => m.aboard)} otters aboard, ${of((m) => m.paid, (m) => m.aboard)} paid (${each((m) => m.fares, (m) => m.paid)} coins); ` +
+        `${per((m) => m.thieves)} thieves, ${of((m) => m.stolen, (m) => m.thieves)} stole and ${of((m) => m.scared, (m) => m.thieves)} scared off; ` +
+        `${per((m) => m.tolls)} tolls (${each((m) => m.tollCoins, (m) => m.tolls)} coins); race legs ${met((m) => m.won)} won, ` +
+        `${met((m) => m.lost)} lost; ${per((m) => m.trader)} trader visits (${met((m) => m.swaps)} swaps, ${met((m) => m.bought)} pieces bought)`);
+    }
     // How far into the run each got (docs/GAME-DESIGN.md §10's bot targets): a run reaches a stretch once past the
     // start of its first segment, and sinks within it if it ends, short of the harbour, before the next one.
     if (generated) {
@@ -215,6 +244,38 @@ function pool(jobs: Job[], size: number): Promise<Answer[]> {
       feed();
     }
   });
+}
+
+/** Counts what the run's encounters came to from its events (docs/GAME-DESIGN.md §7). */
+function meetOf(events: readonly SimEvent[]): Meet {
+  const m: Meet = { crates: 0, crateCoins: 0, aboard: 0, paid: 0, fares: 0, unpaid: 0, thieves: 0, stolen: 0, scared: 0, tolls: 0, tollCoins: 0, won: 0, lost: 0, bonus: 0, trader: 0, swaps: 0, bought: 0 };
+  for (const e of events) {
+    const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+    if (e.type === 'crate') {
+      m.crates++;
+      m.crateCoins += n(e.coins);
+    } else if (e.type === 'otter') {
+      if (e.what === 'aboard') m.aboard++;
+      else if (e.what === 'paid') {
+        m.paid++;
+        m.fares += n(e.coins);
+      } else if (e.what === 'left') m.unpaid++;
+    } else if (e.type === 'otters') {
+      if (e.what === 'coming') m.thieves++;
+      else if (e.what === 'stole') m.stolen++;
+      else if (e.what === 'scared') m.scared++;
+    } else if (e.type === 'toll') {
+      m.tolls++;
+      m.tollCoins += n(e.paid);
+    } else if (e.type === 'race' && e.winner) {
+      if (e.winner === 'you') m.won++;
+      else m.lost++;
+    } else if (e.type === 'raceBonus') m.bonus += n(e.coins);
+    else if (e.type === 'moored' && e.trader) m.trader++;
+    else if (e.type === 'traded' && !e.refused) m.swaps++;
+    else if (e.type === 'bought' && e.from === 'trader' && !e.refused) m.bought++;
+  }
+  return m;
 }
 
 function range(a: number, b: number): number[] {

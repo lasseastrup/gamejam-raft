@@ -23,14 +23,16 @@ export function verdict(code: number, pressed: Offers, post: PostSnapshot, said:
   if (kind === CHOICE.SHOP) {
     const item = now.shop?.[i];
     if (!item) return null;
-    const e = said.find((x) => x.type === 'bought');
+    // A purchase logs `bought`; the trader's swap (sim/encounters), `traded`.
+    const e = said.find((x) => x.type === 'bought' || x.type === 'traded');
     // Seen to have happened: the coin. Sold with no word this tick: an earlier press bought it.
     if (item.sold) return e && !e.refused ? { sound: 'coin' } : null;
     // Refused. The sim says why; had it not, the offer would: the price against the coins, or else the raft's room.
     const why = typeof e?.refused === 'string' ? e.refused : item.price > post.coins ? 'not enough coins' : 'no room';
     return {
       refused: why === 'not enough coins' ? `Not enough coins for the ${item.piece}`
-        : why === 'no room' ? `No room on the raft for the ${item.piece}` : sentence(why),
+        : why === 'no room' ? `No room on the raft for the ${item.piece}`
+        : why === 'gone' ? `The battered ${item.piece} is gone from the raft` : sentence(why),
     };
   }
   if (kind === CHOICE.CONTRACT) {

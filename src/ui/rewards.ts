@@ -77,14 +77,15 @@ export class Rewards {
     this.away = 0;
   }
 
-  /** After each tick: the deliveries it made, and the stamps they and the stretches passed earned. */
+  /** After each tick: the deliveries it made, and the stamps they, the stretches passed and otters' fares earned. */
   tick(sim: Sim, prev: Snapshot, next: Snapshot): void {
     if (sim !== this.sim) this.reset(sim);
     const log = sim.events.all;
     let stamped = false;
     for (let i = this.seen; i < log.length; i++) {
       const e = log[i];
-      if (e.type === 'phase') stamped = true;
+      // A stretch passed, or an otter's fare paid at a landing (sim/encounters), adds a stamp with no delivery.
+      if (e.type === 'phase' || (e.type === 'otter' && e.what === 'paid')) stamped = true;
       if (e.type !== 'delivered') continue;
       stamped = true;
       const at = e.tick * DT;

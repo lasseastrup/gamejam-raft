@@ -51,6 +51,9 @@ src/sim/                        pure TypeScript: no DOM, no three.js; runs in No
   bear/                         the controller and its moves (states/), swimming, stations, carrying, throwing
   cargo/                        packages, nets, conditions; live.ts: chickens loose from a burst crate
   structures/                   what stands by the river and the run uses: the post office's slipway
+  encounters/                   what the run meets on the way (M5): where each goes (place.ts), treasure crates,
+                                otters (a stranded one, a family of thieves), the rival courier, and the toll and
+                                the trader's raft (encounters.ts)
   weather/                      the run's weather, planned from the seed and worked out each tick (sky, wind, rain,
                                 fog banks, the dusk storm's lightning, the forecast); wind.ts: the wind's push
   post/                         the run's loop: phases, the clock, contracts and deliveries, mooring, the boards
@@ -60,7 +63,8 @@ src/sim/                        pure TypeScript: no DOM, no three.js; runs in No
   bots/                         players that press the same InputFrame a person does
   sim.ts, input.ts, observe.ts, replay.ts
 src/render/                     three.js: view, quality, look, sky and night, camera, layers, terrain and ground, props
-                                and docks, raft, cargo; water/, post/, fx/, weather/ (M5); bear/ (M2)
+                                and docks, raft, cargo; water/, post/, fx/, weather/ (M5); bear/ (M2);
+                                encounters/ (M5)
 src/game/                       the browser: the loop, input (keyboard, gamepad, touch) and its bindings, the
                                 window.__game test API, URL parameters, the save, the day's river (daily.ts), the
                                 app (title, menus, records, sound around the run), installing
@@ -138,6 +142,21 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
     `offers`, the contracts taken, boons, the dock moored at), and `Observation.post` (`PostObservation`: the
     snapshot plus every dock's post, basket and deck as `DockView`, the run's sections, and `deck`, the raft's cells
     and nets with their room, for bots finding their way about the deck).
+- **Encounters** (`src/sim/encounters/`, numbers in `rules/encounters.ts`, docs/GAME-DESIGN.md §7). `Encounters`
+  is owned by the sim, made after the post from a plan: `placeEncounters` draws a generated river's from the seed's
+  own streams (`encounters`, `encounters:<kind>`, `encounters:crates`, `encounters:lucky`) once the river is made,
+  so the river is the same with or without them; a scenario's come from `Scenario.encounters` (`setupPlan`). Each
+  tick, `beforeStep()` (after the cargo's float: the water on each crate) and `afterStep()` (after the post's:
+  crates set afloat and let go, the otters, the toll, the race), and `end(outcome)` when the run ends (a rider aboard
+  pays at the harbour, else swims off). It reaches the rest through a small host and the post: `Post.gain` and
+  `Post.charge` (crates, fares, the toll, the race's bonus), `Post.setTrader` (the trader's board, its swap and
+  goods), `Post.raceAt` (a landing the rival won offers a contract fewer), `Cargo.take(id, …, 'otter')` (a theft),
+  and `BearWorld.crates` (Grab opens a crate). A crate is a dynamic body like a loose piece (small and low in the water, it feels no wind); the trader's raft is a
+  fixed block like a jetty, and `Observation.encounters.avoid` tells the bots' lines to keep off it
+  (`river/lines.ts LineQuery.avoid`); the otters and the rival courier are kinematic and have no colliders at all,
+  so nothing they do can push the raft (the rival passes through it). A run with none hashes as before.
+  `Snapshot.encounters` holds the fixed things (the same array all run), crates, otters, the other bears, the rival's
+  raft, the toll and the race's legs; `Observation.encounters` the same for bots, in the river's frame.
 - **The weather** (`src/sim/weather/`, numbers in `rules/weather.ts`, GAME-DESIGN §7). `planWeather` draws the
   run's weather when it starts: per stretch of a generated river (sky, wind, a rain squall, a fog bank), the dusk
   storm's hour, and the gusts' swells, each stretch from its own stream (`run:weather:<k>`), so the weather moves
@@ -530,6 +549,13 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
 - **Biomes** (`render/biomes.ts`): each biome's land (read by the terrain and the props through `landAt`) and look
   numbers; `BiomeLooks` writes the look numbers for the biome round the camera into `LOOK` and restores them
   when the river goes.
+- **Encounters** (`render/encounters/`, M5): the otters, crates, the toll keeper's booth and the bridge's sign, the
+  trader's raft and the rival's raft, built from primitives in vertex colours (`shapes.ts`) and placed from
+  `Snapshot.encounters`. Each fixed thing is one merged mesh; the otters are one instanced mesh per pose, the crates
+  two (wood, and metal that shines), the rival's raft two (its oar moves). The other bears are `BearView`s of the
+  bear's own model with another helmet colour and fur (`BearView.load(url, tint, fur)`), animated from a `BearSnap`
+  the view makes for them (standing, waving, rowing at their own oar). Only what is near the camera is drawn.
+  Crates afloat and swimming otters push the wakes.
 - **Effects** (`render/fx/spray.ts`): spray and mist particles simulated on the CPU with the renderer's own seeded
   random numbers (never the sim's streams), drawn as one instanced mesh on `LAYER_FX`, soft against the water and
   the scene's depth.

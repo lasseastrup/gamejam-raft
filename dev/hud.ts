@@ -41,6 +41,7 @@ const STATES: Record<string, string> = {
   'board-office': 'the post office\'s contracts',
   'board-landing': 'a landing\'s counter',
   'board-refused': 'a pick refused',
+  'board-trader': 'the trader\'s raft',
   title: 'the title',
   stamps: 'the stamp book',
   postcards: 'the postcards',
@@ -152,7 +153,7 @@ const postDocks = docks.filter((d) => d.kind !== 'post');
 const contract = (id: number, kind: string, dock: number, pay: number, state = 'offered', more: { item?: number; worth?: number; express?: boolean } = {}) =>
   ({ id, kind, dock: postDocks[dock].id, recipient: postDocks[dock].recipient ?? '', pay, worth: more.worth ?? pay, item: more.item ?? 0,
     express: more.express ?? false, due: more.express ? postDocks[dock].s + 40 : -1, board: 0, state, pkg: -1, how: null, condition: 1, paid: 0, why: null, tick: -1 });
-const office = state === 'board-office', landing = state === 'board-landing' || state === 'board-refused';
+const office = state === 'board-office', landing = state === 'board-landing' || state === 'board-refused', trader = state === 'board-trader';
 const offers = office
   ? { board: 'contracts', take: 2, shop: null, boons: null, boonPicked: null,
     contracts: [contract(0, 'letters', 0, 8, 'taken'), contract(1, 'heavy', 1, 38), contract(2, 'fragile', 2, 20), contract(3, 'perishable', 3, 27),
@@ -162,7 +163,11 @@ const offers = office
       contracts: [contract(5, 'live', 3, 44), contract(6, 'perishable', 4, 26, 'offered', { item: 1 }), contract(7, 'heavy', 5, 37, 'offered', { item: 1 })],
       shop: [{ piece: 'log', price: 6, sold: false }, { piece: 'deck', price: 4, sold: true }, { piece: 'net', price: 9, sold: false }, { piece: 'barrel', price: 30, sold: false }],
       boons: BOONS.slice(0, 3).map((b) => ({ id: b.id, name: b.name, line: b.line })) }
-    : null;
+    : trader
+      // The trader's raft (sim/encounters): the swap for the raft's most battered log, and two pieces cheap.
+      ? { board: 'trader', take: 0, contracts: [], boons: null, boonPicked: null, race: null,
+        shop: [{ piece: 'log', price: 4, sold: false, swap: { i: 2, j: 0, hp: 0.4 } }, { piece: 'log', price: 5, sold: false }, { piece: 'net', price: 6, sold: false }] }
+      : null;
 // Under way: fish worth less than it pays by now, and an express parcel with its metres left on the ledger.
 const taken = [contract(0, 'letters', 0, 8, outcome ? 'delivered' : 'taken'), contract(1, 'perishable', 3, 25, 'taken', { worth: 18 }),
   contract(2, 'parcel', 4, 21, 'taken', { express: true })];
@@ -184,9 +189,9 @@ const summary: RunSummary = {
   stretches: 3, stretchesPassed, reachedHarbour: outcome === 'finished', deliveries,
   failed: outcome === 'finished' ? [] : [{ contract: 2, kind: 'fragile', recipient: postDocks[2].recipient ?? '', why: 'broken' },
     { contract: 3, kind: 'perishable', item: 1, recipient: postDocks[3].recipient ?? '', why: 'spoiled' }],
-  undelivered: outcome === 'finished' ? 0 : 1, pay: 26, coins: 31, spent: 18, basketThrows: 1, boons: ['strong'],
+  undelivered: outcome === 'finished' ? 0 : 1, pay: 26, found: 11, coins: 31, spent: 18, basketThrows: 1, otters: 1, boons: ['strong'],
   strip: { sections: runSections(gen, gen.river.length), docks: docks.map((d) => ({ ...d, delivered: d.id === postDocks[0].id || d.id === postDocks[1].id ? 1 : 0 })), end: Math.min(s, finish) },
-  stamps: stampsFor({ deliveries, basketThrows: 1, stretchesPassed, reachedHarbour: outcome === 'finished' }),
+  stamps: stampsFor({ deliveries, basketThrows: 1, stretchesPassed, reachedHarbour: outcome === 'finished', otters: 1 }),
   postcards: postcardsFor({ deliveries }),
 };
 // As the app does at a run's end: its postcards banked on the save, then shown on the summary.

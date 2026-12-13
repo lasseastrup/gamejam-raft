@@ -2,6 +2,7 @@
 // alone and answer with an InputFrame, exactly as a person would.
 import type { BearObservation } from './bear/types.ts';
 import type { ChickenObservation } from './cargo/live.ts';
+import type { EncountersObservation } from './encounters/encounters.ts';
 import type { PostObservation } from './post/post.ts';
 import type { Slot } from './raft/build.ts';
 import type { RigObservation } from './raft/rig.ts';
@@ -137,6 +138,8 @@ export interface Observation {
   river: RiverField;
   /** The run's loop: phase, clock, coins, contracts, the open board and its offers, every dock (sim/post). */
   post: PostObservation;
+  /** What the run meets on the way: crates adrift, the otters, the toll, the rival and the trader (sim/encounters). */
+  encounters: EncountersObservation;
   /** The weather at the raft: sky, rain, the wind, fog banks near, the storm, the last lightning (sim/weather). */
   weather: WeatherSnapshot;
   /** The raft's masts and anchors: how many, sails set, an anchor over the side (raft/rig.ts). */

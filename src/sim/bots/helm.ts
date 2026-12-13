@@ -42,6 +42,8 @@ export function makeHelm(): Helm {
       if (!line || obs.tick - planned >= HELM.replan || prefer !== plannedFor) {
         const q: LineQuery = { from: r.s, d: r.d, to: r.s + HELM.plan, clearance: r.beam / 2 + HELM.margin, maxSlope: slope };
         if (prefer) q.prefer = prefer;
+        // The trader's raft at anchor, as a rock (sim/encounters).
+        if (obs.encounters.avoid.length) q.avoid = obs.encounters.avoid;
         line = findLine(river, q);
         planned = obs.tick;
         plannedFor = prefer;

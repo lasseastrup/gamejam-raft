@@ -11,6 +11,7 @@ import type { InputDevice } from '../game/input.ts';
 import { BEAR, ICONS, MARKS, POSTMARK } from './art.ts';
 import { type Course, courseOf, type RunInfo } from './course.ts';
 import type { MenuNav, Screen } from './nav.ts';
+import { Toasts } from './toasts.ts';
 import { windGauge } from './weather.ts';
 
 type Tone = 'good' | 'meh' | 'bad';
@@ -105,6 +106,8 @@ export class Hud {
   /** The arrow's turn (degrees), kept unwrapped so it turns the short way round. */
   private windDeg = 0;
   private readonly hint: HTMLDivElement;
+  /** What the encounters did: a crate's coins, a toll, an otter's fare, a theft, the race. */
+  private readonly toasts = new Toasts();
   private readonly muteButton: HTMLButtonElement;
   private readonly pauseLine: HTMLParagraphElement;
   private readonly endCard: HTMLDivElement;
@@ -153,7 +156,7 @@ export class Hud {
     buttons.append(this.muteButton, pause);
     this.debugPanel = debug ? document.createElement('pre') : null;
     if (this.debugPanel) this.debugPanel.className = 'hud-debug';
-    this.root.append(this.strip, this.label, this.hint, buttons);
+    this.root.append(this.strip, this.label, this.hint, this.toasts.root, buttons);
     if (this.debugPanel) this.root.append(this.debugPanel);
 
     // The pause card.
@@ -204,6 +207,7 @@ export class Hud {
     this.seenTime = obs.time;
     const board = obs.post?.board ?? null;
     if (this.freeAt < 0 && !board) this.freeAt = obs.time;
+    if (run.events) this.toasts.update(run.events, obs.time, board !== null);
     const hint = this.hints && !obs.outcome && !board ? this.hintFor(obs) : '';
     if (hint !== this.hintText) {
       this.hintText = hint;

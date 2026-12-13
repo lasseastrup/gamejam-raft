@@ -4,6 +4,7 @@ import { CAMERA_MODES, type CameraMode } from '../render/camera.ts';
 import type { ViewMetrics } from '../render/view.ts';
 import { BOTS } from '../sim/bots/index.ts';
 import { ticksFor } from '../sim/core/time.ts';
+import type { EncountersObservation } from '../sim/encounters/encounters.ts';
 import type { InputFrame } from '../sim/input.ts';
 import type { BearObservation, CargoObservation, RaftObservation } from '../sim/observe.ts';
 import type { PostSnapshot } from '../sim/post/post.ts';
@@ -31,6 +32,8 @@ export interface GameState {
   cargo: CargoObservation[];
   /** The run's loop: phase, clock, coins, the open board and its offers, contracts, boons, mooring. */
   post: PostSnapshot;
+  /** What the run meets on the way (M5): crates, otters, the toll, the rival courier, the trader's raft. */
+  encounters: EncountersObservation;
   /** The weather at the raft, and the preset the run has (null: its seed's own). */
   weather: WeatherSnapshot & { name: string | null };
   /** Once the run has ended, its summary (deliveries, pay, stamps, where it ended). */
@@ -122,6 +125,7 @@ export function installTestApi(game: Game, restartSeed: () => number, ready: Pro
       bear: obs.bear,
       cargo: obs.cargo,
       post: game.next?.post ?? s.snapshot().post,
+      encounters: obs.encounters,
       weather: { ...(game.next?.weather ?? s.snapshot().weather), name: s.weatherName },
       summary: s.outcome ? s.summary() : null,
       viewYaw: obs.viewYaw,

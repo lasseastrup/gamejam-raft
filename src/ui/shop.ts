@@ -24,8 +24,11 @@ export function renderShop(parent: HTMLElement, offers: Offers, coins: number, c
   if (!offers.shop) return;
   const box = section(parent, 'Shop', `${coins} coins to spend. What you buy is built into the raft.`, ICONS.coin);
   offers.shop.forEach((item, i) => {
-    const name = PIECE_NAMES[item.piece] ?? item.piece[0].toUpperCase() + item.piece.slice(1);
-    const row = choiceRow(`shop:${i}`, name, PIECE_NOTES[item.piece] ?? '', item.sold ? chip('bought') : `<span class="run-pay">${item.price}¢</span>`,
+    // The trader's swap makes the raft's most battered cell a fresh piece of its kind.
+    const piece = PIECE_NAMES[item.piece] ?? item.piece[0].toUpperCase() + item.piece.slice(1);
+    const name = item.swap ? `Swap for a fresh ${piece.toLowerCase()}` : piece;
+    const note = item.swap ? `your most battered ${piece.toLowerCase()}, at ${Math.round(item.swap.hp * 100)} %` : PIECE_NOTES[item.piece] ?? '';
+    const row = choiceRow(`shop:${i}`, name, note, item.sold ? chip('bought') : `<span class="run-pay">${item.price}¢</span>`,
       () => choose(CHOICE.SHOP + i), pieceIcon(item.piece));
     // The coin rings once the purchase shows in the snapshot, not on the press: the sim may refuse it (screens.ts answer()).
     row.dataset.sound = 'none';

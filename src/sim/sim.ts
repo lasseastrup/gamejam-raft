@@ -6,6 +6,8 @@ import { leverUsable, tillerUsable, type Usable } from './bear/usables.ts';
 import { Cargo, type CargoSnapshot } from './cargo/cargo.ts';
 import type { ChickenSnapshot } from './cargo/live.ts';
 import { asin, cos, PI, wrapAngle } from './core/dmath.ts';
+import { Encounters, type EncountersSnapshot } from './encounters/encounters.ts';
+import { emptyPlan, placeEncounters, setupPlan } from './encounters/place.ts';
 import { EventLog, type SimEvent } from './core/events.ts';
 import { forwardOf, rotate, yawOf, yawOfQuat } from './core/frames.ts';
 import { Hasher } from './core/hash.ts';
@@ -117,6 +119,8 @@ export interface Snapshot {
   viewYaw: number;
   /** The run's loop: its phase, the clock, coins, contracts, the open board and its offers (sim/post). */
   post: PostSnapshot;
+  /** What the run meets on the way: crates, otters, the toll, the rival, the trader (sim/encounters). */
+  encounters: EncountersSnapshot;
   /** The weather at the raft (sim/weather). */
   weather: WeatherSnapshot;
   outcome: Outcome | null;
@@ -186,6 +190,8 @@ export class Sim {
   private lucky: readonly Driftwood[] | null = null;
   private nextLucky = 0;
   private readonly generated: ReturnType<typeof generatedRiver> | null;
+  /** Crates, otters, the toll, the rival and the trader (sim/encounters). */
+  private readonly encounters: Encounters;
   private readonly bear: Bear;
   /** What Use reaches: the tiller, the slipway's lever, the mooring posts, and the rig's masts and anchors. */
   private readonly usables: Usable[];
@@ -266,6 +272,10 @@ export class Sim {
     const ashore = start.ashore ? this.ashoreAt(start.ashore) : this.slipway && !start.bear ? this.slipway.bearStart() : null;
     if (!swimming && !ashore) this.raft.carry(BEAR.mass, spot.x, spot.z, BEAR.inertiaAlong);
     for (const [i, j] of start.nets ?? []) this.raft.addNet(this.raft.slot(i, j));
+    for (const [i, j, share] of start.battered ?? []) {
+      const cell = this.raft.hull.cells.find((c) => c.i === i && c.j === j);
+      if (cell) this.raft.hp[this.raft.slot(i, j)] = share * PIECES[cell.kind].hp;
+    }
     // The scenario's fittings, a mast struck or an anchor down if it says so.
     const rigStart = new Map<Fitting, RigStart>();
     for (const f of start.fittings ?? []) {
@@ -311,6 +321,20 @@ export class Sim {
       startS: s0,
       bear: spot,
     });
+    // The river's encounters, or the scenario's own. Built before the usables: the trader's raft has a mooring post.
+    const plan = def.encounters ? setupPlan(this.river, { s: s0, d: d0 }, def.encounters) : generated ? placeEncounters(generated) : emptyPlan();
+    this.encounters = new Encounters({
+      world: this.world,
+      river: this.river,
+      raft: this.raft,
+      cargo: this.cargo,
+      events: this.events,
+      post: this.post,
+      tick: () => this.tick,
+      raftS: () => this.raftS,
+      bearFeet: () => this.bear.body.feet,
+      bearOnDeck: () => this.bearOnDeck(),
+    }, plan, generated, { s: s0, d: d0 });
     this.weather = new Weather(this.seed, this.river, generated, weather, s0);
     this.rig = new Rig({ raft: this.raft, river: this.river, events: this.events, tick: () => this.tick });
     this.rig.sync(rigStart);
@@ -334,10 +358,12 @@ export class Sim {
       throwTarget: (from, v, own) => this.post.aim(from, v, own),
       mods: this.post.bearMods,
       overhead: (x, y, z, height, radius) => deckOverhead(this.river, x, y, z, height, radius),
+      crates: { list: () => this.encounters.crateList(), open: (id) => this.encounters.open(id) },
     }, spot.x, spot.z, swimming, ashore);
     this.viewYaw = this.viewTarget();
     this.raftS = s0;
     this.tendAfloat();
+    this.encounters.tend();
     this.events.push({ tick: 0, type: 'start', scenario: this.scenario, seed: this.seed });
   }
 
@@ -373,6 +399,7 @@ export class Sim {
     // rows ahead, down back-rows.
     this.raft.tiller.work(body, this.river, this.bear.atTiller, -input.mx, -input.my, this.post.oar);
     this.cargo.float(this.river, weather.wind);
+    this.encounters.beforeStep();
     this.slipway?.step(this.raft, DT);
     this.post.beforeStep();
     this.rig.beforeStep();
@@ -388,6 +415,7 @@ export class Sim {
     this.cargo.settle(this.river, this.before, this.tick, this.events);
     this.cargo.rainOn(weather.rain, this.tick, this.events);
     this.post.afterStep(this.raftS);
+    this.encounters.afterStep();
     this.cullLoose();
     this.turnView();
     this.checkOutcome();
@@ -586,6 +614,7 @@ export class Sim {
   private end(outcome: Outcome): void {
     this.outcome = outcome;
     this.events.push({ tick: this.tick, type: 'end', outcome });
+    this.encounters.end(outcome);
   }
 
   snapshot(): Snapshot {
@@ -631,6 +660,7 @@ export class Sim {
       },
       viewYaw: this.viewYaw,
       post: this.post.snapshot(),
+      encounters: this.encounters.snapshot(),
       weather: this.weather.snapshot(),
       outcome: this.outcome,
     };
@@ -690,6 +720,7 @@ export class Sim {
       viewYaw: this.viewYaw,
       river: this.river,
       post: this.post.observe(),
+      encounters: this.encounters.observe(),
       weather: this.weather.snapshot(),
       rig: this.rig.observe(),
       outcome: this.outcome,
@@ -700,6 +731,7 @@ export class Sim {
   summary(): RunSummary {
     return this.post.summary({
       seed: this.seed, scenario: this.scenario, outcome: this.outcome, seconds: this.time, distance: this.raftS, finish: this.finishS,
+      otters: this.encounters.carried,
     });
   }
 
@@ -761,6 +793,7 @@ export class Sim {
     this.cargo.hash(h);
     this.bear.hash(h);
     this.post.hash(h);
+    if (this.encounters.any) this.encounters.hash(h);
     this.weather.hash(h);
     if (this.lucky) h.num(this.nextLucky);
     return h.nums(this.rng.state()).str(this.outcome ?? '').digest();

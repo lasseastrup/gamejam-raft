@@ -31,7 +31,7 @@ the most important document after the architecture. Commands marked with a miles
 | `npm run smoke` | Every page in Chrome, on a desktop viewport and an emulated phone: it loads, draws a frame that is not blank, logs no errors, replays a Node run to the same hash, and five restarts leak nothing. `--dist` checks the build, `--software` uses SwiftShader. |
 | `npm run replay -- <run.json>` | Plays a recorded run (a replay, a `tmp/runs` file or a playtest's `replay.json`) in Node and says where it diverges from its recorded hashes. `--browser`: Chrome must agree. `--headed`: watch it. |
 | `npm run check` | What every agent runs before calling work done: typecheck, checks, tests, `npm run balance -- --quick`, build, smoke on the build. About 50 s. `--software` for SwiftShader, `--no-smoke` without a browser (say so), `--workers 2` for the balance on a busy machine. |
-| `npm run shots [-- --compare]` | The look gallery: 41 fixed shots, one sheet, and before/after diffs against the approved shots ([§6](#6-the-look-gallery)) |
+| `npm run shots [-- --compare]` | The look gallery: 48 fixed shots, one sheet, and before/after diffs against the approved shots ([§6](#6-the-look-gallery)) |
 | `npm run perf` | The budgets: the game and the water lab on `high` at 1080p in a headed Chrome placed off-screen, three samples each, and the draw calls and triangles of `medium` and the emulated phone ([§4](#4-browser-playtests)) |
 | `npm run balance` | The bots on 1,000 generated rivers, spread over worker threads (about 8 minutes on 24 cores), and the river invariants on every one. It reports outcomes and where on the river failures happened, writes `tmp/balance/report.md`, and fails on a broken invariant or a missed done line. `--quick` (24 seeds, the helmsman twice for determinism, idle and chaos, invariants over 200 seeds, about 20 s) is what `npm run check` runs. `--seeds 1-200 --bots helmsman,chaos --scenario barrels` picks; `--workers 4` sets the threads (every core on a machine of up to 8, all but two above). |
 | `node tools/rivers.ts` | The generated rivers' features over seeds 1-300 (`--seeds 1-1000`): lengths, forks, waterfalls, and how many of each feature a river has, in all and by stretch. For GAME-DESIGN §5 after the river's rules change; no bots run. |
@@ -87,9 +87,10 @@ the most important document after the architecture. Commands marked with a miles
 - **`npm run balance`** checks the done lines: on full runs of generated rivers the M4 targets of
   [GAME-DESIGN §10](GAME-DESIGN.md#10-first-version-numbers) (the idle bot sinks within stretch 2 on at least
   95 %, the helmsman reaches stretch 3 on at least 70 %, the courier reaches the harbour on 30–60 %); on `--quick`,
-  that the courier finishes some run and delivers something. It reports hits, cells lost, and for the courier its
-  deliveries, pay and stamps. It fails if a rules change moves the outcomes out of range. Its report says which
-  segment kinds the failures ended in, which is where to tune.
+  that the courier finishes some run and delivers something. It reports hits, cells lost, for the courier its
+  deliveries, pay and stamps, and for each bot what the encounters came to (crates, otters aboard and paid,
+  thieves and thefts, tolls, the race's legs, trader visits). It fails if a rules change moves the outcomes out of
+  range. Its report says which segment kinds the failures ended in, which is where to tune.
 
 ## 4. Browser playtests
 
@@ -256,14 +257,15 @@ yet built.
   (`board-office`: the post office's contracts, one taken, a stove, fish and an express parcel among them;
   `board-landing`: a landing's counter with the next stretch's forecast, a boon, the shop and new contracts, chickens,
   honey and an anvil; `board-refused`: the same counter with the barrel pressed though it costs more than the coins,
-  the sim's refusal stood in for, again every 3 s so its line stays up), the title (with today's river's best), the
-  stamp book (`stamps`), its Postcards tab (`postcards`) and a bear's story (`story`: Captain Juniper, three cards of
-  five), and each Settings tab. Its save holds 24 stamps, one unlock, some records, postcards from six bears (one
-  story told to its end) and three runs on today's river; an end state banks its postcards on that save as the game
-  does. On a touch screen (an emulated phone) it takes the touch look, as the game does: no keyboard focus ring.
-  `?state=end-sunk` picks one, `?clean` hides the list (for pictures), `?seed=` picks the river the strip shows; on an
-  end state the card shows 1.1 s after the page, its stamps settle 0.75 s after that, and its postcards' postmarks
-  land 1.25 s after it shows, 0.35 s apart. The smoke test opens it.
+  the sim's refusal stood in for, again every 3 s so its line stays up; `board-trader`: the trader's raft, its swap
+  and two pieces), the title (with today's river's best), the stamp book (`stamps`), its Postcards tab (`postcards`)
+  and a bear's story (`story`: Captain Juniper, three cards of five), and each Settings tab. Its save holds 24 stamps,
+  one unlock, some records, postcards from six bears (one story told to its end) and three runs on today's river; an
+  end state banks its postcards on that save as the game does. On a touch screen (an emulated phone) it takes the
+  touch look, as the game does: no keyboard focus ring. `?state=end-sunk` picks one, `?clean` hides the list (for
+  pictures), `?seed=` picks the river the strip shows; on an end state the card shows 1.1 s after the page, its stamps
+  settle 0.75 s after that, and its postcards' postmarks land 1.25 s after it shows, 0.35 s apart. The smoke test
+  opens it.
 - **`dev/music.html`** renders the music (`src/audio/score.ts` played by `src/audio/music.ts`) into an
   `OfflineAudioContext`, its timer run every 0.1 s of the render by suspending it as the page's runs, and reads the
   samples: every section heard in every bar and never clipped, busy the brightest and night the darkest, a change of
@@ -321,6 +323,12 @@ yet built.
   | `dock-throw` | The starter raft moving with the water 30 m above the first dock, 3.5 m off its tip, with a parcel and letters for that dock on the deck and 20 coins: the courier throws both into the basket in about 40 s |
   | `mooring` | The starter raft drifting onto the first dock's tip, 1.8 m off it, the bear by the deck's front corner nearest the post, a parcel for that dock aboard: Use ties up (the raft holds there, and the stuck rule spares it), Use again casts off and the raft drifts on |
   | `landing` | The starter raft moving with the water 20 m above the first landing's trading post with 40 coins and letters for a dock further down: tie up at the post and the landing's counter opens (a boon, the shop, new contracts) |
+  | `crate` | (M5 events, GAME-DESIGN §7) Moving with the water down the bridge river's glide, the bear at the raft's right bow: a treasure crate bobs 18 m ahead, just off the raft's right side. Grab takes it as it comes by; it opens, and its 12 coins go to the purse |
+  | `otter-lift` | Moving with the water 50 m above the first landing's trading post, near its bank: a stranded otter waits on a rock 12 m ahead and hops aboard as the raft drifts by (about 2 s in). Tie up at the post and it hops ashore and pays 10 coins and a stamp (the courier does, in about 26 s) |
+  | `otter-thieves` | Near the top of the run's river with a parcel and letters under a net at the bow and a parcel loose: an otter family watches from the near bank 30 m ahead, and one swims out. With the bear at the tiller it climbs aboard (about 11 s in) and gets away with the loose parcel; the bear coming within 2.5 m scares it off |
+  | `toll` | Moving with the water toward the bridge river's footbridge, kept as a toll bridge (a sign and bunting on its rail, a keeper in a booth on the right bank): passing under takes 6 of the 20 coins |
+  | `rival` | 80 m above the first landing's trading post, a rival courier on its small raft beside the starter raft: it races to the landing (the idle raft loses; a slow rival loses and the post pays a 5-coin bonus) |
+  | `trader` | At rest alongside a trader's raft anchored in the bridge river's glide, the right bow log battered to 40 %: Use ties up and the trader's board opens, with a fresh log for 4 coins, and a log and a net cheaper than a shop's |
   | `heavy-moor` | The starter raft at rest alongside the first dock's tip, the bear on the deck's edge by its mooring post with a stove for that dock at its feet: Use ties up, Grab picks the stove up (both paws, slow), Throw only sets it down; set down facing the dock, the bear heaves it up onto the dock's deck and it is delivered (35 coins) |
   | `perishable` | The starter raft at the top of the river with fish for the second dock and honey for the third: each is worth a fifth less every minute (25 coins at first, 20 a minute on), and spoils at nothing |
   | `chickens` | A crate of chickens for the second dock dropped onto the starter raft's bow from a metre up: it bursts (a 5 m/s jolt) and its four chickens hop about the deck, one going over the side within a few seconds; Grab beside one puts it back in the crate |
@@ -329,6 +337,11 @@ yet built.
 
   To come with their features: `rapids-entry`, `build-at-landing`, `long-jump-to-dock`. Tests, playtests, sessions
   and dev pages all share them (`?scenario=narrows`).
+- **Looking at the encounters:** each scenario above in the water lab, `dev/water.html?scenario=otter-thieves&ticks=500`
+  (the gallery's `event-*` shots place a camera on each), or in the game, `rp reset --scenario rival` and
+  `rp step 300`. `state().encounters` (the observation's) says where the crates, otters, toll, rival and trader are,
+  and `state().events` has `crate`, `otter` (aboard, paid, left), `otters` (coming, stole, scared, gaveUp), `toll`,
+  `race`, `raceBonus` and `traded`. `node tools/rivers.ts --seeds 1-300` counts what the generated runs meet.
 - **Looking at the run's boards:** `rp goto "?seed=4&paused"` and `rp shot`: the post office's contract board over
   the river (the page shows it to the player only; a bot or a tool driving picks without it). Pressing a row in the
   page (`rp eval` with `document.querySelector('[data-key="contract:0"]').click()`) queues the pick for the next

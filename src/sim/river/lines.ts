@@ -22,6 +22,8 @@ export interface LineQuery {
    * d (the courier bot comes in to a dock's tip so). A blocked place still costs more than any detour.
    */
   prefer?: { s0: number; s1: number; d: number; weight: number };
+  /** Round things in the water to keep off as off a boulder, besides the river's own (the trader's raft, sim/encounters). */
+  avoid?: readonly { s: number; d: number; r: number }[];
 }
 
 export interface Line {
@@ -51,6 +53,7 @@ export function findLine(river: RiverField, q: LineQuery): Line {
   // the way up to where it parts from the other: there is no way on down it.
   const whirls = river.whirlpools.filter((w) => w.s > q.from - w.reach && w.s < q.to + w.reach);
   const dams = river.dams.filter((m) => m.s + m.thick > q.from && m.head - q.clearance < q.to);
+  const avoid = (q.avoid ?? []).filter((a) => a.s > q.from - a.r - q.clearance && a.s < q.to + a.r + q.clearance);
   // Cost of standing at each place: blocked near a boulder or a bank, cheaper the more room there is.
   const place = new Float64Array(rows * cols);
   for (let k = 0; k < rows; k++) {
@@ -74,6 +77,10 @@ export function findLine(river: RiverField, q: LineQuery): Line {
       for (const w of whirls) {
         const ds = w.s - s, dd = w.d - d;
         room = Math.min(room, Math.sqrt(ds * ds + dd * dd) - w.core - WHIRLPOOLS.avoid - q.clearance);
+      }
+      for (const a of avoid) {
+        const ds = a.s - s, dd = a.d - d;
+        room = Math.min(room, Math.sqrt(ds * ds + dd * dd) - a.r - q.clearance);
       }
       for (const m of dams) {
         // From the island's dam-side edge (or the centreline, above the head) toward the dam's bank, the channel is shut.

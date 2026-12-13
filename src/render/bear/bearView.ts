@@ -9,7 +9,7 @@
 //
 // The object tree: object (the feet, turned to the facing) > body (lean, bank, the float, the squash, all about the
 // feet) > model (the glTF scene, turned by pi: the model faces +z, the sim's yaw 0 faces -z).
-import { type Bone, type Color, Euler, Group, type Matrix4, type Quaternion, SkinnedMesh, Vector3 } from 'three';
+import { type Bone, type BufferGeometry, type Color, Euler, Group, Matrix4, type Object3D, type Quaternion, SkinnedMesh, Vector3 } from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { DT } from '../../sim/core/time.ts';
 import { BearAnimator, type BearFrame } from './animator.ts';
@@ -50,14 +50,17 @@ export class BearView {
   private readonly v = new Vector3();
   private readonly euler = new Euler();
 
-  /** Loads the bear once per url (later views share it) and makes a view of it. */
-  static async load(url: string, tint?: Color): Promise<BearView> {
+  /**
+   * Loads the bear once per url (later views share it) and makes a view of it: its helmet in `tint`, and its fur
+   * scaled by `fur` (another bear: the rival courier, the trader, the toll keeper).
+   */
+  static async load(url: string, tint?: Color, fur?: Color): Promise<BearView> {
     let model = shared.get(url);
     if (!model) {
       model = loadBear(url);
       shared.set(url, model);
     }
-    return new BearView(await model, tint);
+    return new BearView(await model, tint, fur);
   }
 
   /** Frees the loaded models' geometry, once no view is left. */
@@ -66,7 +69,7 @@ export class BearView {
     shared.clear();
   }
 
-  constructor(source: BearModel, tint?: Color) {
+  constructor(source: BearModel, tint?: Color, fur?: Color) {
     this.model = cloneSkinned(source.scene) as Group;
     this.model.rotation.y = Math.PI;
     let mesh: SkinnedMesh | undefined;
@@ -74,7 +77,7 @@ export class BearView {
       if (o instanceof SkinnedMesh) mesh = o;
     });
     this.mesh = mesh!;
-    this.material = bearMaterial(tint ?? HELMET_DEFAULT);
+    this.material = bearMaterial(tint ?? HELMET_DEFAULT, fur);
     this.mesh.material = this.material;
     this.mesh.castShadow = true;
     // The clips move the body far from the bind pose's bounds (a climb rises 1.5 m): never cull it.
@@ -89,6 +92,16 @@ export class BearView {
   /** The helmet's colour. */
   setTint(color: Color): void {
     this.material.tint.copy(color);
+  }
+
+  /**
+   * Puts `hat` on the bear's head (another bear's straw hat or cap, over the helmet): it rides the head bone. Build it
+   * in metres standing on the helmet's rim, its axis through the helmet's crown, +y up and +z the way the bear faces.
+   */
+  wear(hat: Object3D): void {
+    hat.matrixAutoUpdate = false;
+    hat.matrix.copy(hatFrame(this.mesh));
+    this.bones.Head.add(hat);
   }
 
   /** Call after every sim tick with that tick's bear, so a frame that ran several ticks misses none of their events.
@@ -204,4 +217,44 @@ export class BearView {
     this.material.dispose();
     this.mesh.skeleton.dispose();
   }
+}
+
+const hatFrames = new WeakMap<BufferGeometry, Matrix4>();
+
+/**
+ * Where a hat sits in the head bone's frame, found from the helmet's shell (vertex alpha 0) in the bind pose, so it
+ * follows the model: the shell's rim height, and the middle of its upper half (the visor juts forward lower down).
+ * The rig's bones carry no scale (bear.glb's quantising scale is in the inverse bind matrices), so it is in metres.
+ */
+function hatFrame(mesh: SkinnedMesh): Matrix4 {
+  const known = hatFrames.get(mesh.geometry);
+  if (known) return known;
+  const skeleton = mesh.skeleton;
+  const head = skeleton.bones.findIndex((b) => b.name === 'Head');
+  const toHead = new Matrix4().multiplyMatrices(skeleton.boneInverses[head], mesh.bindMatrix);
+  const pos = mesh.geometry.getAttribute('position');
+  const color = mesh.geometry.getAttribute('color');
+  const p = new Vector3();
+  let low = Infinity, high = -Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    if (color.getW(i) >= 0.5) continue;
+    p.fromBufferAttribute(pos, i).applyMatrix4(mesh.bindMatrix);
+    low = Math.min(low, p.y);
+    high = Math.max(high, p.y);
+  }
+  const min = new Vector3(Infinity, 0, Infinity), max = new Vector3(-Infinity, 0, -Infinity);
+  for (let i = 0; i < pos.count; i++) {
+    if (color.getW(i) >= 0.5) continue;
+    p.fromBufferAttribute(pos, i).applyMatrix4(mesh.bindMatrix);
+    if (p.y < (low + high) / 2) continue;
+    min.min(p);
+    max.max(p);
+  }
+  const origin = new Vector3((min.x + max.x) / 2, low, (min.z + max.z) / 2).applyMatrix4(toHead);
+  const up = new Vector3(0, 1, 0).transformDirection(toHead);
+  const forward = new Vector3(0, 0, 1).transformDirection(toHead);
+  const side = new Vector3().crossVectors(up, forward);
+  const frame = new Matrix4().makeBasis(side, up, forward).setPosition(origin);
+  hatFrames.set(mesh.geometry, frame);
+  return frame;
 }

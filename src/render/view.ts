@@ -12,6 +12,7 @@ import { BearView } from './bear/bearView.ts';
 import { BiomeLooks } from './biomes.ts';
 import { CameraRig } from './camera.ts';
 import { CargoView } from './cargo.ts';
+import { EncountersView } from './encounters/view.ts';
 import { Impacts } from './fx/impacts.ts';
 import { Splinters } from './fx/splinters.ts';
 import { SprayView } from './fx/spray.ts';
@@ -77,6 +78,8 @@ export class View {
   /** The lanterns' light at night (src/render/lanterns.ts). */
   private readonly lanterns: Lanterns;
   private readonly cargo = new CargoView();
+  /** The otters, crates, toll booth, trader's raft and rival courier (src/render/encounters). */
+  private readonly encounters: EncountersView;
   /** Rain, fog banks, wind and lightning, from the snapshots' weather. */
   private readonly weather: WeatherView;
   /** The rigged bear (src/render/bear), once its model has loaded. */
@@ -135,9 +138,10 @@ export class View {
     this.sky = new SkyRig(this.renderer, this.scene, quality);
     this.waterTextures = new WaterTextures(quality);
     this.ripples = quality.ripples > 0 ? new RippleSim(quality.ripples) : null;
+    this.encounters = new EncountersView(bearModel, quality.tier === 'phone');
     this.weather = new WeatherView(quality);
     this.lanterns = new Lanterns(quality, this.raft.lanternGlass);
-    this.scene.add(this.raft.group, this.raft.loose, this.cargo.group, this.weather.rain.mesh);
+    this.scene.add(this.raft.group, this.raft.loose, this.cargo.group, this.encounters.group, this.weather.rain.mesh);
     this.ready = BearView.load(bearModel).then((bear) => {
       if (this.disposed) {
         bear.dispose();
@@ -173,6 +177,7 @@ export class View {
     const q = this.quality;
     this.props = new PropsView(river, this.terrain.ground, { trees: q.trees, rocks: q.rocks, grass: q.grass, reach: q.propReach, lean: q.leanProps }, this.terrain.textures);
     this.rig.setWorld(river, this.terrain.ground);
+    this.encounters.setRiver(river, this.terrain.ground);
     this.spray = new SprayView(river, this.quality.spray, this.quality.spray / 900, this.waterTextures.foam);
     this.splinters = new Splinters(river, this.quality.splinters);
     this.impacts = new Impacts(river, this.spray, this.splinters);
@@ -200,6 +205,7 @@ export class View {
     this.water = this.terrain = this.props = this.spray = null;
     this.splinters = null;
     this.impacts = null;
+    this.encounters.setRiver(null, null);
   }
 
   setTime(hours: number): void {
@@ -296,6 +302,7 @@ export class View {
       this.rig.still = rate === 0;
       this.rig.update(this.target, yaw, aspect, prev, next, a);
     }
+    this.encounters.set(prev, next, a, dt, time, this.rig.camera.position);
     // The wakes step on game time, so a paused game holds them still and a sped-up one runs them faster.
     const gameDt = MathUtils.clamp(time - this.lastTime, 0, 0.1);
     this.lastTime = time;
@@ -468,6 +475,7 @@ export class View {
     this.raft.dispose();
     this.lanterns.dispose();
     this.cargo.dispose();
+    this.encounters.dispose();
     this.weather.dispose();
     this.disposed = true;
     this.bear?.dispose();

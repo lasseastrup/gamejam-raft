@@ -159,7 +159,9 @@ function deliveries(run: RunSummary): HTMLDivElement {
 }
 
 /** The stamp lines' words for one (sim/post/stamps.ts names them for many). */
-const ONE: Record<string, string> = { deliveries: 'delivery', 'basket throws': 'basket throw', 'stretches passed': 'stretch passed' };
+const ONE: Record<string, string> = {
+  deliveries: 'delivery', 'basket throws': 'basket throw', 'otters given a lift': 'otter given a lift', 'stretches passed': 'stretch passed',
+};
 
 function stampsHtml(run: RunSummary, save: SaveStore | null): string {
   const lines = run.stamps.lines.filter((l) => l.stamps > 0)
