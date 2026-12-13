@@ -45,13 +45,14 @@ import { postOffice } from './office.ts';
  * to put it, it puts it down wherever it faces on the deck. Tied up, it spends at most `catchTicks` ticks catching
  * loose chickens, Grabbing once one is within `catchIn` of LIVE.catch; it heaves a heavy package onto a dock whose
  * deck is within `heaveIn` of CARRY.putUpReach. On the boards it weighs a perishable's pay by `spoilWeight` (it loses
- * some on the way).
+ * some on the way). On its way back to the tiller it goes round the packages till it is within `tillerIn` m of the
+ * grip; walled in by them, so that it has not moved for `walled` ticks, it hops over them, every `hopEvery` ticks.
  */
 const COURIER = {
   gap: 1, mooringGap: 0.2, approach: 45, pull: 0.4, finalIn: 15, leave: 18, leavePost: 5, pass: 7, passMoor: 3,
   near: 2.2, far: 7.5, farMoored: 9, deckIn: 0.8, facing: 10, nudge: 0.12, wind: 4, follow: 20, settle: 100,
   grabMargin: 0.1, coneMargin: 15, wrongGrabs: 8, mooredTicks: 1500, postTicks: 100, edgeStick: 0.3, squeeze: 0.42, aimDown: 15, tidyTries: 6, tidyTicks: 750, spare: 20, stall: 6, back: 12, stowTicks: 400,
-  catchTicks: 750, catchIn: 0.7, heaveIn: 0.85, spoilWeight: 0.6,
+  catchTicks: 750, catchIn: 0.7, heaveIn: 0.85, spoilWeight: 0.6, tillerIn: 0.8, walled: 100, hopEvery: 30,
   boons: [
     'tar', 'beaver', 'oar', 'strong', 'basket', 'eagle', 'sticky', 'honey', 'double', 'hens', 'feather', 'back',
     'pockets', 'lucky', 'icebox', 'tip', 'lane', 'postmark', 'thrifty', 'knots', 'wax',
@@ -101,6 +102,10 @@ export function courier(): Bot {
   let byPost = 0;
   /** Docks too far off the moored raft to heave a heavy package onto. */
   const noHeave = new Set<number>();
+  /** On its way back to the tiller: where it last made headway, the tick it did, and the last tick it was on its way. */
+  let headway = { x: 0, z: 0 };
+  let headwayTick = -1;
+  let backTick = -1;
   /** What it is trying to put down (package id or -2), and since when. */
   let stowFor = -1;
   let stowTick = -1;
@@ -224,7 +229,7 @@ export function courier(): Bot {
   function carryOn(obs: Observation, t: Target | null): InputFrame {
     held = 0;
     if (obs.bear.carrying) return stow(obs);
-    if (!obs.bear.steering) return toTiller(obs);
+    if (!obs.bear.steering) return backToTiller(obs);
     if (!t) return helm.steer(obs, null);
     // The last stretch in to tie up: straight for the jetty's tip.
     const d = t.dock;
@@ -469,6 +474,28 @@ export function courier(): Bot {
     const reach = Math.sqrt((c.x - bear.wx) * (c.x - bear.wx) + (c.z - bear.wz) * (c.z - bear.wz));
     if (reach < LIVE.catch * COURIER.catchIn) return tap(obs, BTN.GRAB);
     return goTo(obs, c.deck!, LIVE.catch * COURIER.catchIn * 0.7) ?? walkTo(obs, c.deck!.x, c.deck!.z, 0.4);
+  }
+
+  /**
+   * Back to the tiller from about the deck: round the packages in the way (a straight walk pushes against the first for
+   * ever), and over them with a hop when they wall it in, as a crate of chickens and a stove across the bow can.
+   */
+  function backToTiller(obs: Observation): InputFrame {
+    const bear = obs.bear;
+    if (!bear.onRaft || bear.state !== 'ground' || bear.nearTiller) {
+      headwayTick = -1;
+      return toTiller(obs);
+    }
+    // A new trip back starts its count afresh.
+    if (headwayTick < 0 || obs.tick - backTick > 1 || dist(headway, bear) > 0.15) {
+      headway = { x: bear.x, z: bear.z };
+      headwayTick = obs.tick;
+    }
+    backTick = obs.tick;
+    const go = goTo(obs, obs.tiller, COURIER.tillerIn) ?? toTiller(obs);
+    const still = obs.tick - headwayTick;
+    if (still > COURIER.walled && still % COURIER.hopEvery === 0) return { ...go, buttons: go.buttons | BTN.JUMP };
+    return go;
   }
 
   /** Walks the deck toward `spot` round what is in the way; null once within `within` m of it. */
