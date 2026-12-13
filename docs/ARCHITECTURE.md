@@ -54,14 +54,17 @@ src/sim/                        pure TypeScript: no DOM, no three.js; runs in No
   encounters/                   what the run meets on the way (M5): where each goes (place.ts), treasure crates,
                                 otters (a stranded one, a family of thieves), the rival courier, and the toll and
                                 the trader's raft (encounters.ts)
+  weather/                      the run's weather, planned from the seed and worked out each tick (sky, wind, rain,
+                                fog banks, the dusk storm's lightning, the forecast); wind.ts: the wind's push
   post/                         the run's loop: phases, the clock, contracts and deliveries, mooring, the boards
                                 (contracts, shop, boons), stamps and unlocks
   rules/                        every gameplay number
   scenarios/                    named starting situations
   bots/                         players that press the same InputFrame a person does
   sim.ts, input.ts, observe.ts, replay.ts
-src/render/                     three.js: view, quality, look, sky and night, camera, layers, terrain and ground, props and
-                                docks, raft, cargo; water/, post/, fx/; bear/ (M2); encounters/ (M5)
+src/render/                     three.js: view, quality, look, sky and night, camera, layers, terrain and ground, props
+                                and docks, raft, cargo; water/, post/, fx/, weather/ (M5); bear/ (M2);
+                                encounters/ (M5)
 src/game/                       the browser: the loop, input (keyboard, gamepad, touch) and its bindings, the
                                 window.__game test API, URL parameters, the save, the app (title, menus, records,
                                 sound around the run), installing
@@ -69,7 +72,8 @@ src/ui/                         HUD, title, Settings, loading screen, menu navig
                                 the run's boards, ledger and summary (screens.ts and its parts, answer.ts for what
                                 a pick came to), the stamp book (stampbook.ts), stamps and unlocks on the save
                                 (stamps.ts), style.css, art.ts (the interface's SVG drawings)
-src/audio/                      the sound engine, the made sounds, the river's layers, the cues from the run
+src/audio/                      the sound engine, the made sounds, the river's and the weather's layers, the cues
+                                from the run
 dev/                            a page per part: water, bear, raft, river, hud
 tools/                          sim, balance, playtest, perf, session and rp, shots, smoke, checks, check
 ```
@@ -145,12 +149,22 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   pays at the harbour, else swims off). It reaches the rest through a small host and the post: `Post.gain` and
   `Post.charge` (crates, fares, the toll, the race's bonus), `Post.setTrader` (the trader's board, its swap and
   goods), `Post.raceAt` (a landing the rival won offers a contract fewer), `Cargo.take(id, …, 'otter')` (a theft),
-  and `BearWorld.crates` (Grab opens a crate). A crate is a dynamic body like a loose piece; the trader's raft is a
+  and `BearWorld.crates` (Grab opens a crate). A crate is a dynamic body like a loose piece (small and low in the water, it feels no wind); the trader's raft is a
   fixed block like a jetty, and `Observation.encounters.avoid` tells the bots' lines to keep off it
   (`river/lines.ts LineQuery.avoid`); the otters and the rival courier are kinematic and have no colliders at all,
   so nothing they do can push the raft (the rival passes through it). A run with none hashes as before.
   `Snapshot.encounters` holds the fixed things (the same array all run), crates, otters, the other bears, the rival's
   raft, the toll and the race's legs; `Observation.encounters` the same for bots, in the river's frame.
+- **The weather** (`src/sim/weather/`, numbers in `rules/weather.ts`, GAME-DESIGN §7). `planWeather` draws the
+  run's weather when it starts: per stretch of a generated river (sky, wind, a rain squall, a fog bank), the dusk
+  storm's hour, and the gusts' swells, each stretch from its own stream (`run:weather:<k>`), so the weather moves
+  nothing else and one stretch's draw never shifts another's. Lightning has its own stream (`run:lightning`). A
+  hand-made river is calm. `SimOptions.weather` (a name in `WEATHER_PRESETS`, recorded as `Replay.weather`) holds
+  one weather for the whole run instead. Each tick, before physics, `Weather.step(tick, raftS, hour)` works out the
+  weather at the raft: sky, rain, storm, the wind (m/s in the world, steady and gust), how wet the world is, fog,
+  the last strike (tick, distance, bearing as a yaw), and the next stretch's forecast. The wind pushes the raft,
+  what floats and what rides on it (§4); rain soaks the packages no net covers (`Cargo.rainOn`). The rest is for
+  the look and the sound: `Snapshot.weather` and `Observation.weather` (`WeatherSnapshot`, the same in both).
 - **The view's yaw lives in the sim.** The stick is camera-relative ("up the screen" is "away from the camera"), so
   the camera's heading is part of what an input means. The sim turns its `viewYaw` toward the chord from the
   centreline at the raft to the centreline 35 m + 4 s × speed further down, with a critically damped spring capped
@@ -221,6 +235,12 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
 - **What rides on the raft** weighs on it physically: the bear is extra mass at its feet, and its steps are
   impulses at its feet ([BEAR §4](BEAR.md#4-the-controller)). Ballast in a scenario is a collider of its own mass on
   the deck.
+- **The wind** (`weather/wind.ts`, M5) pushes as the water's form drag does, on the air's speed past each thing:
+  the sides of the hull's cells above the surface (pressure on the face it meets, suction on the one it leaves,
+  `AIR`), and what stands on the deck as blunt loads (`AirLoad`: the packages, the bear with `BEAR_WINDAGE`; a sail
+  will be one too). `Windage.apply` adds the force where it acts, after the water's forces each tick, so a raft
+  stacked at one end turns in the wind. Pieces afloat take it on their own sides, and packages in the water drift
+  with it (`packageWind`).
 - **The bear** (`src/sim/bear/`) is a parentless capsule moved by Rapier's character controller. The capsule takes
   part in no contacts (its own collision group, filtering everything out); the controller and the bear's probes meet
   the raft, pieces, cargo and the fixed world. It ticks right after
@@ -507,9 +527,27 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
 - **Effects** (`render/fx/spray.ts`): spray and mist particles simulated on the CPU with the renderer's own seeded
   random numbers (never the sim's streams), drawn as one instanced mesh on `LAYER_FX`, soft against the water and
   the scene's depth.
+- **Weather** (`render/weather/`, M5; [LOOK §3](LOOK.md#3-light-sky-and-air)). `WeatherView` reads
+  `Snapshot.weather` from the last two ticks each frame (`read`), then hands each part to what draws it:
+  - `sky.ts`: the grey deck and the storm patched into Sky.js's shader, and their light worked out on the CPU in
+    `SkyRig` (`setWeather`, quantized in 20 steps because each change re-bakes the environment); lightning goes
+    through `SkyRig.setFlash`, which lights the sky, the haze and the hemisphere light for a moment without a bake;
+    under a closed deck `SkyRig.shadows` fades the sun's shadows out, and the water's glitter with them
+    (`WaterLight.shadows`), and `PostFrame.shadows` skips their map. At night the same share dims the moon (it is
+    `SkyRig.sun` then), and `NightSky.set` takes how much of the night sky's blue shows past the deck and how much
+    of the moon's disc, its stars fading with any cloud;
+  - `rain.ts`: the streaks, one instanced mesh on `LAYER_FX` in a box that travels with the camera (`Quality.rain`
+    drops per tier); the rings are drop dents in the ripple field's own wave step (`water/ripples.ts`);
+  - `wet.ts`: one uniform the ground's and the rocks' materials share (darker, glossier);
+  - `fog.ts`: the fog banks as a row of Gaussian puffs along the centreline, integrated in closed form in the
+    composite (`PostFrame.fogBlobs`), and the rain's shorter haze through `PostFrame.fogNear`/`fogFar`;
+  - the wind to the plants' sway and lean (`PropsView.update`) and to the spray (`SprayView.setWind`).
+
+  Like `BiomeLooks`, it reads `LOOK` (the `Weather` group) at use time and never writes it.
 - **Debug and measurement:** `View.setTiming(true)` turns the GPU timer on; `View.metrics()` gives per-pass and
-  per-frame GPU milliseconds, the render's CPU time per frame, draw calls and triangles; `View.parity()` runs the
-  parity check; the game's `?debug=render` and the water lab show them.
+  per-frame GPU milliseconds, the render's CPU time per frame, draw calls and triangles (counted from the end of one
+  frame to the end of the next, so a sky bake asked for between frames counts in the frame it holds up);
+  `View.parity()` runs the parity check; the game's `?debug=render` and the water lab show them.
 
 ## 7. Save data, UI and audio
 
@@ -546,8 +584,10 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   of the press: the coin once the snapshot shows the thing bought, a click for a contract taken or a boon picked, back
   for a contract put back, and for a refusal the back sound, the row's shake and the sim's reason on the board for
   3.5 s (from its `bought` and `contract` events; where an event gives none, the offer's price, the coins and `take`
-  say why). Rows the sim would refuse stay pressable, faded, so it can say why. The ledger in the corner shows the
-  clock, the coins and what is owed where. The end card carries `summaryBlock(run, save, openStamps)`
+  say why). Rows the sim would refuse stay pressable, faded, so it can say why. A landing's counter gives the next
+  stretch's forecast from `Snapshot.weather.ahead` (`ui/weather.ts` `forecastText`), and the HUD the wind beside the
+  speed (`windGauge`: the wind turned to the screen by `viewYaw`). The ledger in the corner shows the clock, the
+  coins and what is owed where. The end card carries `summaryBlock(run, save, openStamps)`
   (`Hud.endExtra`): the stamps the run earned and, on the player's own run (`save` given), the stamps to spend, the
   next unlock and a button to the stamp book (`openStamps`), then the river strip, the deliveries and the failures; it
   buys nothing. `StampBook` (off the title and the postcard) lists every unlock and buys them; `ui/stamps.ts` banks a
@@ -565,12 +605,14 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   the phone tier, 24 elsewhere) and a minimum gap per sound. The river (`river.ts`) is three looping noises through
   filters in layers (calm, current, rapids, falls) whose levels follow the field ten times a second: the water's speed
   at the raft, the roughest water within a few tens of metres up and down stream, the nearest fall's drop and
-  distance, panned. The cues (`cues.ts`) read each tick's sim and bear events and the snapshots (footsteps from the
-  bear's stride, creaks from the raft rocking under load, splashdowns from falls, the coin on a delivery) through
-  `Game.onTick`; ticks in a burst (a tool stepping) make no sound. The menus' sounds come from `MenuNav` and from the
-  screens once a press has done its work (the board's answer, the stamp book's stamp); the postcard rings the coin as
-  its stamps land (`STAMPS_LAND_MS`, 560 ms after it shows, on the player's own run when it earned any). The sim
-  never makes a sound.
+  distance, panned. The weather (`weather.ts`, M5) adds rain and wind on the water's bus (two filtered loops each, one
+  on phones), following `Snapshot.weather` the same way, and thunder from the bank for each new strike, delayed by its
+  distance over the speed of sound. The cues (`cues.ts`) read each tick's sim and bear events and the snapshots
+  (footsteps from the bear's stride, creaks from the raft rocking under load, splashdowns from falls, the coin on a
+  delivery) through `Game.onTick`; ticks in a burst (a tool stepping) make no sound. The menus' sounds come from
+  `MenuNav` and from the screens once a press has done its work (the board's answer, the stamp book's stamp); the
+  postcard rings the coin as its stamps land (`STAMPS_LAND_MS`, 560 ms after it shows, on the player's own run when
+  it earned any). The sim never makes a sound.
 - **Loading** (`src/ui/loading.ts`). `#loading` in `index.html` shows before any script; the boot names its
   stages on it and waits for whatever the first frame needs: wrap such a promise (a model) in `track()`. It
   returns as a veil while a new river is carved. A failed boot writes "Something went wrong: ..." into it.

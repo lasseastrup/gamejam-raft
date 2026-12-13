@@ -1,8 +1,8 @@
 // The heads-up display (docs/LOOK.md §9): the river strip (the run's stretches, docks, landings, falls and the
-// harbour, with the bear's raft moving along it), the distance and speed, a hint for what the controls do now, the
-// pause and sound buttons, the pause card and the end-of-run postcard, plus the debug panel with ?debug. Plain DOM
-// over the canvas; it reads observations and never touches the sim. The cards are screens for the menu navigation
-// (nav.ts), so a gamepad, the keyboard or a finger can work them.
+// harbour, with the bear's raft moving along it), the distance and speed with the wind beside them, a hint for what
+// the controls do now, the pause and sound buttons, the pause card and the end-of-run postcard, plus the debug panel
+// with ?debug. Plain DOM over the canvas; it reads observations and never touches the sim. The cards are screens for
+// the menu navigation (nav.ts), so a gamepad, the keyboard or a finger can work them.
 import type { Observation } from '../sim/observe.ts';
 import type { Outcome } from '../sim/sim.ts';
 import type { Action } from '../game/bindings.ts';
@@ -11,6 +11,7 @@ import { BEAR, ICONS, MARKS, POSTMARK } from './art.ts';
 import { type Course, courseOf, type RunInfo } from './course.ts';
 import type { MenuNav, Screen } from './nav.ts';
 import { Toasts } from './toasts.ts';
+import { windGauge } from './weather.ts';
 
 type Tone = 'good' | 'meh' | 'bad';
 
@@ -69,6 +70,13 @@ export class Hud {
   private readonly fill: HTMLDivElement;
   private readonly raft: HTMLDivElement;
   private readonly label: HTMLDivElement;
+  private readonly labelMain: HTMLSpanElement;
+  private readonly wind: HTMLSpanElement;
+  private readonly windArrow: HTMLSpanElement;
+  private readonly windText: HTMLSpanElement;
+  private windShown = '';
+  /** The arrow's turn (degrees), kept unwrapped so it turns the short way round. */
+  private windDeg = 0;
   private readonly hint: HTMLDivElement;
   /** What the encounters did: a crate's coins, a toll, an otter's fare, a theft, the race. */
   private readonly toasts = new Toasts();
@@ -102,6 +110,15 @@ export class Hud {
     this.raft.innerHTML = BEAR;
     this.strip.append(this.track, this.raft);
     this.label = el('div', 'hud-label');
+    this.labelMain = el('span', 'hud-label-main');
+    // The wind beside the speed: an arrow the way it blows on the screen, how hard, and whether it holds the raft back.
+    this.wind = el('span', 'hud-wind');
+    this.wind.hidden = true;
+    this.windArrow = el('span', 'hud-wind-arrow');
+    this.windArrow.innerHTML = ICONS.arrow;
+    this.windText = el('span', 'hud-wind-text');
+    this.wind.append(this.windArrow, this.windText);
+    this.label.append(this.labelMain, this.wind);
     this.hint = el('div', 'hud-hint');
     this.hint.hidden = true;
     const buttons = el('div', 'hud-buttons');
@@ -153,7 +170,8 @@ export class Hud {
       this.raft.style.left = `${(progress * 100).toFixed(2)}%`;
     }
     const label = `<b>${Math.max(0, Math.round(obs.raft.s))} m</b> <span class="of">of ${Math.round(course.finish)}</span> · ${obs.raft.speed.toFixed(1)} m/s`;
-    if (label !== this.labelText) this.label.innerHTML = this.labelText = label;
+    if (label !== this.labelText) this.labelMain.innerHTML = this.labelText = label;
+    this.updateWind(obs);
     // A new run starts its clock again. While a board is open the controls work its screen, not the bear: no hint.
     if (obs.time < this.seenTime) this.freeAt = -1;
     this.seenTime = obs.time;
@@ -183,6 +201,25 @@ export class Hud {
       this.showEnd(this.endObs ? obs : null);
     }
     if (this.paused) this.pauseLine.textContent = `River No. ${obs.seed} · ${Math.round(obs.raft.s)} of ${Math.round(course.finish)} m`;
+  }
+
+  /** The wind gauge: hidden in a calm; its text rewritten and its arrow turned only when they change. */
+  private updateWind(obs: Observation): void {
+    const w = obs.weather ? windGauge(obs.weather.wind, obs.viewYaw) : null;
+    const show = w !== null && w.show;
+    if (this.wind.hidden === show) this.wind.hidden = !show;
+    if (!w || !show) return;
+    const text = `${w.speed} m/s <span class="hud-wind-word">${w.word}</span>`;
+    if (text !== this.windShown) {
+      this.windShown = text;
+      this.windText.innerHTML = text;
+      this.wind.classList.toggle('head', w.word === 'headwind');
+    }
+    const turn = ((w.deg - this.windDeg + 540) % 360) - 180;
+    if (Math.abs(turn) > 2) {
+      this.windDeg += turn;
+      this.windArrow.style.transform = `rotate(${this.windDeg.toFixed(0)}deg)`;
+    }
   }
 
   private setCourse(course: Course): void {

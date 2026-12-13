@@ -11,7 +11,7 @@ milestone starts or ends.
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
 | M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main; then the rigged bear in the game, every run starting at the post office with the raft built by hand, the debug menu in the game, and the playground on the real controller; the river camera and the view's yaw built, and streaming chunks measured and not needed yet (see below). Still to do: the done-when playtests with all of it together |
 | M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass; contracts, deliveries, mooring, the landing's counter (boons, shop, contracts), the summary, stamps and unlocks, and the courier bot, whose harbour rate (83 %) is above its band; the run's boards, the ledger and the postcard restyled, with the stamp book (see below) |
-| M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes; five stretches, common forks and the night, merged into main; the courier reaches the harbour on 61 %, a point above its band (see below); the events (treasure crates, a stranded otter, thieving otters, a toll bridge, a rival courier, a trader's raft) built 2026-12-13 (see below) |
+| M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes; five stretches, common forks and the night; the weather (sky, wind, squalls, fog banks and the dusk storm), on screen and in the sound, merged into main; the courier reaches the harbour on 61 %, a point above its band (see below); the events (treasure crates, a stranded otter, thieving otters, a toll bridge, a rival courier, a trader's raft) built 2026-12-13 (see below) |
 | M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play, the stamp book, a pause on the run's boards for touch (see below); a real phone still to check |
 
 After M0, M1, M2 and M3a can run at the same time, each in its own branch, because each owns its own folders:
@@ -109,7 +109,8 @@ Not done or not verified:
 - `phone` at 30 fps on a real phone: nothing here can check it. The emulated phone holds its draw-call and triangle
   budgets; the frame rate waits for the owner's phone and the Pages build. `medium` on an integrated GPU is not
   measured either.
-- Weather (`setWeather`, `?weather`) is skipped: it moves to M5 with the biomes. Dynamic resolution was not needed.
+- Weather (`setWeather`, `?weather`) was skipped: it moved to M5 and is built there. Dynamic resolution was not
+  needed.
 - Safari and Firefox are untested.
 - The textures are procedural, not the CC0 sets LOOK §4 named: nothing was downloaded. A set can replace a ground
   layer later.
@@ -525,6 +526,27 @@ it once the weather, the events and the new packages are in: the new packages' c
 loads slow it); the river invariants hold over 1,000. Two night shots (28 in all), three biome shots moved.
 SIM_VERSION 21.
 
+**Progress (2026-12-13): weather.** Every run has weather, planned from its seed stretch by stretch (GAME-DESIGN §7):
+a fair or grey sky, a steady wind up or down the river with gusts, rain squalls and fog banks, more of each further
+down, and the dusk storm with its lightning for a run still on the river after about 18:20. The wind pushes on the
+hull above the water, on what stands on the deck and on the bear: a minute's drift in a 7 m/s headwind costs the
+starter raft 13 % of its way. Rain soaks the packages no net covers. On screen (LOOK §3): a grey deck that closes over
+the sky, greys its light and takes the sun's shadows and glitter (and at night the moon's, its disc and the stars),
+rain streaks round the camera and rings on the water, the land darker and glossier when wet, fog banks lying on the
+river (thinned round the raft, so it and the next hazard always read), lightning that lights the sky toward the
+strike, and plants bent by the wind. In the sound: rain and wind, and thunder distance / 343 s after the flash. On the
+page: the wind beside the HUD's speed and the next stretch's forecast on a landing's counter. `?weather=`,
+`__game.setWeather`, the lab's weather row, `playtest --weather` and a shot's `weather` hold a preset; seven gallery
+shots show it, one of them at night. On the emulated phone with m5's lean props (seed 7, the helmsman's first 600 s, a
+sample every 10 s) clear peaks at 143 draw calls and 268 k triangles, high over the misty canyon. Under a closed deck
+the sun's shadow map is skipped, so rain peaks there at 117 calls and 217 k triangles (79 and 158 k on average) and
+the storm at 121 and 218 k; a frame that re-bakes the sky draws about 55 more (LOOK §7). Six sim tests, two for
+thunder, four for the weather view and two for the page's weather. The quick balance passes on m5's five stretches:
+the helmsman finishes 19 of 24 rivers and fails on the same five as m5's without weather, the idle bot sinks within
+stretch 2 on all of them, and the courier finishes 9 of 12. Still to come for M5: events, otters, boons, pieces and
+packages, postcards and the daily seed, and the balance over 300 rivers with every bot, which settles the bands with
+the weather in. SIM_VERSION 23.
+
 **Progress (2026-12-13): the events.** A run now meets 2–4 set pieces besides a few treasure crates
 (`src/sim/encounters/`, numbers in `src/sim/rules/encounters.ts`, GAME-DESIGN §7), placed in calm water from their own
 streams of the seed, so a river is the same with them as without. A crate adrift pays 5–15 coins to the raft that
@@ -532,14 +554,14 @@ grabs it; a stranded otter on a rock rides to the next landing for a fare and a 
 sends one out for a package that is not netted, unless the bear scares it off; a toll bridge and its keeper take
 4–8 coins; a rival courier races the raft from landing to landing (a contract fewer where it gets there first, a
 bonus where the raft does); and a trader's raft swaps the most battered cell and sells a piece or two cheap. All of
-it is in `Snapshot.encounters`, the observation and the hash (SIM_VERSION 22). The courier bot takes crates near its
+it is in `Snapshot.encounters`, the observation and the hash. The courier bot takes crates near its
 line, gives otters a lift, goes to scare thieves and ties up at a trader with a cell to swap; the helmsman and the
 idle bot ignore it all. The renderer builds the otters, crates, booth and rafts from primitives, and the other bears
 are the bear in other fur with a hat (LOOK §4); in the emulated phone near each encounter the frame stayed within 150
 draw calls and 239 k triangles. Short notes on the HUD say what each did (`src/ui/toasts.ts`), and the balance
 report counts what the encounters came to. Six scenarios (`crate`, `otter-lift`, `otter-thieves`, `toll`, `rival`,
 `trader`), 14 tests, seven gallery shots. On the restyled run screens the trader's raft has its own board: the swap
-for the most battered cell and its pieces (`dev/hud.html?state=board-trader`). Still to come for M5: weather, boons,
+for the most battered cell and its pieces (`dev/hud.html?state=board-trader`). Still to come for M5: boons,
 pieces and packages, postcards and the daily seed, and the balance over 300 rivers.
 
 ### M6: Polish

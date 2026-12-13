@@ -1,5 +1,5 @@
 // The look gallery (docs/PLAYTESTING.md §6): renders every shot in shots/shots.json through the water lab, each with
-// its own tier, river, time of day and camera, to tmp/shots/current/, and lays them out on one gallery sheet.
+// its own tier, river, weather, time of day and camera, to tmp/shots/current/, and lays them out on one gallery sheet.
 //
 //   npm run shots                         every shot, and tmp/shots/current/gallery.png
 //   npm run shots -- --only falls-noon    some of them (comma-separated)
@@ -23,6 +23,8 @@ interface Shot {
   scenario?: string;
   seed?: number;
   bot?: string;
+  /** Fixed weather by name (rules/weather.ts WEATHER_PRESETS: rain, fog, storm, headwind, ...); none for the seed's. */
+  weather?: string;
   /** Sim ticks before the picture; the last 240 are drawn, so the wakes have run. */
   ticks?: number;
   hours: number;
@@ -66,7 +68,7 @@ if (!shots.length) throw new Error(`no shots match ${only?.join(', ')}`);
 const desktop: Device = { name: 'desktop', viewport: list.desktop, deviceScaleFactor: 1 };
 
 // Shots that share a page (tier, device, river and run) are taken in one visit.
-const groupKey = (s: Shot) => [s.tier, s.device ?? 'desktop', s.scenario ?? 'lab', s.seed ?? 1, s.bot ?? '', s.ticks ?? 150].join('|');
+const groupKey = (s: Shot) => [s.tier, s.device ?? 'desktop', s.scenario ?? 'lab', s.seed ?? 1, s.bot ?? '', s.weather ?? '', s.ticks ?? 150].join('|');
 const groups = new Map<string, Shot[]>();
 for (const s of shots) {
   const k = groupKey(s);
@@ -86,6 +88,7 @@ try {
     const first = group[0];
     const q = new URLSearchParams({ quality: first.tier, scenario: first.scenario ?? 'lab', seed: String(first.seed ?? 1), ticks: '0', paused: '', panel: '0' });
     if (first.bot) q.set('bot', first.bot);
+    if (first.weather) q.set('weather', first.weather);
     const device = first.device === 'phone' ? PHONE : desktop;
     const { page, problems, close } = await openPage(launched.browser, `${server.url}dev/water.html?${q}`, device);
     await page.waitForFunction(() => (window as unknown as { __lab?: { ready: boolean } }).__lab?.ready === true, undefined, { timeout: 120000 });
@@ -116,7 +119,7 @@ try {
   const all = list.shots.filter((s) => existsSync(join(outDir, `${s.name}.png`)));
   const sheet = await launched.browser.newPage({ viewport: { width: 1920, height: 1080 } });
   const cell = (s: Shot) => `<figure><img src="data:image/png;base64,${readFileSync(join(outDir, `${s.name}.png`)).toString('base64')}">` +
-    `<figcaption><b>${s.name}</b> · ${s.tier} · ${hhmm(s.hours)}${s.note ? ` · ${s.note}` : ''}</figcaption></figure>`;
+    `<figcaption><b>${s.name}</b> · ${s.tier} · ${hhmm(s.hours)}${s.weather ? ` · ${s.weather}` : ''}${s.note ? ` · ${s.note}` : ''}</figcaption></figure>`;
   await sheet.setContent(`<html><body style="margin:0;background:#0b1a1d;color:#e7dcc2;font:14px system-ui">
     <h1 style="font-size:18px;margin:12px 16px">Rapid Post · look gallery · ${new Date().toISOString().slice(0, 10)}</h1>
     <style>main{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:0 12px 12px}figure{margin:0;background:#10262a;

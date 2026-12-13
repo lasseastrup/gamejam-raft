@@ -5,6 +5,7 @@ import type { EncountersObservation } from './encounters/encounters.ts';
 import type { PostObservation } from './post/post.ts';
 import type { Slot } from './raft/build.ts';
 import type { RiverField } from './river/field.ts';
+import type { WeatherSnapshot } from './weather/weather.ts';
 
 export interface RaftObservation {
   /** The middle of its deck (of the cells it still has), in the world. */
@@ -93,7 +94,7 @@ export interface CargoObservation {
   x: number;
   z: number;
   deck: { x: number; z: number } | null;
-  /** 1 whole, 0 broken (fragile, jolted over 4 m/s) or ruined (letters, 2 s wet). */
+  /** 1 whole, 0 broken (fragile, jolted over 4 m/s) or ruined (letters, 2 s wet or rained on unnetted too long). */
   condition: number;
   /** s it has been wet. */
   wet: number;
@@ -131,5 +132,7 @@ export interface Observation {
   post: PostObservation;
   /** What the run meets on the way: crates adrift, the otters, the toll, the rival and the trader (sim/encounters). */
   encounters: EncountersObservation;
+  /** The weather at the raft: sky, rain, the wind, fog banks near, the storm, the last lightning (sim/weather). */
+  weather: WeatherSnapshot;
   outcome: string | null;
 }

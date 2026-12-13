@@ -4,15 +4,15 @@
 //   npm run check                  typecheck, checks, tests, a quick balance run, build, smoke on the build
 //   npm run check -- --software    smoke with SwiftShader (what CI has)
 //   npm run check -- --no-smoke    skip the browser (when there is none); say so when you report
-//   npm run check -- --workers 2   the balance run on 2 threads (a machine shared with other agents)
+//   npm run check -- --workers 2   the quick balance on that many worker threads (a machine busy with other runs)
 //
 // Exits 1 if any step fails. The output of a failed step is printed again at the end.
 import { spawn } from 'node:child_process';
 import { args, ROOT } from './lib/args.ts';
 
 const opts = args(process.argv.slice(2));
-const node = process.execPath;
 const workers = opts.optional('workers');
+const node = process.execPath;
 const bin = (pkg: string, path: string) => `${ROOT}/node_modules/${pkg}/${path}`;
 
 interface Step {

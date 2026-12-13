@@ -1,7 +1,7 @@
 // Everything on screen, drawn from the sim's snapshots. The view reads the sim and never writes to it: each display
 // frame it draws between the last two snapshots by the fraction of a tick that has passed (docs/ARCHITECTURE.md §8).
 // The frame itself goes through the post pipeline (src/render/post/pipeline.ts): the world, then the water over a
-// copy of it, then the air, bloom, tone mapping and the grade.
+// copy of it, then the air, bloom, tone mapping and the grade. The weather (src/render/weather) lays over all of it.
 import {
   Color, LinearSRGBColorSpace, MathUtils, Matrix4, NoToneMapping, PCFShadowMap, Quaternion, Scene, Vector2, Vector3,
   WebGLRenderer,
@@ -26,6 +26,7 @@ import type { WaterDebug } from './water/material.ts';
 import { checkParity, type ParityResult } from './water/parity.ts';
 import { RippleSim } from './water/ripples.ts';
 import { Wakes } from './water/wakes.ts';
+import { WeatherView } from './weather/index.ts';
 
 export interface ViewMetrics {
   tier: string;
@@ -72,6 +73,8 @@ export class View {
   private readonly cargo = new CargoView();
   /** The otters, crates, toll booth, trader's raft and rival courier (src/render/encounters). */
   private readonly encounters: EncountersView;
+  /** Rain, fog banks, wind and lightning, from the snapshots' weather. */
+  private readonly weather: WeatherView;
   /** The rigged bear (src/render/bear), once its model has loaded. */
   private bear: BearView | null = null;
   /** Resolves once the bear is loaded and in the scene: pages wait for it before they call themselves ready. */
@@ -129,7 +132,8 @@ export class View {
     this.waterTextures = new WaterTextures(quality);
     this.ripples = quality.ripples > 0 ? new RippleSim(quality.ripples) : null;
     this.encounters = new EncountersView(bearModel, quality.tier === 'phone');
-    this.scene.add(this.raft.group, this.raft.loose, this.cargo.group, this.encounters.group);
+    this.weather = new WeatherView(quality);
+    this.scene.add(this.raft.group, this.raft.loose, this.cargo.group, this.encounters.group, this.weather.rain.mesh);
     this.ready = BearView.load(bearModel).then((bear) => {
       if (this.disposed) {
         bear.dispose();
@@ -145,6 +149,7 @@ export class View {
       exposure: 0.1, toneMap: 0, bloom: 0, bloomThreshold: 1, ao: 0, vignette: 0, fogColor: new Color(),
       sunColor: new Color(), sunDir: new Vector3(0, 1, 0), fogNear: 70, fogFar: 950, mist: 0, mistHeight: 9,
       mistBase: 0, sunGlow: 0, grade: { saturation: 1, contrast: 0, warmth: 0, shadowTint: 0 },
+      fogBlobs: [], fogCount: 0, fogBankColor: new Color(), shadows: true,
     };
     this.resize();
   }
@@ -230,8 +235,8 @@ export class View {
   /** Draws the world `alpha` of the way from `prev` to `next`. `time` is seconds of game time, for the water's motion. */
   render(prev: Snapshot, next: Snapshot, alpha: number, dt: number, time: number): void {
     const started = performance.now();
-    this.renderer.info.reset();
     const a = MathUtils.clamp(alpha, 0, 1);
+    this.weather.read(prev, next, a);
     const pa = prev.raft.p, pb = next.raft.p;
     this.p.set(pa[0] + (pb[0] - pa[0]) * a, pa[1] + (pb[1] - pa[1]) * a, pa[2] + (pb[2] - pa[2]) * a);
     this.q.fromArray(prev.raft.q).slerp(this.q2.fromArray(next.raft.q), a);
@@ -273,9 +278,10 @@ export class View {
     this.lastTime = time;
     if (this.water && this.river) {
       const sources = this.wakes.collect(this.river, prev, next, a, this.p.x, this.p.z, this.raft.bladeWorld(this.blade), gameDt);
-      this.water.stepRipples(this.renderer, this.p.x, this.p.z, surface, gameDt, sources);
+      this.water.stepRipples(this.renderer, this.p.x, this.p.z, surface, gameDt, sources, this.weather.rainNow);
     }
     const eye = this.rig.camera.position;
+    this.spray?.setWind(this.weather.wind.x, this.weather.wind.z);
     if (this.spray && eye.distanceTo(this.lastEye) > 40) this.spray.prewarm(eye.x, eye.z);
     this.lastEye.copy(eye);
     this.spray?.step(gameDt, eye.x, eye.z);
@@ -343,10 +349,13 @@ export class View {
     camera.updateMatrixWorld();
     // A new biome's water, air and grade: the sky re-reads the look when they change.
     if (this.biomeLooks?.update(this.rig.focus)) this.sky.setTime(this.sky.hours);
+    // The weather's sky: a new step of grey re-bakes the light; lightning only lights it.
+    this.weather.lightSky(this.sky);
     this.sky.follow(this.rig.focus, time);
     const water = this.water;
     water?.update(time, this.sky);
-    this.props?.update(time);
+    const sway = this.weather.sway();
+    this.props?.update(time, sway.strength, sway.x, sway.z);
     this.props?.setFade(this.freeFocus ? 0 : this.rig.fadeDistance);
     this.props?.setSight(this.freeFocus ? null : this.rig.sight);
     this.props?.cull(camera.position.x, camera.position.z);
@@ -374,12 +383,17 @@ export class View {
     post.grade.contrast = LOOK.contrast;
     post.grade.warmth = LOOK.warmth + LOOK.nightWarmth * night;
     post.grade.shadowTint = LOOK.shadowTint;
+    this.weather.dress(camera, this.sky, this.river, this.rig.focus, post, this.size.y, time);
+    post.shadows = this.sky.shadows > 0;
     const spray = this.spray, sky = this.sky;
     this.pipeline.render(this.scene, camera, post, (copy, size) => {
       water?.setFrame(copy, size, camera);
       spray?.update(sky.sunDir, sky.sunLight, sky.skyLight, copy, size);
     });
     this.lastInfo = { calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles };
+    // Counted from the end of one frame to the end of the next, not from the start of render: a sky bake asked for in
+    // between (Game.frame moves the sky to the run's clock just before it renders) holds up this frame, so it counts.
+    this.renderer.info.reset();
   }
 
   resize(): void {
@@ -426,6 +440,7 @@ export class View {
     this.raft.dispose();
     this.cargo.dispose();
     this.encounters.dispose();
+    this.weather.dispose();
     this.disposed = true;
     this.bear?.dispose();
     this.bear = null;
