@@ -207,8 +207,50 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
 - **GPU timings** per pass (`post/timer.ts`, `EXT_disjoint_timer_query_webgl2`), in the lab's panel, the game's
   `?debug=render` and `metrics().gpuMs`. On high at 1080p: opaque about 0.6 ms, ambient occlusion 0.8, the water
   0.6–1.0, everything else together 0.3 (see §7).
-- **Not built:** the moon and night, light shafts, weather (`setWeather`, `?weather`: skipped in M1; rain, overcast
-  and fog banks come with M5's weather) and dynamic resolution (the budgets hold without it).
+- **Not built:** the moon and night, light shafts and dynamic resolution (the budgets hold without it). Weather,
+  skipped in M1, came with M5 (below).
+
+**What M5's weather built** (`src/render/weather/`, 2026-12-12). All of it is read from `Snapshot.weather` between
+the last two ticks ([GAME-DESIGN §7](GAME-DESIGN.md#7-roguelike-different-every-run-better-every-run) has the
+weather itself) and laid over whatever the biome set. The numbers are the `Weather` group in `look.ts` and each
+file's own constants:
+
+- **The grey deck** (`weather/sky.ts`). A fair sky gathers cloud: Sky.js's coverage goes up to 0.8 of the way to
+  full, and its density from 0.5 to 0.95. From 0.35 grey a deck closes over it, drawn in Sky.js's shader from its
+  own cloud noise flattened onto a plane overhead: 1.25 times its mean radiance at the zenith and 0.8 at the
+  horizon, cool, and darker underneath in the storm. The CPU works out the same deck's light, so the haze, the
+  ambient light and the bake agree with what the player sees:
+  - under a closed deck the sun keeps 5 % of its light (`overcastSun`), and its disc is gone by a third grey;
+  - level ground gets 34 % of a clear day's light (`overcastLight`), and 16 % in the storm (`stormLight`);
+  - the grey keeps a quarter of the clear light's hue, so a grey dusk is still a dusk;
+  - the exposure stays the clear day's, so a grey day reads grey instead of brightened back.
+
+  The sky's values move in 20 steps and hold a step until well past it, so the environment is re-baked a few times
+  as a squall comes on, never every frame.
+- **Rain** (`weather/rain.ts`): streaks instanced through a box 30 m wide and 22 m tall that travels with the camera,
+  11 m ahead of it, wrapped in the vertex shader. There are 7000 on high, 4500 on medium and 1800 on phones, fewer in
+  lighter rain. They fall at 8.5 m/s, slanted by the wind and blurred over 55 ms, 1.2 cm wide (or a pixel and a half
+  further off, fading instead of thinning) and lit by the sky's light. One draw call on `LAYER_FX`. In a downpour the
+  haze starts at half its distance and swallows the view at 20 % of a dry day's (`rainHaze`).
+- **Rings on the water.** The ripple field's wave step dents the surface where a drop lands: 1.6 drops per m² a
+  second in a downpour, one at a time in each metre-square cell, each 15 cm across or a texel and a half, whichever
+  is wider. They thin out toward the field's edge, so the rings fade into the water beyond it (`rainRings` scales
+  them).
+- **The wet** (`weather/wet.ts`): one uniform that the ground's and the rocks' materials share. Soaked (20 s of
+  hard rain; 150 s to dry), the land darkens to 62 % (`wetDark`) and its roughness drops toward 0.6 (`wetGloss`);
+  glossier read as frost on the grass.
+- **Fog banks** (`weather/fog.ts`, drawn in the composite). Each bank is a row of Gaussian puffs on the river's
+  centreline, one every 20 m, 15 m across and 12 m tall, their middles 2 m above the water. The composite takes
+  their density along every pixel's ray in closed form (an erf, no marching), sky pixels too, and fades toward the
+  bank's colour, a pale, slightly cool version of the haze. A thick bank's heart takes 0.022 per metre
+  (`fogBank`): looking down the river through a 170 m bank, 2 % of what lies past it shows; across one, 44 %.
+  Within 40 m of the raft it thins by up to 55 %, so inside a bank the bear, the raft and the next hazard still
+  read. At most 24 puffs are drawn, the camera's nearest.
+- **Lightning.** A strike flashes in three strokes over a third of a second (1, 0.75 and 0.45 of full), half as
+  bright 1.2 km off, bluish white. For that moment it lights the deck toward the strike, the haze, the sky's light
+  that the water and spray read, and the hemisphere light for the rest. It is never baked (`flash` scales it).
+- **Wind.** The plants sway 15 % harder per m/s and bend over with the wind, in the world's frame, up to 0.35 of
+  their height. The spray's droplets drift at 0.6 of the wind and its mist at 0.85.
 
 ## 4. The world
 
@@ -312,6 +354,13 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   filters, splashes, knocks and creaks from filtered noise and pitched tones, so there is nothing to license and
   nothing to download. Each sound sits behind a name in the engine's bank, so a CC0 recording can take any name's
   place later, with its line in ASSETS.md. Music is not in yet. How it is built: ARCHITECTURE §7.
+- **Weather sound** (M5, `src/audio/weather.ts`), on the water's bus and made the same way:
+  - rain is a hiss of high-passed noise by how hard it falls, with a patter band over it (not on phones);
+  - the wind is a band of pink noise heard from 1.5 m/s, rising in pitch and level with its speed and swelling with
+    each gust, with a whistle once it blows hard (not on phones);
+  - thunder is synthesized into the bank (`thunder.near` and `thunder.far`, two variants each, 3.2–3.6 s): a near
+    strike, closer than 900 m, cracks and then rolls; a far one only rolls, lower and quieter. It comes distance /
+    343 s after the flash, panned toward the strike.
 
 ## 7. Quality tiers and budgets
 
@@ -387,7 +436,7 @@ machine, with main before it (6e8853c):
 - **The owner approves the look** at three gates: M1 (water), M4 (first playable) and M6, from the look gallery and
   a live build on a desktop and a phone.
 - **The look gallery** ([PLAYTESTING §6](PLAYTESTING.md#6-the-look-gallery)) renders fixed shots: camera, seed,
-  time and tier (weather joins in M5). Approved shots become the bar, and every visual change shows before and
+  time, tier and weather. Approved shots become the bar, and every visual change shows before and
   after.
 - **This document** keeps the direction, the palettes and the techniques; `shots/` keeps the shot list and the
   approved pictures.
