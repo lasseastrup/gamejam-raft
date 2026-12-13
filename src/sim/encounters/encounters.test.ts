@@ -20,6 +20,12 @@ function stepUntil(sim: Sim, seconds: number, done: () => boolean, input: (tick:
   return false;
 }
 
+/** The first seed whose river's encounters meet `want` (rivers change as the generator does; tests should not). */
+function firstSeed(want: (plan: ReturnType<typeof placeEncounters>) => boolean): number {
+  for (let seed = 1; seed <= 100; seed++) if (want(placeEncounters(generatedRiver(seed)))) return seed;
+  throw new Error('no river in the first 100 has it');
+}
+
 /** The events of `type` (and `what`, if given) so far. */
 function events(sim: Sim, type: string, what?: string) {
   return sim.events.all.filter((e) => e.type === type && (what === undefined || e.what === what));
@@ -188,8 +194,9 @@ describe('encounters: in play', () => {
   });
 
   it('a run with encounters replays to the same hash', async () => {
-    // Seed 1's river has thieves at the top, a trader, a toll bridge, a stranded otter and crates.
-    const run = await runHeadless({ seed: 1, bot: 'courier', maxTicks: ticksFor(150) });
+    // The first river with thieves, whose family sits near the top (the run's first 150 s meet them).
+    const seed = firstSeed((plan) => plan.thieves !== null && plan.thieves.stretch === 0);
+    const run = await runHeadless({ seed, bot: 'courier', maxTicks: ticksFor(150) });
     const sim = await Sim.create({ seed: run.replay.seed, scenario: run.replay.scenario });
     const player = new Player(run.replay);
     for (let i = 0; i < run.replay.ticks && !sim.outcome; i++) sim.step(player.next());
@@ -199,8 +206,9 @@ describe('encounters: in play', () => {
   });
 
   it('bots see the encounters', async () => {
-    const sim = await Sim.create({ seed: 1, scenario: 'run' });
-    const bot = createBot('helmsman', 1);
+    const seed = firstSeed((plan) => plan.trader !== null);
+    const sim = await Sim.create({ seed, scenario: 'run' });
+    const bot = createBot('helmsman', seed);
     sim.step(bot.next(sim.observe()));
     const e = sim.observe().encounters;
     expect(e.trader).not.toBeNull();
