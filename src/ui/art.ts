@@ -59,7 +59,50 @@ export const ICONS = {
   gamepad: line('<path d="M7 8h10a4.5 4.5 0 0 1 4.3 5.8l-.9 3a2.4 2.4 0 0 1-4 1L14.5 16h-5l-1.9 1.8a2.4 2.4 0 0 1-4-1l-.9-3A4.5 4.5 0 0 1 7 8z"/><path d="M8 11v3M6.5 12.5h3"/><circle cx="16" cy="11.5" r=".6" fill="currentColor"/><circle cx="17.6" cy="13.4" r=".6" fill="currentColor"/>'),
   sliders: line('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'),
   screen: line('<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/>'),
+  // The run's boards, the ledger, the summary and the stamp book.
+  office: line('<path d="M4 11 12 4.5 20 11"/><path d="M6 9.5V20h12V9.5"/><rect x="9" y="12.5" width="6" height="4.5" rx=".6"/><path d="m9.3 13 2.7 2 2.7-2"/>'),
+  shop: line('<path d="M4 9.5 5.5 4.5h13L20 9.5"/><path d="M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0"/><path d="M5.5 11.5V20h13v-8.5M10 20v-4.5h4V20"/>'),
+  letters: line('<rect x="3.5" y="6" width="17" height="12" rx="2"/><path d="m4.2 7 7.8 6 7.8-6"/>'),
+  parcel: line('<path d="M12 3.5 20 7.5v9L12 20.5 4 16.5v-9z"/><path d="m4 7.5 8 4 8-4M12 11.5v9"/>'),
+  fragile: line('<path d="M7.5 3.5h9l-.6 5a3.9 3.9 0 0 1-7.8 0z"/><path d="M12 12.5v6M8.5 20.5h7"/>'),
+  coin: line('<circle cx="12" cy="12" r="8.2"/><path d="M14.6 9.3a3.4 3.4 0 1 0 0 5.4M12 6.9v10.2"/>'),
+  clock: line('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  stamp: line('<path d="M5 4h14v16H5z" stroke-dasharray="2.2 1.8"/><rect x="8" y="7.5" width="8" height="6.5" rx=".8"/><path d="M8.5 17h7"/>'),
+  check: line('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
+  lock: line('<rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>'),
+  boon: line('<circle cx="12" cy="9" r="5"/><path d="M9.2 13.4 7.5 20.5l4.5-2.4 4.5 2.4-1.7-7.1"/>'),
+  log: line('<ellipse cx="6.5" cy="12" rx="2.6" ry="4.6"/><path d="M6.5 7.4h11a2.6 4.6 0 0 1 0 9.2h-11"/><path d="M6.5 11.2v1.6"/>'),
+  barrel: line('<path d="M7 4h10q2.2 8 0 16H7q-2.2-8 0-16z"/><path d="M5.6 9h12.8M5.6 15h12.8"/>'),
+  deck: line('<rect x="3.5" y="5" width="17" height="4" rx="1"/><rect x="3.5" y="10" width="17" height="4" rx="1"/><rect x="3.5" y="15" width="17" height="4" rx="1"/>'),
+  net: line('<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M9.3 5v14M14.7 5v14M4 9.7h16M4 14.3h16"/>'),
+  bumper: line('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>'),
+  lantern: line('<path d="M10 3.5h4M9 5.5h6"/><path d="M8 7.5h8l-1 11H9z"/><path d="M12 10.5v4.5"/>'),
+  coins: line('<ellipse cx="12" cy="6.5" rx="6" ry="2.5"/><path d="M6 6.5v4.5c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V6.5M6 11v4.5c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V11"/>'),
+  board: line('<rect x="5.5" y="5" width="13" height="16" rx="2"/><path d="M9 5V3.5h6V5M8.5 10h7M8.5 13.5h7M8.5 17h4"/>'),
+  pile: line('<circle cx="8" cy="15.5" r="3.2"/><circle cx="16" cy="15.5" r="3.2"/><circle cx="12" cy="8.8" r="3.2"/>'),
+  hammer: line('<path d="m14 4.5 5.5 5.5-2.5 2.5L11.5 7z"/><path d="m12.8 8.3-8.3 8.3a1.8 1.8 0 0 0 2.5 2.5l8.3-8.3"/>'),
+  paw: line('<circle cx="7" cy="10" r="1.7"/><circle cx="10.6" cy="6.6" r="1.7"/><circle cx="15" cy="7" r="1.7"/><circle cx="17.8" cy="10.8" r="1.7"/><path d="M8.6 17.3a3.5 3.2 0 0 1 3.4-4.8 3.5 3.2 0 0 1 3.4 4.8c-.5 1.6-1.9 2.3-3.4 2.3s-2.9-.7-3.4-2.3z"/>'),
+  trophy: line('<path d="M8 4.5h8v4.5a4 4 0 0 1-8 0z"/><path d="M8 6.5H5.5a2.5 2.5 0 0 0 2.6 3.4M16 6.5h2.5a2.5 2.5 0 0 1-2.6 3.4M12 13v3.5M8.5 20h7l-.8-3.5H9.3z"/>'),
+  // A board's no: why a pick was refused.
+  alert: line('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.6v5.2"/><circle cx="12" cy="16.3" r=".9" fill="currentColor" stroke="none"/>'),
 };
+
+/** A package kind's icon (sim/rules/cargo.ts PackageKind); a parcel for any other. */
+export function kindIcon(kind: string): string {
+  return kind === 'letters' ? ICONS.letters : kind === 'fragile' ? ICONS.fragile : ICONS.parcel;
+}
+
+/** A raft piece's icon in the shop (sim BuildPiece). */
+export function pieceIcon(piece: string): string {
+  const icons: Record<string, string> = { log: ICONS.log, barrel: ICONS.barrel, deck: ICONS.deck, net: ICONS.net, bumper: ICONS.bumper, lantern: ICONS.lantern };
+  return icons[piece] ?? ICONS.parcel;
+}
+
+/** An unlock's icon (sim/rules/post.ts UNLOCKS). */
+export function unlockIcon(id: string): string {
+  const icons: Record<string, string> = { purse: ICONS.coins, board: ICONS.board, cooper: ICONS.barrel, pile: ICONS.pile, smithy: ICONS.hammer, otter: ICONS.paw };
+  return icons[id] ?? ICONS.stamp;
+}
 
 /** Marks on the river strip, 16 units square, in a soft cream with a dark edge so they read over water and grass. */
 const mark = (body: string) => `<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}</svg>`;

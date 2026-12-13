@@ -34,7 +34,7 @@ What the bear earns buys better pieces and boons for the next morning.
   contract board is open from the start and stays open until it is closed or the lever is pulled, and the page holds
   the bear still while it is open, so a player picks first and then builds; a bot builds first, then picks. Use at
   the lever is the launch (`Sim.launch`): the raft goes, the board closes and the clock starts.
-- **Stretches** (about 300 m, 1.5 to 2.5 minutes each). There are 5 in a full run, and the M4 prototype has 3. Each
+- **Stretches** (about 300 m, 1.5 to 2.5 minutes each). There are 5 in a run (M5; the M4 prototype had 3). Each
   is a seeded chain of river segments ([§5](#5-the-river)) with docks to deliver to and driftwood to catch.
 - **Landings** sit between stretches, on a calm pool with a trading post. Here the bear:
   - moors;
@@ -46,11 +46,12 @@ What the bear earns buys better pieces and boons for the next morning.
   The clock runs, so lingering costs daylight.
 - **The harbour** at the river mouth: the last deliveries, then the run summary.
 - **Built so far** (`src/sim/river/generate.ts`, numbers in `RIVER`, `STRETCHES` and `DOCKS`): every seed's river
-  is a run's. It starts with the post office's pool (36–44 m, slow), then three stretches of 240–410 m (310 on
-  average), a landing after each of the first two and the harbour's bay at the mouth: 1.0–1.4 km in all. Each
-  stretch starts with a glide; the first never has a waterfall, and fewer narrows and rapids. Each stretch has two
-  docks, a landing a trading post's longer jetty, the harbour a pier, and reaching 20 m into the harbour's bay ends
-  the run.
+  is a run's. It starts with the post office's pool (36–44 m, slow), then five stretches of 240–410 m (310 on
+  average), a landing after each of the first four and the harbour's bay at the mouth: 1.7–2.1 km in all (1.9 on
+  average, over 300 rivers). Each stretch starts with a glide; the first two wind, the first never has a waterfall
+  and has less fast water, the third forks most often, and the last two run to rocks, rapids, narrows and falls.
+  Each stretch has two docks, a landing a trading post's longer jetty, the harbour a pier, and reaching 20 m into
+  the harbour's bay ends the run.
 - **The loop, built (M4)** (`src/sim/post/`, numbers in `src/sim/rules/post.ts`). The run's phase is where the raft
   is: the post office until the launch (the slipway's lever, or leaving the office pool), then the stretches,
   landings and the harbour. The post office's board offers 5 contracts and the bear takes 3 (and may put one back
@@ -60,7 +61,8 @@ What the bear earns buys better pieces and boons for the next morning.
   18:30, dark at 20:00, and late arrivals count. A run ends at the harbour: past the pier's end, or tied up there
   with nothing more owed. The page shows the boards as menus and the clock and coins in a corner, and the sky
   follows the clock.
-- **The clock.** The run starts at 07:00. One game hour lasts 70 s, so dusk comes about 15 minutes in. After dark
+- **The clock.** The run starts at 07:00. One game hour lasts 70 s, so dusk comes about 13 minutes after the launch
+  and dark about 15: a run down all five stretches often ends after dark, so the night is lit (LOOK §3). After dark
   the river is harder to read (lanterns help), and arriving late still counts. The light moving from dawn to dusk
   over a run is also one of the game's best looks.
 
@@ -231,11 +233,13 @@ packages that are not netted).
 **Built so far** (`src/sim/river/generate.ts`, numbers in `src/sim/rules/river.ts`; any seed's river drawn by
 `dev/river.html`):
 
-- **The chain.** A run's river is laid out as §2 says: the post office's pool, three stretches with a landing
+- **The chain.** A run's river is laid out as §2 says: the post office's pool, five stretches with a landing
   between each two, and the harbour. Each stretch starts with a glide and chains glides, bends, rock gardens,
-  rapids, narrows, waterfalls and forks; fast water always gives way to calmer water, and the first stretch is the
-  gentlest. Every stretch bends at least once (a stretch still owing its bend bends where it could end), and bends
-  come half as often again in the first two stretches, so none is free of fallen trees.
+  rapids, narrows, waterfalls and forks; fast water always gives way to calmer water. Each stretch's own weights
+  (`STRETCHES.ramp`) shape the run: the first two wind (bends 1.5 and 1.8 times as likely), the first with no
+  waterfall and half the narrows, the third forks most often (2.5 times), and the last two run to rocks, rapids,
+  narrows and falls (1.3–1.6 times). The first two stretches bend at least twice and the rest at least once (a
+  stretch still owing bends bends where it would otherwise run out of room), so none is free of fallen trees.
 - **The flow.** The discharge is 60–100 m³/s, the same for every segment, so each segment's depth follows from its
   width and speed (0.9–4.5 m deep). The river turns through arcs, never tighter than 1.6 widths, and never heads
   more than 66° from where it started, so it cannot loop back over itself.
@@ -247,7 +251,7 @@ packages that are not netted).
   rapids it weaves gently. Off the line a raft can be pinned between two boulders, and the current then wears it
   down until it breaks free or is wrecked.
 - **Driftwood.** Pieces lie in the calm water, up to 2 in a glide or landing and 1 in a bend, never in the first
-  40 m, 2.5 m off the banks and clear of boulders: about 7 a river, 70 % log bundles, 20 % plank decks and 10 %
+  40 m, 2.5 m off the banks and clear of boulders: about 15 a river, 70 % log bundles, 20 % plank decks and 10 %
   barrels, each with 50–100 % of its HP. A piece waits where it lies, caught in the slack water, until the raft comes
   within 25 m; then it floats free. Carried by the same water from the start, it would keep ahead of the raft for
   good. Bumping into driftwood costs the raft nothing; pinned against a piece that is itself caught on rock, it
@@ -257,7 +261,7 @@ packages that are not netted).
   0.44 m/s, and back-rowing crosses at 0.53 m/s while drifting a quarter as far down the river. In fast water only
   back-ferrying works, as rafters know: where the river speeds up into rapids the raft lags the water, and rowing
   ahead barely crosses at all.
-- **Waterfalls.** About half the rivers drop over one: a falls segment follows a glide or a bend, its approach
+- **Waterfalls.** Over 300 rivers, 43 % drop over one, none in the first stretch: a falls segment follows a glide or a bend, its approach
   speeds up and draws down into the lip, the river drops 2–5 m, and below lies a pool half as wide again and 3.5–
   4.5 m deep, boiling white and slack at the foot of the fall. Nothing scripts going over: the raft tips over the lip
   nose first (about 50° on a 3 m fall), falls and lands, and its deck goes under for a moment. Loose packages slide
@@ -266,7 +270,8 @@ packages that are not netted).
   capsized on two; the helmsman went over straight and came through all three.
 - **Standing waves.** Fast water stands in waves, crests across the channel a wavelength of 2πv²/g apart (13 m at
   4.5 m/s) and up to 0.45 m high in the fastest rapids, flattening toward the banks; the raft pitches over them.
-- **Forks.** About two rivers in five part round an island 86–166 m long. One channel is narrow, fast (3–4.5 m/s)
+- **Forks.** About one river in three parts round an island 66–125 m long, most often in the third stretch (hardly
+  ever in the first two, which must bend twice and leave no room for one). One channel is narrow, fast (3–4.5 m/s)
   and rocky; the other is wide, slow (1.5–2.3 m/s) and open. The fast one saves time and costs knocks. A raft
   drifting square at the island's head hangs on it a moment until the water slides it off one side or the other:
   on the `fork` scenario the idle bot slides into the rocky channel and takes five knocks, while the helmsman, whose
@@ -283,10 +288,11 @@ packages that are not netted).
   them. The water strains through; a raft does not. The current pins it on the trunk, and the wood grips (branches
   snag), so it does not slide off along a leaning trunk: held there, it breaks up under the strain or sticks. A
   tree always leaves 9 m of open water past its crown, keeps 6 m from boulders and 25 m from jetties, and never
-  closes a boulder field's line. About 6 a river. On the `strainer` scenario the idle bot is carried onto the tree
+  closes a boulder field's line. About 9 a river: three in each of the first two stretches, two in the third and
+  one in two of the last two, where the biomes grow few trees. On the `strainer` scenario the idle bot is carried onto the tree
   and wrecked in 74 s; the helmsman holds the inside of the bend and passes it without a knock.
-- **Low bridges** (`BRIDGES`). A plank footbridge on timber trestles crosses a glide or a narrows in about a third
-  of first stretches, half of second ones and seven in ten of third ones (1.5 a river), its deck 2.0–2.4 m over the
+- **Low bridges** (`BRIDGES`). A plank footbridge on timber trestles crosses a glide or a narrows in a quarter of
+  first stretches, under half of second ones, two thirds of third ones and four in five of the last two (3 a river), its deck 2.0–2.4 m over the
   highest water under it: over a bear standing on a raft (its head rides about 1.7 m up), under anything taller. Its
   piers stand 7–10 m apart, never closer than 7 m, so a narrows has none and the widest raft finds a gap. They part
   the water as boulders do (they are among the boulders), and a raft hits them as rock. The deck is solid: a bear
@@ -295,8 +301,8 @@ packages that are not netted).
   taller than the deck's clearance (on a crate, say) is knocked off backward as the raft carries it under. A bridge
   keeps 20 m from jetties, fallen trees, boulders, waterfalls and forks. Masts come with M5 and will meet the deck.
 - **Whirlpools** (`WHIRLPOOLS`, M5). Where fast water (rapids, a narrows, a rock garden or a waterfall) spills into a
-  glide or a bend, the slack water 10–45 m below can turn into a whirlpool: about one a river, more often further
-  down (one in eight first stretches, one in five second ones, more than half of third ones). It sits 35–50 % of the way from
+  glide or a bend, the slack water 10–45 m below can turn into a whirlpool: about 1.5 a river, more often further
+  down (one in ten first stretches, one in five second and third ones, half of the last two). It sits 35–50 % of the way from
   the middle to a bank, on the inside of a bend. Its core, 2.4–3 m across the eye, turns solid at 1–1.3 times the
   water's own speed (1.4–2.6 m/s); outside it the swirl falls off with distance and fades out at 2.6 cores. Within
   that reach the river's own flow is halved toward the eye, the side facing the river's middle runs downstream (so
@@ -307,18 +313,17 @@ packages that are not netted).
   minute. The stuck rule spares a raft inside a whirlpool's reach, and the helmsman keeps a metre off the core. A
   whirlpool keeps 15 m beyond its reach from jetties, fallen trees and bridges, 15 m from waterfalls' boils and
   forks, keeps its reach and 2 m more from boulders, and always leaves a clear line past it.
-- **Beaver dams** (`DAMS`, M5). In a fork below the first stretch (four in ten in the second, seven in ten in the
-  third), beavers may have dammed the slow channel 25–45 % of the way along the island. The pond behind the dam
+- **Beaver dams** (`DAMS`, M5). In a fork below the first stretch (four in ten in the second, seven in ten from the
+  third on), beavers may have dammed the slow channel 25–45 % of the way along the island. The pond behind the dam
   barely moves (it lets through 8 % of the river) and the rest runs down the fast channel, deeper and as fast as
   before. From 30 m above the parting down to the island's head, the water on the dam's side leans toward the open
   channel, so a raft drifting down the middle goes the river's way, and so does the helmsman (`dam` scenario). The
   dam, a bank of sticks and mud 0.8 m over the water and 2.4 m through at its foot, stops a raft dead: one that
   drifts into the pond comes to rest against it, and with nothing to carry it back up the stuck rule ends the run
-  (`dam-pond`). No dock stands on a dammed channel. Forks are still rare (M5's longer river will make room for
-  them), so dams are too: two in 300 rivers.
-- **Biomes** (`BIOMES` in `src/sim/rules/biomes.ts`, M5). Each stretch runs through one of six, one from each tier
-  in turn, chosen from the run's seed: the pine gorge or the birch meadow first, the marsh or the misty canyon
-  second, the glacier valley or the red-rock canyon third. A biome leans the chain toward its own country and makes
+  (`dam-pond`). No dock stands on a dammed channel. About one river in five has a dam.
+- **Biomes** (`BIOMES` in `src/sim/rules/biomes.ts`, M5). Each stretch runs through one of six, by tier
+  (`BIOME_TIERS`), chosen from the run's seed: the pine gorge or the birch meadow for the first stretch, the marsh
+  or the misty canyon for the second and third, the glacier valley or the red-rock canyon for the last two. A biome leans the chain toward its own country and makes
   its hazards more or less common. Over 300 rivers:
   - the **pine gorge** is the river as it was before biomes;
   - the **birch meadow** glides and meanders: half its length is glide, few rapids and hardly a narrows;
@@ -334,8 +339,8 @@ packages that are not netted).
   The biome changes at a landing's middle, and the land, the water's colour and the air blend across 50 m round it
   (LOOK §4). The lab's and the scenarios' rivers are all pine gorge.
 - **What the dangers do** (200 rivers, the starter raft, the bear's controller aboard): the idle bot fails within
-  stretch 2 on 95 % of them (nine in ten in bends, the rest in rock gardens), and the helmsman reaches stretch 3 on
-  95 % and the harbour on 93 % (§10).
+  stretch 2 on 99 % of them (more than nine in ten in bends, the rest in rock gardens and rapids), and the helmsman
+  reaches stretch 3 on 90 % and the harbour on 83 % (§10).
 - **Otters** (`THIEVES` in `src/sim/rules/encounters.ts`, M5). A family of thieving otters sits on a log at the
   water's edge of a glide or a bend in about seven runs in ten, and raids a raft that passes with a package lying
   loose aboard: a netted package is safe, and the bear scares the thief off (§7 has the rules and the numbers).
@@ -395,8 +400,8 @@ its speed for four reaches downstream: an eddy to moor in. Recipients, throwing 
 **Random in each run** (all from the run's seed):
 
 - the river: segment order, bends, forks, hazards, docks;
-- the biomes: three of six, one from each tier (§5): the pine gorge or the birch meadow, then the marsh or the misty
-  canyon, then the glacier valley or the red-rock canyon;
+- the biomes: three of six, one from each tier (§5): the pine gorge or the birch meadow for the first stretch, the
+  marsh or the misty canyon for the next two, and the glacier valley or the red-rock canyon for the last two;
 - the weather: rain squalls, fog banks, tail- and headwinds, a dusk storm;
 - the contracts on offer, the shop's stock and the boons offered;
 - events: a stranded otter wanting a lift (it pays), a rival courier bear racing you, a toll bridge, a floating
@@ -435,11 +440,13 @@ for fish, as a reason to leave the tiller in quiet water.
   there is a daily seed.
 
 **Built (M4):** the 8 boons above (Tailwind is offered only once sails exist; Lucky Current adds driftwood, as there
-are no crates yet), stamps by the rules above, and 6 unlocks bought with them on the run's summary: Piggy Bank (10
-stamps, 10 more starting coins), Busy Board (15, one more contract on every board), Cooper (20, barrels in the
-shops), Big Pile (30, two more logs and a barrel on the starter pile), Smithy (40, bumpers and lanterns in the
-shops) and Otter Lore (60, the Double Lash and Lucky Current boons). The summary shows deliveries and pay, the river
-as a strip with where the run ended, and the stamps; the save keeps stamps and unlocks.
+are no crates yet), stamps by the rules above, and 6 unlocks bought with them in the stamp book, which opens from the
+title and from the run's postcard: Piggy Bank (10 stamps, 10 more starting coins), Busy Board (15, one more contract
+on every board), Cooper (20, barrels in the shops), Big Pile (30, two more logs and a barrel on the starter pile),
+Smithy (40, bumpers and lanterns in the shops) and Otter Lore (60, the Double Lash and Lucky Current boons). The
+summary on the postcard shows the stamps the run earned, line by line, and the next unlock with how far the stamps go
+toward it, then deliveries and pay and the river as a strip with where the run ended; it buys nothing itself. The
+save keeps stamps and unlocks.
 
 **Built (M5): the events** (`src/sim/encounters/`, every number in `src/sim/rules/encounters.ts`; what the page
 and the bots see is `Snapshot.encounters` and `Observation.encounters`):
@@ -495,7 +502,8 @@ and the bots see is `Snapshot.encounters` and `Observation.encounters`):
 
 **Why "one more run":**
 
-- Runs are short: a full run takes 12 to 15 minutes, and most failures come at 4 to 8 minutes.
+- Runs are short: a full run takes 15 to 20 minutes (the courier bot's about 18), and half the failed ones end
+  within 11.
 - The next unlock is always on screen with its progress bar.
 - Every morning brings a new river and new contracts.
 - The summary shows where you sank on a strip map of the river, and how close you came.
@@ -582,4 +590,4 @@ All of these live in `src/sim/rules/` and are tuned with bots and the owner. The
 | Floating crate | 5–15 coins |
 | Events (M5) | 2–4 set pieces a run. An otter's fare 6–12 coins and a stamp; a toll 4–8 coins; the rival's bonus 5 coins (a contract fewer where it wins); the trader's swap 4 coins, its goods at 60 % of a shop's price |
 | Unlocks | 10–60 stamps each |
-| Bot targets | The idle bot sinks within stretch 2 on at least 95 % of seeds. The helmsman reaches stretch 3 on at least 70 %. The courier reaches the harbour on 30–60 %. Over 200 rivers (M4, 2026-12-12): idle 95 %, helmsman 95 %, courier 83 % (above its band). |
+| Bot targets | The idle bot sinks within stretch 2 on at least 95 % of seeds. The helmsman reaches stretch 3 on at least 70 %. The courier reaches the harbour on 30–60 %. Over 200 rivers (M5, 2026-12-13, five stretches): idle 99 %, helmsman 90 % (the harbour on 83 %), courier 61 %, a point above its band (it was 83 % on three stretches); the 300-river balance settles it once the weather, the events and the new packages are in. |

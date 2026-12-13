@@ -207,7 +207,18 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
 - **GPU timings** per pass (`post/timer.ts`, `EXT_disjoint_timer_query_webgl2`), in the lab's panel, the game's
   `?debug=render` and `metrics().gpuMs`. On high at 1080p: opaque about 0.6 ms, ambient occlusion 0.8, the water
   0.6–1.0, everything else together 0.3 (see §7).
-- **Not built:** the moon and night, light shafts, weather (`setWeather`, `?weather`: skipped in M1; rain, overcast
+- **The night** (M5, `render/night.ts`, 2026-12-12). A five-stretch run often ends after dark, and Sky.js shows
+  black once the sun is down. Now the moon takes over the light as the sun goes (both are dark where they hand over,
+  so nothing jumps): a cool white (0.62, 0.74, 1) at a strength of 3 against the sun's 32 (`moon`), low in the
+  east-south-east at sunset and climbing to the south-south-east by midnight, so it lies ahead of a raft going down
+  the river and lays a glitter path on the water as the sun does by day. A dome of our own drawn over Sky.js adds the
+  night sky (a deep blue, lighter toward the horizon), stars and the moon's disc with a halo; the sky's light and the
+  haze take the night's blue, and the bake reflects it. Night is the sun's height: it starts as the sun passes 1°
+  under the horizon and is full by 9° (about 20:00 to 21:00). The exposure opens as the light fades but keeps to 70 %
+  of what the adapting curve asks at full night (`nightExposure`), and the grade loses 45 % of its saturation and
+  cools (`nightSaturation`, `nightWarmth`), so the night looks dark and blue while the water, the raft and the banks
+  still read. Lanterns' light comes with the lantern piece.
+- **Not built:** light shafts, lanterns' light, weather (`setWeather`, `?weather`: skipped in M1; rain, overcast
   and fog banks come with M5's weather) and dynamic resolution (the budgets hold without it).
 
 ## 4. The world
@@ -239,8 +250,8 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   then grass; bare rock along water faster than about 4 m/s and round each fall (all rock within 4 m of the lip,
   none beyond 14 m). Islands get grass, a shore and trees.
 - **Props.** Pines in five drooping tiers, birches with banded trunks, bushes, grass tufts, and reeds in slow
-  shallows, all instanced and swaying in the wind (stiffer near the ground). Rocks in three shapes (icospheres with
-  cuts, noise and baked occlusion) with a triplanar rock layer, moss on top and a wet band at the water; the sim's
+  shallows, all instanced and swaying in the wind (stiffer near the ground). Rocks in three shapes (one on phones,
+  §7; icospheres with cuts, noise and baked occlusion) with a triplanar rock layer, moss on top and a wet band at the water; the sim's
   boulders with a splash band; broken rock heaped at both ends of each fall's lip and along its pool. Counts on high,
   medium and phones: 1100, 700 and 380 pines (with a quarter as many birches and 40 % bushes), 320, 200 and 110 rocks,
   5000, 2500 and 700 tufts. Forest clumps by a slow noise.
@@ -335,7 +346,9 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   splinters on hits.
 - **Impact feedback.** A short hit-stop and camera shake on big hits. The shake is built (M3b, a trauma model fed
   by the sim's hits, [GAME-DESIGN §9](GAME-DESIGN.md#9-camera)); the hit-stop is not.
-- **Rewards.** A slow-motion beat on a basket throw, coins popping, a stamp thump on each delivery.
+- **Rewards.** A slow-motion beat on a basket throw, coins popping, a stamp thump on each delivery. Built so far: the
+  coin's ring on a delivery (brighter for the basket), on a purchase once the sim has made it, and as the postcard's
+  stamps land; the stamp's thump on an unlock bought.
 - **Water sound** sells the water:
   - separate layers for calm water, a fast current, rapids and falls, crossfaded by distance and turbulence;
   - wood creaks, splashes, paws on wood;
@@ -415,6 +428,22 @@ machine, with main before it (6e8853c):
   work: quiet samples took 2.6–3.9 ms a frame on main and 3.1–3.5 ms with the camera, and both 11–14 ms while another
   agent loaded the GPU.
 
+**What M5 measured** (2026-12-13): the helmsman's whole runs on seeds 1, 3 and 7 of the five-stretch river (1.7–2.1
+km), sampled every 30 s of game time on the emulated phone. Props come in 300 m chunks drawn within 60 % of each
+kind's reach (ARCHITECTURE §6), and the phone's are lean: one rock and one boulder shape, shadows from trees only,
+and only the chunks near the raft drawn into its shadow map.
+
+| Where | Draw calls, mean per run | at most | Triangles, mean per run | at most |
+|---|---|---|---|---|
+| `phone`, lean props | 93–104 | 140 | 173–184 k | 268 k |
+| `phone`, every rock shape and prop shadow (seeds 1 and 7) | 108–119 | 163 | 196–207 k | 294 k |
+
+- The highest frames are where the follow camera rides high over a canyon's or a landing's bank and sees far
+  down the river (seed 7 at 360 s: 45 calls of terrain, 40 of props, 13 of water). Before the lean props, the shadow
+  map alone drew 29 calls of props there: three tests casters by bounding sphere, and a 300 m chunk's sphere reaches
+  an 80 m map from far off.
+- `high` and `medium` are unchanged: every shape, every shadow.
+
 ## 8. How we know it looks great
 
 - **The owner approves the look** at three gates: M1 (water), M4 (first playable) and M6, from the look gallery and
@@ -442,12 +471,36 @@ who delivers the post. `src/ui/style.css` holds it; `dev/hud.html` shows every s
 - **The postal theme.** The logo is a stamp (perforated edge, the bear in a hard hat over the river); a run ends on a
   postcard with a postmark: ARRIVED in green, LATE or STUCK in amber, SUNK, WRECKED, TIPPED or LOST in red. Records
   and stamps are written as a post office would.
+- **The run's boards** (the post office's contracts, a landing's counter) are paper cards in three parts: a head with
+  a teal tile (the office or the shop), the title, the clock and the coins as chips, and a round pause button at its
+  far end; a body that scrolls on its own; and Done fixed in a foot, always in reach. From 640 px wide a landing's
+  counter is two columns: the boon and the shop, then the contracts. Each pick is a paper row that presses down: an
+  icon tile, the thing in bold with a line under it, and on the right an amber price chip or a state chip. Taken,
+  bought and picked rows turn green with a tick (under 560 px only the tick shows); a row that can't be had now is
+  faded but still pressable. A refused pick shakes its row, and a red tag over the foot says why for 3.5 s ("No room
+  on the deck", "Not enough coins for the barrel").
+- **The ledger** shows the run's clock (amber from dusk, blue after dark), the coins, "tied up" while moored, and what
+  is owed where (up to five, metres to go). On a desktop it is a glass card in the top-left corner, as wide as the
+  room left of the strip and its post office mark. On a phone held upright it is one line under the distance and the
+  round buttons (the clock, the coins, how many to deliver and how far the next is) and the hint moves below it; on a
+  phone on its side it keeps to the corner with its list folded into that line. It hides under menus.
+- **The postcard** fits the screen. Narrow, its summary scrolls between the stats and the buttons; from 640 px it is
+  two columns as tall as the taller side (up to the screen): the title, the stats and the buttons down the left, the
+  summary down the right. The summary opens with the run's stamps: a perforated red stamp with the count, which drops
+  in 0.45 s after the card shows and lands with the coin's ring at 560 ms, a chip for each line that paid, the next
+  unlock with a bar, and Spend stamps. Then the river as a strip in the HUD's look (docks ticked where something was
+  delivered, the bear where the run ended), the deliveries with what each paid, and what failed or was left aboard.
+- **The stamp book** opens from the title (a Stamps button beside Settings, the count on a red badge at its corner)
+  and from the postcard: a big stamp with the stamps to spend and how runs earn them, the next unlock with its bar,
+  then every unlock as a row with its price on a red chip, a lock and the price where the stamps don't reach yet (the
+  row shakes when pressed), or owned in green; the records at the bottom.
 - **Type.** No web fonts: the system's rounded face where there is one (`ui-rounded` on Apple, then Nunito or
   Segoe), heavy weights for titles and buttons, at least 13 px for any text on a phone.
 - **Phones.** Everything fits portrait (390 px wide) and landscape (390 px tall): the title becomes a column top and
   bottom so the raft shows between; in landscape, cards pack into two columns. Controls are at least 44 px and stay
   inside the safe areas.
 - **Focus.** A keyboard or gamepad player sees a thick amber ring on the focused control; a finger or a mouse does
-  not. Menus open with a short rise and fade, and `prefers-reduced-motion` turns it off.
+  not. Menus open with a short rise and fade; with `prefers-reduced-motion`, menus, the postcard's stamps, the
+  shakes and the refusal tag simply appear.
 - **Pictures** are SVG drawn in code (`src/ui/art.ts`): the bear stamp, line icons, the strip's marks. The home
   screen icons are drawn from the same bear by `node tools/icons.ts`.

@@ -60,14 +60,15 @@ src/sim/                        pure TypeScript: no DOM, no three.js; runs in No
   scenarios/                    named starting situations
   bots/                         players that press the same InputFrame a person does
   sim.ts, input.ts, observe.ts, replay.ts
-src/render/                     three.js: view, quality, look, sky, camera, layers, terrain and ground, props and
+src/render/                     three.js: view, quality, look, sky and night, camera, layers, terrain and ground, props and
                                 docks, raft, cargo; water/, post/, fx/; bear/ (M2); encounters/ (M5)
 src/game/                       the browser: the loop, input (keyboard, gamepad, touch) and its bindings, the
                                 window.__game test API, URL parameters, the save, the app (title, menus, records,
                                 sound around the run), installing
 src/ui/                         HUD, title, Settings, loading screen, menu navigation and the debug menu (DOM),
-                                the run's boards, ledger and summary (screens.ts and its parts), stamps and unlocks
-                                on the save (stamps.ts), style.css, art.ts (the interface's SVG drawings)
+                                the run's boards, ledger and summary (screens.ts and its parts, answer.ts for what
+                                a pick came to), the stamp book (stampbook.ts), stamps and unlocks on the save
+                                (stamps.ts), style.css, art.ts (the interface's SVG drawings)
 src/audio/                      the sound engine, the made sounds, the river's layers, the cues from the run
 dev/                            a page per part: water, bear, raft, river, hud
 tools/                          sim, balance, playtest, perf, session and rp, shots, smoke, checks, check
@@ -406,9 +407,14 @@ and the ground's 32 m tiles on its own. A five-stretch river (1.8 km) builds in 
 would cost seams and popping for no gain yet. When it is needed (M5's 2.2 km rivers on slow phones, or bigger
 worlds), the seam is `View.setRiver`: water (`water/layout.ts`), banks and ground (`terrain.ts`) are already cut
 into chunks along s, so a worker builds the chunks within a few hundred metres of the raft and the view adds and
-drops them. The props are the exception: one instanced mesh per kind for the whole river, never culled, with a
-fixed count per tier, so a longer river gets sparser forest (a 2.2 km river would have 60 % of today's density);
-cutting them into chunks along the river comes first.
+drops them. The props were the exception, one instanced mesh per kind for the whole river with a fixed count per
+tier, so a longer river got sparser forest; since M5 a river gets as many per metre as the lab's at any length, and
+each kind's instances are cut into meshes for 300 m squares of ground, drawn only within that kind's reach of the
+camera (trees 1.6 km, boulders 1 km, rocks 800 m, bushes 700 m, grass 260 m; 60 % of that on phones, where the haze
+hides it). A phone's props are also lean (`Quality.leanProps`): one rock and one boulder shape instead of three and
+two, shadows from trees only, and only the chunks near the raft drawn into its shadow map (`PropsView.castNear`). On
+five-stretch rivers (seeds 1, 3 and 7, the helmsman, 2026-12-13) the emulated phone draws 93–104 calls a frame on
+average and at most 140, and at most 268 k triangles (LOOK §7).
 
 What M0 settled ([LOOK.md](LOOK.md) has the reasons):
 
@@ -418,7 +424,9 @@ What M0 settled ([LOOK.md](LOOK.md) has the reasons):
 - **Light in the sky's own units.** Sky.js draws the horizon at a radiance of about 6, so the sun's light is about
   32 and the exposure about 0.12 (AgX). `render/skyModel.ts` ports Sky.js's scattering to the CPU, so the fog colour
   is the horizon's colour and the ambient light is the sky's irradiance, both at any time of day. The exposure
-  follows the light partly (`exposureAdapt`), as an eye adapts.
+  follows the light partly (`exposureAdapt`), as an eye adapts. After sunset the moon is the light (`render/night.ts`:
+  `SkyRig.sunDir` is the light's direction, the moon's at night, and `solarDir` the sun's), and a dome added over
+  Sky.js draws the night sky, which the sky's light, the haze and the bake take in.
 - **The sky is baked** when the time of day changes: a cube render target (half float) that the water reflects, and
   PMREM from it for every other material. A dim ground disc in the bake stops the lower half of the environment
   from lighting things as if from a second sky.
@@ -482,7 +490,8 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   the shore, fast water, falls, islands). The bank mesh has rows either side of each lip, so the bank steps down
   with the water.
 - **Props** (`render/props.ts`): trees, bushes, grass, reeds and rocks as instanced meshes, generated in code, with
-  wind sway and a wet band patched into three's materials; the sim's boulders; `render/docks.ts` (M4) adds the
+  wind sway and a wet band patched into three's materials, cut into 300 m chunks that `PropsView.cull` shows within
+  each kind's reach of the camera (`Quality.propReach` shortens it on phones); the sim's boulders; `render/docks.ts` (M4) adds the
   jetties as one merged mesh. Choices that the pine gorge does not make (snags, groves, flowers, thinning) come from
   a hash of the place, not the props' stream, so a river all in the pine gorge is laid out as it always was.
 - **Biomes** (`render/biomes.ts`): each biome's land (read by the terrain and the props through `landAt`) and look
@@ -517,19 +526,34 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   closed through `MenuNav` (`nav.open(screen)`, `nav.close(screen)`), which moves a visible focus by keyboard
   (arrows and the bound movement keys), gamepad (d-pad and stick, A, B, LB and RB for tabs) and pointer, plays the
   click sounds, hides the touch controls, and on closing the last screen swallows whatever is still held so the
-  press that closed it does not reach the bear. Every button, input, link or `[data-nav]` in an open screen is
-  reachable; `nav.adjustable(el, fn)` gives left and right to a slider. `src/game/app.ts` decides when screens open:
-  the title (skipped when the address drives the page), pause, the end of a run, Settings. Every HUD state has a
-  page in `dev/hud.html` (`?state=`).
-- **The run's screens** (`src/ui/screens.ts`, `board.ts`, `shop.ts`, `boons.ts`, `summary.ts`, `stamps.ts`). While
-  `Snapshot.post.board` is open and the player drives, `RunScreens` opens one screen through `MenuNav` with what
-  `offers` holds; a press calls `Game.choose(code)`, which sends the code in the next tick's `InputFrame.choice`
-  (one a tick), and the page holds the bear still while a board is open (the sim keeps running: the clock runs at
-  a landing). Back (Esc, B) is Done. The ledger in the corner shows the clock, the coins and what is owed where. The
-  end card carries `summaryBlock` (`Hud.endExtra`): deliveries, the strip, stamps, and the unlocks to buy;
-  `ui/stamps.ts` banks a run's stamps on the save (`bankRun`) and spends them (`buyUnlock`), and the app passes the
-  unlocks owned to the next run (`RunSetup.unlocks`; none on a page an address or a tool drives, so those runs are
-  the same everywhere). The screens hold no rules: what is offered, taken or refused is the sim's.
+  press that closed it does not reach the bear; a button held as a screen opens (the Start that paused) does not
+  press anything on it. A control's `data-sound` names its sound (`select` when it names none; `start`, `back`,
+  `toggle`), and `none` leaves it to the screen, which sounds once the press has done its work (a board's rows, the
+  stamp book's unlocks). A screen with `startPauses` (a run's board, over the running clock) lets Start and Esc
+  reach the game's own pause instead of going back, and `nav.pause()` does the same for a button on it. Every
+  button, input, link or `[data-nav]` in an open screen is reachable, unless its `tabIndex` is -1;
+  `nav.adjustable(el, fn)` gives left and right to a slider. `src/game/app.ts` decides when screens open: the title
+  (skipped when the address drives the page), pause, the end of a run, Settings, the stamp book. Every HUD state has
+  a page in `dev/hud.html` (`?state=`).
+- **The run's screens** (`src/ui/screens.ts`, `board.ts`, `shop.ts`, `boons.ts`, `answer.ts`, `summary.ts`,
+  `stampbook.ts`, `stamps.ts`). While `Snapshot.post.board` is open and the player drives, `RunScreens` opens one
+  screen through `MenuNav` with what `offers` holds; a press calls `Game.choose(code)`, which sends the code in the
+  next tick's `InputFrame.choice` (one a tick), and the page holds the bear still while a board is open (the sim keeps
+  running: the clock runs at a landing). B is Done. Start and Esc pause over a board (its `startPauses`) and Resume
+  comes back to it; the pause button in its head does the same for a finger (`nav.pause()`), since the HUD's is under
+  the screen. A press is answered once the sim has had it: after every tick the app hands the board the code that tick
+  sent (`Game.sentChoice`), the snapshot it left and the sim's events, and `verdict()` (`answer.ts`) reads what came
+  of the press: the coin once the snapshot shows the thing bought, a click for a contract taken or a boon picked, back
+  for a contract put back, and for a refusal the back sound, the row's shake and the sim's reason on the board for
+  3.5 s (from its `bought` and `contract` events; where an event gives none, the offer's price, the coins and `take`
+  say why). Rows the sim would refuse stay pressable, faded, so it can say why. The ledger in the corner shows the
+  clock, the coins and what is owed where. The end card carries `summaryBlock(run, save, openStamps)`
+  (`Hud.endExtra`): the stamps the run earned and, on the player's own run (`save` given), the stamps to spend, the
+  next unlock and a button to the stamp book (`openStamps`), then the river strip, the deliveries and the failures; it
+  buys nothing. `StampBook` (off the title and the postcard) lists every unlock and buys them; `ui/stamps.ts` banks a
+  run's stamps on the save (`bankRun`) and spends them (`buyUnlock`), and the app passes the unlocks owned to the next
+  run (`RunSetup.unlocks`; none on a page an address or a tool drives, so those runs are the same everywhere). The
+  screens hold no rules: what is offered, taken or refused is the sim's.
 - **The sky's hour** follows the run's clock (`Snapshot.post.hour`, in five-minute steps, since each new hour
   re-bakes the light), unless `?time=` or `window.__game.setTime` set it.
 - **Audio** (`src/audio/`). One `AudioContext`, made on the first touch, click or key (and resumed after the phone
@@ -542,8 +566,11 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   filters in layers (calm, current, rapids, falls) whose levels follow the field ten times a second: the water's speed
   at the raft, the roughest water within a few tens of metres up and down stream, the nearest fall's drop and
   distance, panned. The cues (`cues.ts`) read each tick's sim and bear events and the snapshots (footsteps from the
-  bear's stride, creaks from the raft rocking under load, splashdowns from falls) through `Game.onTick`; ticks in a
-  burst (a tool stepping) make no sound. The sim never makes a sound.
+  bear's stride, creaks from the raft rocking under load, splashdowns from falls, the coin on a delivery) through
+  `Game.onTick`; ticks in a burst (a tool stepping) make no sound. The menus' sounds come from `MenuNav` and from the
+  screens once a press has done its work (the board's answer, the stamp book's stamp); the postcard rings the coin as
+  its stamps land (`STAMPS_LAND_MS`, 560 ms after it shows, on the player's own run when it earned any). The sim
+  never makes a sound.
 - **Loading** (`src/ui/loading.ts`). `#loading` in `index.html` shows before any script; the boot names its
   stages on it and waits for whatever the first frame needs: wrap such a promise (a model) in `track()`. It
   returns as a veil while a new river is carved. A failed boot writes "Something went wrong: ..." into it.

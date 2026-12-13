@@ -76,11 +76,14 @@ describe('the river generator', () => {
     }
   });
 
-  it('bends in every stretch, and lays a fallen tree on the outside of nearly every bend where trees grow', () => {
+  it('bends in every stretch, twice in the first two, and lays a fallen tree on the outside of nearly every bend where trees grow', () => {
     let bends = 0, treed = 0;
     for (let seed = 1; seed <= 30; seed++) {
       const g = generateRiver(seed);
-      for (let k = 0; k < STRETCHES.count; k++) expect(g.segments.some((seg) => seg.stretch === k && seg.kind === 'bend')).toBe(true);
+      for (let k = 0; k < STRETCHES.count; k++) {
+        const need = STRETCHES.bends[Math.min(k, STRETCHES.bends.length - 1)];
+        expect(g.segments.filter((seg) => seg.stretch === k && seg.kind === 'bend').length).toBeGreaterThanOrEqual(need);
+      }
       for (const seg of g.segments.filter((x) => x.kind === 'bend')) {
         const trees = g.river.strainers.filter((st) => st.s >= seg.s && st.s < seg.s + seg.length);
         for (const st of trees) expect(st.side).toBe(seg.turn > 0 ? 1 : -1);

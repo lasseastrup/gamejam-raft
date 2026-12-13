@@ -80,7 +80,7 @@ console.log(`shots: ${shots.length} in ${groups.size} visits, ${launched.name} $
 const failures: string[] = [];
 const started = performance.now();
 /** How long a screenshot may take (ms). */
-const SHOT_TIMEOUT = 180000;
+const SHOT_TIMEOUT = 300000;
 try {
   for (const group of groups.values()) {
     const first = group[0];
@@ -104,7 +104,7 @@ try {
         l.draw(4);
       }, shot);
       const file = join(outDir, `${shot.name}.png`);
-      // Software GL on a machine busy with other work can take longer than Playwright's 30 s to give a frame.
+      // On a software GPU under load a frame can take many seconds, and the screenshot waits for one.
       await page.screenshot({ path: file, timeout: SHOT_TIMEOUT });
       console.log(`  ${shot.name.padEnd(24)} ${shot.tier.padEnd(7)} ${String(shot.hours).padEnd(5)} ${shot.camera ?? 'placed'}`);
     }
