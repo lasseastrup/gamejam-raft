@@ -6,6 +6,7 @@
 // one. The output is linear HDR; fog, tone mapping and grading happen in the post pipeline. Alpha is 0, which tells
 // the composite pass this pixel is water (no ambient occlusion on it).
 import { Color, Matrix4, ShaderMaterial, UniformsLib, UniformsUtils, Vector2, Vector3, Vector4 } from 'three';
+import { LANTERN_DECAY } from '../lanterns.ts';
 import { STANDING_WAVE_GLSL } from './waveGlsl.ts';
 
 export const WATER_DEBUG = ['off', 'flow', 'thickness', 'foam', 'reflection', 'normals', 'caustics', 'ripples', 'waves'] as const;
@@ -126,6 +127,11 @@ uniform int uDebug;
 uniform vec4 uWhirlA[MAX_WHIRLPOOLS];
 uniform vec4 uWhirlB[MAX_WHIRLPOOLS];
 uniform int uWhirls;
+// The raft's lanterns (render/lanterns.ts): each one's place in the world (w: how far it reaches) and its light; the
+// first uLamps of them are lit.
+uniform vec4 uLampPos[MAX_LAMPS];
+uniform vec3 uLampLight[MAX_LAMPS];
+uniform int uLamps;
 varying vec3 vWorld;
 varying vec3 vField;
 varying vec2 vRiver;
@@ -325,6 +331,31 @@ void main() {
   float sunUp = max(uSunDir.y, 0.0);
   vec3 inLight = (uSunLight * sunUp * shadowHere + uSkyLight) / PI;
 
+  // The lanterns, falling off as three's point lights do: their light on the water as on a level surface, and their
+  // glints, the lamp mirrored in the ripples as the sun's glitter is.
+  vec3 lampIn = vec3(0.0);
+  vec3 lampGlint = vec3(0.0);
+  for (int i = 0; i < MAX_LAMPS; i++) {
+    if (i >= uLamps) break;
+    vec3 toLamp = uLampPos[i].xyz - vWorld;
+    float d = length(toLamp);
+    float reach = uLampPos[i].w;
+    if (d >= reach) continue;
+    vec3 L = toLamp / d;
+    float window = 1.0 - pow(d / reach, 4.0);
+    vec3 E = uLampLight[i] * window * window / max(pow(d, LAMP_DECAY), 0.01);
+    lampIn += E * max(L.y, 0.0);
+    vec3 Hl = normalize(L + V);
+    float nh = max(dot(N, Hl), 0.0);
+    float nl = max(dot(N, L), 0.0);
+    float al = uRoughness * uRoughness * 2.25;
+    al *= al;
+    float dl = nh * nh * (al - 1.0) + 1.0;
+    float fl = 0.02 + 0.98 * pow(1.0 - max(dot(V, Hl), 0.0), 5.0);
+    lampGlint += E * al / (PI * dl * dl) * fl * nl / max(4.0 * nl * NdotV, 0.05);
+  }
+  inLight += lampIn / PI;
+
   // How much white water there is here: the field's (rocks, rapids, the boil), at the shore where fast water runs
   // over the edge, on the crests of the waves, and in the wakes.
   float shoreFoam = (1.0 - smoothstep(0.0, 0.35, path)) * smoothstep(0.4, 1.8, speed) * 0.7;
@@ -364,6 +395,8 @@ void main() {
   vec3 Tdown = exp(-absorb * depthBelow * uDown);
   vec3 body = uScatter * (1.0 + amount * 5.0);
   vec3 refracted = seen.rgb * max(1.0 + caustic, 0.0) * T * Tdown + body * inLight * (1.0 - T);
+  // A lantern's warm pool: the silt and bubbles in the water near it scatter its own colour back.
+  refracted += lampIn * LAMP_POOL * (1.0 + amount * 3.0) / PI;
 
   // Light through the thin crests of the waves when the sun is behind them.
   float back = pow(max(dot(V, -uSunDir) * 0.5 + 0.5, 0.0), 3.0);
@@ -391,7 +424,7 @@ void main() {
   float FH = 0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
   vec3 glint = uSunLight * shadowHere * D * FH * NdotL / max(4.0 * NdotL * NdotV, 0.05) * smoothstep(0.0, 0.08, NdotL) * uGlint;
 
-  vec3 col = mix(refracted, reflection, F) + glint * (1.0 - amount);
+  vec3 col = mix(refracted, reflection, F) + (glint + lampGlint) * (1.0 - amount);
 
   // Foam: its lace slides with the flow, stretched along it into streaks. The amount is the share of the water it
   // covers: thin foam is a broken web, thicker foam a net with holes, thick foam a sheet with dark holes left.
@@ -420,7 +453,7 @@ void main() {
     foam = mix(sharp, cover * 0.75, smoothstep(3.0, 12.0, texels));
   }
   vec3 foamN = normalize(N + vec3(0.0, 1.5, 0.0));
-  vec3 foamCol = uFoamAlbedo * (uSunLight * max(dot(foamN, uSunDir), 0.0) * shadowHere + uSkyLight * 1.15) / PI;
+  vec3 foamCol = uFoamAlbedo * (uSunLight * max(dot(foamN, uSunDir), 0.0) * shadowHere + uSkyLight * 1.15 + lampIn) / PI;
   col = mix(col, foamCol, foam);
 
   // The shore: where the water thins out to nothing it fades into the bank instead of ending in a line.
@@ -442,13 +475,18 @@ void main() {
 
 /** How many whirlpools the water draws: a river has at most one a stretch. */
 export const MAX_WHIRLPOOLS = 8;
+/** How many lanterns' lights the water takes: the most any tier has (Quality.lanterns). */
+export const MAX_LAMPS = 2;
+/** How much of a lantern's light the water near it scatters back, as an albedo: its warm pool. */
+const LAMP_POOL = 0.06;
 
 export function waterMaterial(): ShaderMaterial {
   return new ShaderMaterial({
     name: 'Water',
     vertexShader,
     fragmentShader,
-    defines: { MAX_WHIRLPOOLS },
+    // A float literal, as GLSL's pow wants.
+    defines: { MAX_WHIRLPOOLS, MAX_LAMPS, LAMP_DECAY: LANTERN_DECAY.toFixed(3), LAMP_POOL: LAMP_POOL.toFixed(3) },
     uniforms: UniformsUtils.merge([
       UniformsLib.lights,
       {
@@ -491,6 +529,9 @@ export function waterMaterial(): ShaderMaterial {
         uWhirlA: { value: Array.from({ length: MAX_WHIRLPOOLS }, () => new Vector4()) },
         uWhirlB: { value: Array.from({ length: MAX_WHIRLPOOLS }, () => new Vector4()) },
         uWhirls: { value: 0 },
+        uLampPos: { value: Array.from({ length: MAX_LAMPS }, () => new Vector4()) },
+        uLampLight: { value: Array.from({ length: MAX_LAMPS }, () => new Color()) },
+        uLamps: { value: 0 },
       },
     ]),
     lights: true,
