@@ -13,6 +13,7 @@ import { Hud } from '../ui/hud.ts';
 import { Loading, painted, settled, track } from '../ui/loading.ts';
 import { randomSeed } from '../ui/title.ts';
 import { App } from './app.ts';
+import { today } from './daily.ts';
 import { Game } from './game.ts';
 import { Input } from './input.ts';
 import { readParams } from './params.ts';
@@ -66,8 +67,9 @@ async function boot(loading: Loading): Promise<void> {
   game.offerReplay = params.record;
   const app = new App({ params, game, input, hud, save, loading, ui, tiers: { active: tier, auto, url: params.quality } });
 
-  // Without ?seed every run gets a fresh one; the page may roll dice, the sim never does.
-  const restartSeed = () => params.seed ?? randomSeed();
+  // Without ?seed every run gets a fresh one (with ?daily, today's); the page may roll dice and read the clock, the
+  // sim never does.
+  const restartSeed = () => params.seed ?? (params.daily ? today().seed : randomSeed());
 
   // The debug menu (docs/PLAYTESTING.md §8) on the backquote key, built the first time it opens. Changing a rule of the
   // sim marks the run tuned, on its end card and in its replay.
@@ -122,7 +124,7 @@ async function boot(loading: Loading): Promise<void> {
   await loading.stage('Waking the bear…', 0.8);
   // Whatever else the first frame needs (src/ui/loading.ts track()), within reason.
   await settled(8000);
-  const showTitle = params.title ?? !params.driven;
+  const showTitle = params.title ?? !(params.driven || params.daily);
   game.loop.paused = params.paused || showTitle;
   game.loop.speed = params.speed;
   game.loop.start();

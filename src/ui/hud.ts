@@ -43,9 +43,14 @@ export interface HudActions {
   mute(): void;
 }
 
-/** What the app knows about a run that ended: whether it set a record. */
+/** What the app knows about a run that ended: whether it set a record, and how it stands on the day's river. */
 export interface EndNote {
   newBest: boolean;
+  /**
+   * A run on a day's river (game/daily.ts), on the player's own run: which ("Today's river", or yesterday's for a run
+   * that went on past midnight), that day's best after it, and whether this run went further than an earlier one on it.
+   */
+  daily?: { name: string; best: number; newBest: boolean } | null;
 }
 
 const noop = () => {};
@@ -296,14 +301,19 @@ export class Hud {
       : obs.cargo.length
         ? `<div><dt>Parcels</dt><dd>${aboard} of ${obs.cargo.length}</dd></div>`
         : `<div><dt>Raft</dt><dd>${obs.raft.cells} of ${obs.raft.cells + obs.raft.cellsLost}</dd></div>`;
+    const daily = note.daily ?? null;
+    // The record it set: the farthest ever, or failing that the farthest on the day's river.
+    const best = note.newBest ? '<em class="best">Best!</em>' : daily?.newBest ? '<em class="best">Best today!</em>' : '';
     this.endCard.innerHTML =
       `<div class="postmark ${e.tone}">${POSTMARK}<span>${e.stamp}</span></div>` +
       `<h1>${e.title}</h1><p class="line">${e.line}</p>` +
       '<dl class="stats">' +
-      `<div><dt>Distance</dt><dd>${Math.round(obs.raft.s)} m${note.newBest ? '<em class="best">Best!</em>' : ''}</dd></div>` +
+      `<div><dt>Distance</dt><dd>${formatMetres(obs.raft.s)}${best}</dd></div>` +
       `<div><dt>Time</dt><dd>${formatTime(obs.time)}</dd></div>` +
       cargo +
-      `<div><dt>River</dt><dd>No. ${obs.seed}</dd></div>` +
+      (daily
+        ? `<div class="daily"><dt>${daily.name}</dt><dd><small>best</small> ${formatMetres(daily.best)}</dd></div>`
+        : `<div><dt>River</dt><dd>No. ${obs.seed}</dd></div>`) +
       (this.tuned ? '<div class="tuned" title="Rules changed with the debug menu"><dt>Rules</dt><dd>Tuned</dd></div>' : '') +
       '</dl>';
     if (outcome !== 'finished' && finish > 0) {
@@ -384,6 +394,11 @@ export function iconButton(className: string, icon: string, label: string, onCli
   b.title = label;
   b.addEventListener('click', onClick);
   return b;
+}
+
+/** A distance as the menus show it: whole metres, the thousands marked ("1,240 m"). */
+export function formatMetres(m: number): string {
+  return `${String(Math.round(m)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} m`;
 }
 
 export function formatTime(seconds: number): string {

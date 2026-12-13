@@ -547,6 +547,18 @@ stretch 2 on all of them, and the courier finishes 9 of 12. Still to come for M5
 packages, postcards and the daily seed, and the balance over 300 rivers with every bot, which settles the bands with
 the weather in. SIM_VERSION 23.
 
+**Progress (2026-12-13): postcards and the daily seed.** Each of the 16 recipients tells a small story over 3 to 5
+postcards, 64 in all, written in their own voices (`src/ui/stories.ts`: content, not rules). A run that brings a
+recipient a package whole earns that recipient's next card, one a recipient a run (`POSTCARDS`; the sim reports who as
+`RunSummary.postcards` and the page picks the card), so a story unfolds over several visits to a cabin (GAME-DESIGN §7
+says why). The end card shows each new card with the bear's stamp and a postmark that strikes with the stamp's thump,
+and opens that bear's story; the stamp book has a Postcards tab with every bear, the cards each has sent and the count
+to come. Today's river on the title, and `?daily`, start a run on a seed the page makes from the local date (the sim
+never reads the clock), and the save keeps the best on each of the last 7 days' rivers, shown on the title's button and
+the end card. Save version 2 (a version-1 save starts with no postcards and no daily bests). Eighteen new tests; the
+sim's hashes are unchanged (the summary is not hashed). Still to come for M5: events, otters,
+boons, pieces and packages, and the balance over 300 rivers. SIM_VERSION 24.
+
 **Progress (2026-12-13): the events.** A run now meets 2–4 set pieces besides a few treasure crates
 (`src/sim/encounters/`, numbers in `src/sim/rules/encounters.ts`, GAME-DESIGN §7), placed in calm water from their own
 streams of the seed, so a river is the same with them as without. A crate adrift pays 5–15 coins to the raft that
@@ -562,7 +574,7 @@ draw calls and 239 k triangles. Short notes on the HUD say what each did (`src/u
 report counts what the encounters came to. Six scenarios (`crate`, `otter-lift`, `otter-thieves`, `toll`, `rival`,
 `trader`), 14 tests, seven gallery shots. On the restyled run screens the trader's raft has its own board: the swap
 for the most battered cell and its pieces (`dev/hud.html?state=board-trader`). Still to come for M5: boons,
-pieces and packages, postcards and the daily seed, and the balance over 300 rivers.
+pieces and packages, and the balance over 300 rivers.
 
 ### M6: Polish
 
