@@ -30,8 +30,8 @@ const VOLUMES: readonly { key: keyof Volumes; name: string; note: string }[] = [
 ];
 const QUALITY_NAMES: Record<QualitySetting, string> = { auto: 'Auto', phone: 'Phone', medium: 'Medium', high: 'High' };
 const TILLER_NAMES: Record<TillerMode, { name: string; note: string }> = {
-  point: { name: 'Point to steer', note: 'The raft turns to where the stick points and rows there; pulled back, it rows backward' },
-  classic: { name: 'Classic', note: 'Left and right turn the raft, up rows it forward, down rows it backward' },
+  point: { name: 'Point to steer', note: 'Point where to go: the raft turns and rows there' },
+  classic: { name: 'Classic', note: 'Left and right turn the raft, up and down row it' },
 };
 
 export interface SettingsContext {
