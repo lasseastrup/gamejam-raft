@@ -326,6 +326,35 @@
       "camera": "follow",
       "ticks": 400,
       "note": "rain at night: the moon and the stars behind the deck, rings on the water, the raft still clear"
+    },
+    {
+      "name": "sail-tailwind",
+      "tier": "high",
+      "scenario": "sail",
+      "weather": "tailwind",
+      "hours": 11,
+      "camera": "follow",
+      "ticks": 600,
+      "note": "a mast with its square sail set in a 7 m/s tailwind: the canvas bellied forward, the pennant streaming ahead"
+    },
+    {
+      "name": "lantern-night",
+      "tier": "high",
+      "scenario": "lantern",
+      "hours": 22,
+      "camera": "follow",
+      "ticks": 400,
+      "note": "two lanterns at night: their warm light on the deck, the bear, the packages and the water round the raft"
+    },
+    {
+      "name": "phone-lantern-night",
+      "tier": "phone",
+      "device": "phone",
+      "scenario": "lantern",
+      "hours": 22,
+      "camera": "follow",
+      "ticks": 400,
+      "note": "the phone's one lantern light at night"
     }
   ]
 }
