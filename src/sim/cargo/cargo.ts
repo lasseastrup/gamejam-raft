@@ -77,6 +77,8 @@ export class Package {
   body: RigidBody | null = null;
   collider: Collider | null = null;
   where: CargoWhere = 'aboard';
+  /** Who took it, if something did (the heron's fee, thieving otters): why it is lost. */
+  lostTo: string | null = null;
   /** Where it is held on the deck and how it is turned (raft frame), and whether by a net or only by its grip; null while loose. */
   held: { x: number; y: number; z: number; turn: Quat; net: boolean } | null = null;
   /** s wet, all told. */
@@ -373,13 +375,14 @@ export class Cargo {
     this.bodyAt(p, at, q, v);
   }
 
-  /** The heron's fee: package `id` is gone, wherever it was. */
-  take(id: number, tick: number, events: EventLog): void {
+  /** Package `id` is taken (the heron's fee; thieving otters, sim/encounters): gone, wherever it was. */
+  take(id: number, tick: number, events: EventLog, why = 'heron'): void {
     const p = this.find(id);
     if (!p || p.where === 'lost' || p.where === 'delivered') return;
     this.vanish(p);
     p.where = 'lost';
-    events.push({ tick, type: 'cargo', what: 'lost', id: p.id, kind: p.kind, why: 'heron' });
+    p.lostTo = why;
+    events.push({ tick, type: 'cargo', what: 'lost', id: p.id, kind: p.kind, why });
   }
 
   /** Package `id` reached its recipient (sim/post): it leaves the river. */
@@ -470,6 +473,7 @@ export class Cargo {
     for (const p of this.packages) {
       h.nums([p.id, WHERE.indexOf(p.where), p.held ? (p.held.net ? 2 : 1) : 0]);
       h.nums([p.wet, p.condition, p.still, p.byBear ? 1 : 0]);
+      if (p.lostTo) h.str(p.lostTo);
       if (p.held) h.nums([p.held.x, p.held.y, p.held.z, p.held.turn.x, p.held.turn.y, p.held.turn.z, p.held.turn.w, p.slip]);
       if (p.body) {
         const t = p.body.translation(), q = p.body.rotation(), v = p.body.linvel(), w = p.body.angvel();

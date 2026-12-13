@@ -9,6 +9,7 @@
 import type { Load } from '../cargo/cargo.ts';
 import { PI } from '../core/dmath.ts';
 import type { Block } from '../physics/blocks.ts';
+import type { EncounterSetup } from '../encounters/place.ts';
 import type { PostStart } from '../post/post.ts';
 import type { Side } from '../raft/build.ts';
 import type { Ballast } from '../raft/raft.ts';
@@ -40,6 +41,8 @@ export interface ScenarioStart {
   spin?: number;
   /** Cells (i, j) with a cargo net, and the packages aboard (a netted one goes under the net of the cell below it). */
   nets?: readonly (readonly [number, number])[];
+  /** Cells (i, j) worn down to a share of their piece's HP. */
+  battered?: readonly (readonly [number, number, number])[];
   cargo?: readonly Load[];
   /**
    * Where the raft starts beside one of the river's docks (the `index`-th of its `kind`, in order down the river), in
@@ -89,6 +92,11 @@ export interface Scenario {
   blocks?: readonly Block[];
   /** A place to play rather than a run: it never ends by itself (no stuck, no timeout). */
   endless?: boolean;
+  /**
+   * Encounters in place of the river's own (sim/encounters): set from where the raft starts. A generated river's own
+   * are drawn from its seed; a hand-made river has none.
+   */
+  encounters?: EncounterSetup;
 }
 
 /** Where the bear stands ashore: along (s) and across (d) the river, on a top `top` m above the surface, facing `yaw`. */
@@ -408,6 +416,48 @@ export const SCENARIOS: Record<string, Scenario> = {
       raft: at(14), layout: STARTER, carried: 1, near: { kind: 'post', index: 0, before: 20, out: 4 },
       post: { coins: 40, contracts: [{ kind: 'letters', dock: 2 }] },
     },
+  },
+  crate: {
+    name: 'crate',
+    description: 'Moving with the water down the bridge river\'s glide, the bear at the raft\'s right bow: a treasure crate bobs 18 m ahead, just off the raft\'s right side. Grab takes it from the water as it comes by; it opens, and its 12 coins go to the purse.',
+    river: 'bridge',
+    encounters: { crates: [{ ahead: 18, d: 2.3, coins: 12 }] },
+    start: { raft: at(40), layout: STARTER, carried: 1, bear: { x: 1.1, z: -1 } },
+  },
+  'otter-lift': {
+    name: 'otter-lift',
+    description: 'Moving with the water 50 m above the first landing\'s trading post, near its bank: a stranded otter waits on a rock 22 m ahead and hops aboard as the raft goes by. Tie up at the trading post and it hops ashore and pays its fare: 10 coins, and a stamp.',
+    encounters: { rider: { ahead: 22, side: 0, out: 4, fare: 10 } },
+    start: { raft: at(14), layout: STARTER, carried: 1, near: { kind: 'post', index: 0, before: 50, out: 2 }, post: { coins: 20 } },
+  },
+  'otter-thieves': {
+    name: 'otter-thieves',
+    description: 'Moving with the water near the top of the run\'s river with three packages aboard, a parcel and letters under a net at the bow and a parcel loose: a family of otters watches from the near bank 30 m ahead, and one swims out to raid the raft. With the bear at the tiller it gets away with the loose parcel; the bear coming within 2.5 m of it scares it off.',
+    encounters: { thieves: { ahead: 30, side: 0 } },
+    start: {
+      raft: at(60, 4), layout: STARTER, carried: 1, nets: [[1, 0]],
+      post: { contracts: [{ kind: 'parcel', dock: 1 }, { kind: 'letters', dock: 1 }, { kind: 'parcel', dock: 2 }] },
+    },
+  },
+  toll: {
+    name: 'toll',
+    description: 'Moving with the water down the bridge river\'s glide toward its footbridge, kept as a toll bridge: a keeper in a booth on the right bank takes 6 coins as the raft passes under.',
+    river: 'bridge',
+    encounters: { toll: { bridge: 0, side: 1, price: 6 } },
+    start: { raft: at(70), layout: STARTER, carried: 1, post: { coins: 20 } },
+  },
+  rival: {
+    name: 'rival',
+    description: 'Moving with the water 80 m above the first landing\'s trading post, a rival courier bear on its small raft beside: it races the raft to the landing. Get there first for a bonus at the trading post; let it win and the post has a contract fewer.',
+    encounters: { rival: { from: -1, pace: 1.05 } },
+    start: { raft: at(14), layout: STARTER, carried: 1, near: { kind: 'post', index: 0, before: 80, out: 6 }, post: { coins: 20 } },
+  },
+  trader: {
+    name: 'trader',
+    description: 'At rest alongside a trader bear\'s raft anchored in the bridge river\'s glide, the bear by its mooring post and the raft\'s right bow log battered to 40 %: Use ties up and the trader\'s board opens, with a fresh log for the battered one for 4 coins, and a log and a net cheaper than a shop\'s.',
+    river: 'bridge',
+    encounters: { trader: { ahead: 1, side: 1 } },
+    start: { raft: at(40, 5.7), layout: STARTER, carried: 0, bear: { x: 1.1, z: -1 }, battered: [[2, 0, 0.4]], post: { coins: 30 } },
   },
   sinking: {
     name: 'sinking',

@@ -81,7 +81,7 @@ export const BOONS: readonly BoonSpec[] = [
   { id: 'tailwind', name: 'Tailwind', line: 'The sail pulls 40 % harder.', needs: 'sail' },
   { id: 'honey', name: 'Honey Rush', line: 'The bear runs 15 % faster.' },
   { id: 'double', name: 'Double Lash', line: 'Nets hold three packages.', unlock: 'otter' },
-  { id: 'lucky', name: 'Lucky Current', line: 'Half as much driftwood again.', unlock: 'otter' },
+  { id: 'lucky', name: 'Lucky Current', line: 'Half as much driftwood and as many crates again.', unlock: 'otter' },
 ];
 
 /** What each boon changes: reach and throw range, damage taken, HP back each stretch, run speed, a net's hold, sail. */
@@ -91,7 +91,7 @@ export const BOON = { reach: 1.6, throwRange: 1.4, damage: 0.7, heal: 10, speed:
 export const BOON_CHOICES = 3;
 
 /** Stamps a run pays (§7), even a failed one. */
-export const STAMPS = { delivery: 1, basket: 1, stretch: 2, harbour: 5 } as const;
+export const STAMPS = { delivery: 1, basket: 1, otter: 1, stretch: 2, harbour: 5 } as const;
 
 export interface UnlockSpec {
   id: string;

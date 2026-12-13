@@ -33,7 +33,8 @@ export type CarryStyle = 'none' | 'low' | 'high' | 'heavy';
  * piece on the slipway's pile (structures/slipway.ts) by its spot.
  */
 export interface ItemRef {
-  kind: 'package' | 'piece' | 'pile';
+  /** A crate is never held: taking one up opens it (sim/encounters). */
+  kind: 'package' | 'piece' | 'pile' | 'crate';
   id: number;
 }
 

@@ -1,6 +1,7 @@
 // What a bot (or an agent) sees: plain numbers about the bear, the raft and the river ahead. Bots decide from this
 // alone and answer with an InputFrame, exactly as a person would.
 import type { BearObservation } from './bear/types.ts';
+import type { EncountersObservation } from './encounters/encounters.ts';
 import type { PostObservation } from './post/post.ts';
 import type { Slot } from './raft/build.ts';
 import type { RiverField } from './river/field.ts';
@@ -128,5 +129,7 @@ export interface Observation {
   river: RiverField;
   /** The run's loop: phase, clock, coins, contracts, the open board and its offers, every dock (sim/post). */
   post: PostObservation;
+  /** What the run meets on the way: crates adrift, the otters, the toll, the rival and the trader (sim/encounters). */
+  encounters: EncountersObservation;
   outcome: string | null;
 }

@@ -15,6 +15,7 @@ import { CHOICE } from '../input.ts';
 import type { SlotRef } from '../raft/build.ts';
 import type { Raft } from '../raft/raft.ts';
 import { PACKAGES, type PackageKind } from '../rules/cargo.ts';
+import { TRADER } from '../rules/encounters.ts';
 import { type BuildPiece, fullHp, PIECES } from '../rules/pieces.ts';
 import {
   BOON, BOON_CHOICES, BOONS, type BoonId, CLOCK, COINS, CONTRACTS, DELIVERY, MOORING, PURSE,
@@ -28,8 +29,11 @@ import { bestSlot, type ShopItem, stockShop } from './shop.ts';
 import { type RunSummary, stampsFor } from './stamps.ts';
 
 export type Phase = 'office' | 'stretch' | 'landing' | 'harbour';
-/** The board open for picks: the post office's contracts, or a landing's counter (shop, boons, contracts). */
-export type Board = 'contracts' | 'landing';
+/**
+ * The board open for picks: the post office's contracts, a landing's counter (shop, boons, contracts), or the
+ * trader's raft (sim/encounters): a swap for the most battered cell, and a piece or two cheaper than a shop's.
+ */
+export type Board = 'contracts' | 'landing' | 'trader';
 
 /** What the sim does for the post: build a piece into the raft (Sim.place), and where the bear stands on the deck. */
 export interface PostHost {
@@ -85,6 +89,8 @@ export interface Offers {
   shop: ShopItem[] | null;
   boons: BoonView[] | null;
   boonPicked: BoonId | null;
+  /** At a landing raced to by a rival courier (sim/encounters): who got there first; else null. */
+  race: 'you' | 'rival' | null;
 }
 
 /** The run's loop for the renderer and the page (Snapshot.post). */
@@ -103,6 +109,16 @@ export interface PostSnapshot {
   boons: BoonView[];
   /** The dock the raft is tied up at (its id), or -1. */
   moored: number;
+  /** Tied up at the trader's raft (sim/encounters), which is no dock. */
+  trader: boolean;
+}
+
+/** The trader's raft as the post deals with it (sim/encounters): its mooring post, and what it sells besides the swap. */
+export interface TraderStall {
+  postX: number;
+  postZ: number;
+  deckY: number;
+  goods: readonly { piece: BuildPiece; price: number }[];
 }
 
 /** A dock as a bot or the HUD sees it: where its post, basket and deck are, and who lives there. */
@@ -150,7 +166,7 @@ interface Desk {
 }
 
 const PHASES: readonly Phase[] = ['office', 'stretch', 'landing', 'harbour'];
-const BOARDS: readonly (Board | null)[] = [null, 'contracts', 'landing'];
+const BOARDS: readonly (Board | null)[] = [null, 'contracts', 'landing', 'trader'];
 const STATES = ['offered', 'taken', 'delivered', 'failed'] as const;
 
 export class Post {
@@ -161,8 +177,9 @@ export class Post {
   launched: boolean;
   launchTick = -1;
   coins: number;
-  /** Coins paid by deliveries, and spent at shops. */
+  /** Coins paid by deliveries; found on the way (crates, fares, race bonuses: sim/encounters); spent at shops and tolls. */
   earned = 0;
+  found = 0;
   spent = 0;
   /** Every contract offered so far, taken or not, by id. */
   readonly contracts: Contract[] = [];
@@ -173,6 +190,10 @@ export class Post {
   private hold = { x: 0, z: 0, yaw: 0 };
   /** Moored at the harbour with nothing left for it: the run has arrived. */
   arrived = false;
+  /** Tied up at the trader's raft (sim/encounters) rather than a dock. */
+  atTrader = false;
+  /** Whether a rival courier (sim/encounters) reached landing `landing` first, and who did; null without one. */
+  raceAt: ((landing: number) => 'you' | 'rival' | null) | null = null;
   /** The most stretches whose end the raft has passed, and baskets hit. */
   passed = 0;
   basketThrows = 0;
@@ -188,6 +209,11 @@ export class Post {
   private desk: Desk | null = null;
   /** The stretch whose start was last seen, so Beaver Pal mends once per stretch. */
   private lastStretch = 0;
+  /** The trader's raft, if the run has one: its stall, its goods, and its swap (one a run) while its board is open. */
+  private stall: TraderStall | null = null;
+  private traderGoods: ShopItem[] = [];
+  private swap: (ShopItem & { i: number; j: number }) | null = null;
+  private swapped = false;
   /** m along the river of the raft's middle, as of the last step. */
   private raftAt = 0;
   /** While the run is set up, where the bear will stand on the deck. */
@@ -239,9 +265,29 @@ export class Post {
     return this.launched ? CLOCK.start + ((this.host.tick() - this.launchTick) * DT) / CLOCK.hour : CLOCK.start;
   }
 
-  /** Held by its line at a dock: the stuck rule spares it. */
+  /** Held by its line at a dock or the trader's raft: the stuck rule spares it. */
   get held(): boolean {
-    return this.moored >= 0;
+    return this.moored >= 0 || this.atTrader;
+  }
+
+  /** The trader's raft on this run (sim/encounters): its post takes a line as a dock's does, and opens its board. */
+  setTrader(stall: TraderStall): void {
+    this.stall = stall;
+    this.traderGoods = stall.goods.map((g) => ({ piece: g.piece, price: g.price, sold: false }));
+  }
+
+  /** Coins found on the way (a crate, an otter's fare, a race won): into the purse. */
+  gain(coins: number): void {
+    this.coins += coins;
+    this.found += coins;
+  }
+
+  /** A charge (a toll): what the purse holds of `price` goes. Returns what was paid. */
+  charge(price: number): number {
+    const paid = Math.max(0, Math.min(price, this.coins));
+    this.coins -= paid;
+    this.spent += paid;
+    return paid;
   }
 
   /** Tar Pot: the share of a knock's damage a piece takes. */
@@ -276,6 +322,14 @@ export class Post {
       else if (c.state === 'taken') this.putBack(c);
       return;
     }
+    if (this.board === 'trader') {
+      const items = this.traderItems();
+      if (kind !== CHOICE.SHOP || index >= items.length) return;
+      const item = items[index];
+      if (item === this.swap) this.doSwap(this.swap);
+      else this.buy(item, 'trader');
+      return;
+    }
     const desk = this.desk;
     if (!desk) return;
     if (kind === CHOICE.CONTRACT && index < desk.contracts.length) {
@@ -292,7 +346,7 @@ export class Post {
 
   /** Before the physics step: a moored raft's line pulls it back to where it was tied up. */
   beforeStep(): void {
-    if (this.moored < 0) return;
+    if (this.moored < 0 && !this.atTrader) return;
     const b = this.host.raft.body;
     const m = b.mass(), c = b.worldCom(), v = b.linvel(), w = b.angvel();
     const k = MOORING.stiffness, kt = MOORING.turn;
@@ -313,9 +367,9 @@ export class Post {
     if (this.moored >= 0 && this.docks[this.moored].kind === 'harbour' && !this.owed(this.moored)) this.arrived = true;
   }
 
-  /** The mooring post of every dock, for Use. */
+  /** The mooring post of every dock, and of the trader's raft, for Use. */
   usables(): Usable[] {
-    return this.docks.map((d) => ({
+    const list: Usable[] = this.docks.map((d) => ({
       name: 'mooring',
       body: () => null,
       point: (out) => {
@@ -327,8 +381,26 @@ export class Post {
       reach: MOORING.reach,
       station: false,
       act: () => this.toggleMooring(d.id),
-      ready: () => this.moored === d.id || (this.moored < 0 && this.raftNear(d)),
+      ready: () => this.moored === d.id || (this.moored < 0 && !this.atTrader && this.raftNear(d.postX, d.postZ)),
     }));
+    const t = this.stall;
+    if (t) {
+      list.push({
+        name: 'mooring',
+        body: () => null,
+        point: (out) => {
+          out.x = t.postX;
+          out.y = t.deckY;
+          out.z = t.postZ;
+          return out;
+        },
+        reach: MOORING.reach,
+        station: false,
+        act: () => this.toggleTrader(),
+        ready: () => this.atTrader || (this.moored < 0 && this.raftNear(t.postX, t.postZ)),
+      });
+    }
+    return list;
   }
 
   /** BearWorld.throwTarget: a throw bent into a basket in reach, or null. */
@@ -348,6 +420,7 @@ export class Post {
       contracts: this.contracts.filter((c) => c.state !== 'offered').map((c) => ({ ...c })),
       boons: this.boons.map(boonView),
       moored: this.moored,
+      trader: this.atTrader,
     };
   }
 
@@ -373,7 +446,7 @@ export class Post {
   }
 
   /** What the run came to so far (the page shows it at the end): deliveries, coins, stamps, where it ended. */
-  summary(meta: { seed: number; scenario: string; outcome: string | null; seconds: number; distance: number; finish: number }): RunSummary {
+  summary(meta: { seed: number; scenario: string; outcome: string | null; seconds: number; distance: number; finish: number; otters: number }): RunSummary {
     const taken = this.contracts.filter((c) => c.state !== 'offered');
     const deliveries = taken.filter((c) => c.state === 'delivered').map((c) => ({
       contract: c.id, kind: c.kind, recipient: c.recipient, how: c.how ?? 'dock', condition: c.condition, paid: c.paid,
@@ -384,8 +457,8 @@ export class Post {
       seed: meta.seed, scenario: meta.scenario, outcome: meta.outcome, seconds: meta.seconds, hour: this.hour,
       distance: meta.distance, length: this.host.river.length, finish: meta.finish, stretches: this.stretches,
       stretchesPassed: this.passed, reachedHarbour: meta.outcome === 'finished', deliveries, failed,
-      undelivered: taken.filter((c) => c.state === 'taken').length, pay: this.earned, coins: this.coins, spent: this.spent,
-      basketThrows: this.basketThrows, boons: this.boons.map((b) => boonView(b).name),
+      undelivered: taken.filter((c) => c.state === 'taken').length, pay: this.earned, found: this.found, coins: this.coins, spent: this.spent,
+      basketThrows: this.basketThrows, otters: meta.otters, boons: this.boons.map((b) => boonView(b).name),
       strip: {
         sections: this.sections.map((s) => ({ ...s })),
         docks: this.docks.map((d) => ({
@@ -408,6 +481,11 @@ export class Post {
       h.nums(d.shop.map((s) => (s.sold ? 1 : 0)));
       h.str(d.boonPicked ?? '');
     }
+    // The trader's raft, only on a run that has one, so runs without one hash as they did.
+    if (this.stall) {
+      h.nums([this.atTrader ? 1 : 0, this.found, this.swapped ? 1 : 0, this.swap ? this.swap.i * 1000 + this.swap.j : -1]);
+      h.nums(this.traderGoods.map((s) => (s.sold ? 1 : 0)));
+    } else if (this.found) h.num(this.found);
   }
 
   // ---- Inside ----
@@ -429,6 +507,7 @@ export class Post {
       return {
         board: 'contracts', contracts: this.officeOffers.map((id) => ({ ...this.contracts[id] })),
         take: Math.max(0, Math.min(CONTRACTS.take - taken, CONTRACTS.most - this.carrying())), shop: null, boons: null, boonPicked: null,
+        race: null,
       };
     }
     if (this.board === 'landing' && this.desk) {
@@ -436,9 +515,18 @@ export class Post {
       return {
         board: 'landing', contracts: d.contracts.map((id) => ({ ...this.contracts[id] })), take: Math.max(0, CONTRACTS.most - this.carrying()),
         shop: d.shop.map((s) => ({ ...s })), boons: d.boons.map(boonView), boonPicked: d.boonPicked,
+        race: this.raceAt ? this.raceAt(d.landing) : null,
       };
     }
+    if (this.board === 'trader') {
+      return { board: 'trader', contracts: [], take: 0, shop: this.traderItems().map((s) => ({ ...s })), boons: null, boonPicked: null, race: null };
+    }
     return null;
+  }
+
+  /** The trader's board: the swap first (while there is one), then its goods. */
+  private traderItems(): ShopItem[] {
+    return this.swap ? [this.swap, ...this.traderGoods] : this.traderGoods;
   }
 
   /** Contracts taken and on their way. */
@@ -481,15 +569,30 @@ export class Post {
   }
 
   /** Buys `item` and builds it into the raft where it does most good; refused without the coins or a place. */
-  private buy(item: ShopItem): void {
+  private buy(item: ShopItem, from: 'shop' | 'trader' = 'shop'): void {
     if (item.sold) return;
-    if (this.coins < item.price) return this.event({ type: 'bought', piece: item.piece, refused: 'not enough coins' });
+    if (this.coins < item.price) return this.event({ type: 'bought', piece: item.piece, from, refused: 'not enough coins' });
     const slot = bestSlot(this.host.raft, this.host.cargo, item.piece);
-    if (!slot || !this.host.build(item.piece, fullHp(item.piece), slot)) return this.event({ type: 'bought', piece: item.piece, refused: 'no room' });
+    if (!slot || !this.host.build(item.piece, fullHp(item.piece), slot)) return this.event({ type: 'bought', piece: item.piece, from, refused: 'no room' });
     item.sold = true;
     this.coins -= item.price;
     this.spent += item.price;
-    this.event({ type: 'bought', piece: item.piece, price: item.price, coins: this.coins });
+    this.event({ type: 'bought', piece: item.piece, from, price: item.price, coins: this.coins });
+  }
+
+  /** The trader's swap: the battered cell made a fresh piece of its kind, for its price. Once a run. */
+  private doSwap(item: ShopItem & { i: number; j: number }): void {
+    if (item.sold || this.swapped) return;
+    if (this.coins < item.price) return this.event({ type: 'traded', piece: item.piece, refused: 'not enough coins' });
+    const raft = this.host.raft;
+    const cell = raft.hull.cells.find((c) => c.i === item.i && c.j === item.j && c.kind === item.piece);
+    if (!cell) return this.event({ type: 'traded', piece: item.piece, refused: 'gone' });
+    raft.hp[raft.slot(cell.i, cell.j)] = PIECES[cell.kind].hp;
+    item.sold = true;
+    this.swapped = true;
+    this.coins -= item.price;
+    this.spent += item.price;
+    this.event({ type: 'traded', piece: item.piece, i: item.i, j: item.j, price: item.price, coins: this.coins });
   }
 
   /** A boon's effect from now on. */
@@ -510,7 +613,7 @@ export class Post {
       if (this.board === 'landing') this.setBoard(null);
       return;
     }
-    if (this.moored >= 0 || !this.raftNear(dock)) return;
+    if (this.moored >= 0 || this.atTrader || !this.raftNear(dock.postX, dock.postZ)) return;
     const b = this.host.raft.body;
     const c = b.worldCom();
     this.moored = id;
@@ -519,13 +622,44 @@ export class Post {
     if (dock.kind === 'post') this.openDesk(dock);
   }
 
+  /** Ties up at the trader's raft, or casts off from it: tied up, its board opens. */
+  private toggleTrader(): void {
+    const t = this.stall;
+    if (!t) return;
+    if (this.atTrader) {
+      this.atTrader = false;
+      this.event({ type: 'castOff', trader: true });
+      if (this.board === 'trader') this.setBoard(null);
+      return;
+    }
+    if (this.moored >= 0 || !this.raftNear(t.postX, t.postZ)) return;
+    const b = this.host.raft.body;
+    const c = b.worldCom();
+    this.atTrader = true;
+    this.hold = { x: c.x, z: c.z, yaw: yawOfQuat(b.rotation()) };
+    this.event({ type: 'moored', trader: true });
+    // The swap is for the cell most battered now, if one is battered enough and none has been swapped yet.
+    this.swap = null;
+    if (!this.swapped) {
+      const raft = this.host.raft;
+      let worst: { i: number; j: number; kind: BuildPiece; share: number } | null = null;
+      for (const c of raft.hull.cells) {
+        const share = raft.hp[raft.slot(c.i, c.j)] / PIECES[c.kind].hp;
+        if (share <= TRADER.battered && (!worst || share < worst.share)) worst = { i: c.i, j: c.j, kind: c.kind, share };
+      }
+      if (worst) this.swap = { piece: worst.kind, price: TRADER.swap, sold: false, i: worst.i, j: worst.j };
+    }
+    this.setBoard('trader');
+  }
+
   /** The landing's trading post: its desk (made on the first visit, from the landing's own streams), open. */
   private openDesk(dock: Dock): void {
     const sec = sectionAt(this.sections, dock.s);
     const landing = sec.kind === 'landing' ? sec.index : 0;
     let desk = this.desks.find((d) => d.landing === landing) ?? null;
     if (!desk) {
-      const count = CONTRACTS.landing + (this.unlocks.has('board') ? 1 : 0);
+      // A rival courier who got here first took one of its contracts.
+      const count = CONTRACTS.landing + (this.unlocks.has('board') ? 1 : 0) - (this.raceAt?.(landing) === 'rival' ? 1 : 0);
       const offers = offerContracts(new Rng(this.seed, `post:board:${landing}`), this.docks, this.names, sec.s1, landing + 1,
         this.stretches, count, landing + 1, this.contracts.length);
       this.contracts.push(...offers);
@@ -538,19 +672,19 @@ export class Post {
     this.setBoard('landing');
   }
 
-  /** Whether a cell of the raft is within MOORING.raft of the dock's post. */
-  private raftNear(dock: Dock): boolean {
+  /** Whether a cell of the raft is within MOORING.raft of the mooring post at (px, pz). */
+  private raftNear(px: number, pz: number): boolean {
     const raft = this.host.raft;
     const t = raft.body.translation();
     const reach = MOORING.raft + raft.centre.reach + 2;
-    if ((t.x - dock.postX) * (t.x - dock.postX) + (t.z - dock.postZ) * (t.z - dock.postZ) > reach * reach) return false;
+    if ((t.x - px) * (t.x - px) + (t.z - pz) * (t.z - pz) > reach * reach) return false;
     const q = raft.body.rotation();
     // The raft's frame turned into the world (yaw only matters at this scale).
     const r00 = 1 - 2 * (q.y * q.y + q.z * q.z), r02 = 2 * (q.x * q.z + q.w * q.y);
     const r20 = 2 * (q.x * q.z - q.w * q.y), r22 = 1 - 2 * (q.x * q.x + q.y * q.y);
     for (const c of raft.hull.cells) {
       const x = t.x + r00 * c.x + r02 * c.z, z = t.z + r20 * c.x + r22 * c.z;
-      if ((x - dock.postX) * (x - dock.postX) + (z - dock.postZ) * (z - dock.postZ) <= MOORING.raft * MOORING.raft) return true;
+      if ((x - px) * (x - px) + (z - pz) * (z - pz) <= MOORING.raft * MOORING.raft) return true;
     }
     return false;
   }
@@ -595,7 +729,8 @@ export class Post {
       if (c.state !== 'taken') continue;
       const p = cargo.find(c.pkg);
       if (!p || p.where === 'lost') {
-        this.fail(c, 'lost');
+        // Taken by thieving otters (sim/encounters), or gone in the river.
+        this.fail(c, p?.lostTo === 'otter' ? 'stolen' : 'lost');
         continue;
       }
       if (p.condition <= 0) {

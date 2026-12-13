@@ -77,6 +77,11 @@ export interface BearWorld {
    * `radius` m thick reaches into from below, with the river's heading (tx, tz) there, or null.
    */
   overhead?: ((x: number, y: number, z: number, height: number, radius: number) => { tx: number; tz: number } | null) | null;
+  /** Treasure crates afloat (sim/encounters): where each floats, and taking one up, which opens it into the purse. */
+  crates?: {
+    list(): readonly { id: number; x: number; y: number; z: number; half: number; handle: number }[];
+    open(id: number): boolean;
+  } | null;
 }
 
 /**
@@ -848,6 +853,11 @@ export class Bear {
   /** Picks `g` up: a package off the deck or out of the water, a piece afloat, or a piece off the slipway's pile. */
   pickUp(g: GrabbableObservation, why: 'pickedUp' | 'caught'): void {
     const ref: ItemRef = { kind: g.kind, id: g.id };
+    if (g.kind === 'crate') {
+      // A crate opens in its paws: nothing is left to hold.
+      if (this.w.crates?.open(g.id)) this.events.push({ type: why, item: ref });
+      return;
+    }
     if (g.kind === 'package') {
       const p = this.w.cargo.pickUp(g.id);
       if (!p) return;
@@ -1000,6 +1010,20 @@ export class Bear {
       else reach = side <= CARRY.pieceReach * far && y > feet.y - 1.5 && y < feet.y + 1;
       const front = flat < 1e-6 || (dx * f.x + dz * f.z) / flat >= ahead;
       out.push({ kind: 'piece', id: l.id, x: m.x, z: m.z, distance: side, inReach: reach, ahead: front, piece: l.hull.cells[0].kind });
+    }
+    // Treasure crates, reached as a loose piece is.
+    for (const c of this.w.crates?.list() ?? []) {
+      if (c.handle === under) continue;
+      const dx = c.x - feet.x, dz = c.z - feet.z;
+      const flat = Math.sqrt(dx * dx + dz * dz);
+      if (flat > 10) continue;
+      const side = Math.max(0, flat - c.half);
+      let reach: boolean;
+      if (diving) reach = side <= DIVE.catchReach && Math.abs(c.y - midY) < 1.2;
+      else if (swim) reach = side <= CARRY.swimReach * far;
+      else reach = side <= CARRY.pieceReach * far && c.y > feet.y - 1.5 && c.y < feet.y + 1;
+      const front = flat < 1e-6 || (dx * f.x + dz * f.z) / flat >= ahead;
+      out.push({ kind: 'crate', id: c.id, x: c.x, z: c.z, distance: side, inReach: reach, ahead: front, piece: null });
     }
     // The slipway's pile: what lies on the jetty, reached standing beside it.
     for (const p of this.w.build?.pile() ?? []) {
