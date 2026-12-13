@@ -1,7 +1,8 @@
 // The game page around the run (docs/ARCHITECTURE.md §7): the title screen, pausing, the end of a run, Settings,
-// the records, and the sound. game.ts runs one run; this decides when runs start and what the player sees between
-// them. A page started by a tool (any of ?seed, ?scenario, ?bot, ?paused, ...) skips the title, and a tool calling
-// window.__game takes the page over: the title and menus close and the run keeps no records.
+// the records, the postcards and the day's river, and the sound. game.ts runs one run; this decides when runs start
+// and what the player sees between them. A page started by a tool (any of ?seed, ?scenario, ?bot, ?paused, ...) or on
+// ?daily skips the title, and a tool calling window.__game takes the page over: the title and menus close and the run
+// keeps no records.
 import { AudioEngine } from '../audio/engine.ts';
 import { Cues } from '../audio/cues.ts';
 import { MusicSound } from '../audio/music.ts';
@@ -9,10 +10,11 @@ import { RiverSound } from '../audio/river.ts';
 import { WeatherSound } from '../audio/weather.ts';
 import type { QualityTier } from '../render/quality.ts';
 import type { Sim } from '../sim/sim.ts';
-import type { EndNote, Hud } from '../ui/hud.ts';
+import { type EndNote, formatMetres, type Hud } from '../ui/hud.ts';
 import type { Loading } from '../ui/loading.ts';
 import { painted } from '../ui/loading.ts';
 import { MenuNav } from '../ui/nav.ts';
+import { bankPostcards, type EarnedCard } from '../ui/postcards.ts';
 import { Rewards } from '../ui/rewards.ts';
 import { RunScreens } from '../ui/screens.ts';
 import { StampBook } from '../ui/stampbook.ts';
@@ -21,6 +23,7 @@ import { summaryBlock } from '../ui/summary.ts';
 import { keycap, reducedMotion, SettingsScreen } from '../ui/settings.ts';
 import { randomSeed, TitleScreen } from '../ui/title.ts';
 import { actionOfKey } from './bindings.ts';
+import { dayOf, today } from './daily.ts';
 import type { Game } from './game.ts';
 import { Haptics } from './haptics.ts';
 import { firstPad, type Input, type InputDevice, isTyping, padMask } from './input.ts';
@@ -32,6 +35,12 @@ export type Scene = 'loading' | 'title' | 'play' | 'paused' | 'ended';
 
 /** When the run's stamps land on the postcard after it shows (the badge's pop in style.css lands then too). */
 const STAMPS_LAND_MS = 560;
+/**
+ * When the first new postcard's postmark lands after the end card shows, and how far apart the next ones land: each
+ * thumps as its mark hits the card (style.css .end-card .pc-mark keeps the same times).
+ */
+const POSTMARK_LAND_MS = 1250;
+const POSTMARK_STEP_MS = 350;
 
 /** How loud the water, the effects and the music are in each scene, against their volumes. */
 const DUCK: Record<Scene, { water: number; effects: number; music: number }> = {
@@ -84,6 +93,8 @@ export class App {
   private busy = false;
   private recorded: Sim | null = null;
   private note: EndNote = { newBest: false };
+  /** The postcards the run that ended brought (banked on the save), for its end card. */
+  private cards: EarnedCard[] = [];
 
   constructor(o: AppOptions) {
     this.params = o.params;
@@ -92,7 +103,7 @@ export class App {
     this.hud = o.hud;
     this.save = o.save;
     this.loading = o.loading;
-    this.seedFixed = o.params.seed !== null;
+    this.seedFixed = o.params.seed !== null || o.params.daily;
     this.audio = new AudioEngine(o.tiers.active === 'phone');
     this.river = new RiverSound(this.audio);
     this.weatherSound = new WeatherSound(this.audio);
@@ -105,6 +116,7 @@ export class App {
     this.hud.nav = this.nav;
     this.title = new TitleScreen(o.ui, this.nav, {
       play: (seed) => void this.play(seed),
+      daily: () => void this.play(today().seed, true),
       rolled: (seed) => void this.rebuild(seed).then(() => this.title.markRolled(seed)),
       settings: () => this.settings.openOn(),
       stamps: () => this.stampBook.show(),
@@ -143,8 +155,15 @@ export class App {
       if (!sim) return null;
       const mine = this.playersRun();
       const run = sim.summary();
-      if (mine && run.stamps.total > 0) window.setTimeout(() => this.audio.play('ui.coin'), STAMPS_LAND_MS);
-      return summaryBlock(run, mine ? this.save : null, mine ? () => this.stampBook.show() : null);
+      if (!mine) return summaryBlock(run, null);
+      if (run.stamps.total > 0) window.setTimeout(() => this.audio.play('ui.coin'), STAMPS_LAND_MS);
+      // Each new postcard's postmark lands with the stamp's thump, after the stamps have rung in.
+      this.cards.forEach((_, i) => window.setTimeout(() => this.audio.play('ui.stamp'), POSTMARK_LAND_MS + i * POSTMARK_STEP_MS));
+      return summaryBlock(run, this.save, {
+        openStamps: () => this.stampBook.show(),
+        postcards: this.cards,
+        openStory: (who) => this.stampBook.show('postcards', who),
+      });
     };
     this.hud.glyph = (a) => keycap(this.input.device, a, this.input.keys, this.input.pad, this.settings.keyLayout);
     this.input.onPause = () => this.togglePause();
@@ -189,6 +208,7 @@ export class App {
     if (!showTitle || !this.game.sim) return;
     this.game.loop.paused = true;
     this.game.idle = true;
+    this.title.setDaily(this.dailyBest());
     this.title.show(this.game.sim.seed, this.recordsLine(), this.seedFixed);
   }
 
@@ -208,9 +228,11 @@ export class App {
 
   // ---- Runs --------------------------------------------------------------------------------------------------------
 
-  private async play(seed: number): Promise<void> {
+  /** A run from the title: on `seed`, kept for the next run too if it was `fixed` (typed, or the day's river). */
+  private async play(seed: number, fixed = this.title.chosen): Promise<void> {
     if (this.busy) return;
-    this.seedFixed = this.title.chosen;
+    this.seedFixed = fixed;
+    this.title.setSeed(seed);
     this.title.hide();
     const sim = this.game.sim;
     if (!sim || sim.seed !== seed || sim.tick > 0) await this.rebuild(seed);
@@ -240,6 +262,8 @@ export class App {
     if (this.stampBook.open) this.stampBook.close();
     this.game.idle = true;
     await this.rebuild(seed);
+    // The day may have turned while the run went on: the button's best is the new day's.
+    this.title.setDaily(this.dailyBest());
     this.title.show(seed, this.recordsLine(), this.seedFixed);
   }
 
@@ -327,11 +351,21 @@ export class App {
 
   private recordEnd(sim: Sim): void {
     this.note = { newBest: false };
+    this.cards = [];
     if (!this.playersRun()) return;
-    // The records and the run's stamps (ui/stamps.ts), before the postcard shows them (and rings them in).
+    // The records, the run's stamps (ui/stamps.ts) and its postcards (ui/postcards.ts), before the end card shows them.
+    const run = sim.summary();
     const hadRuns = this.save.data.records.runs > 0;
-    const best = bankRun(this.save, sim.summary());
-    this.note = { newBest: best && hadRuns };
+    const best = bankRun(this.save, run);
+    this.cards = bankPostcards(this.save, run);
+    // On a day's river (whatever started it: the title's button, ?daily or the number typed), that day's best too.
+    const day = dayOf(sim.seed);
+    let daily: EndNote['daily'] = null;
+    if (day) {
+      const dayBest = this.save.recordDaily(day.date, sim.seed, { distance: run.distance, haul: run.pay, finished: run.outcome === 'finished' });
+      daily = { name: day.name, best: this.save.daily(day.date)?.distance ?? Math.round(run.distance), newBest: dayBest };
+    }
+    this.note = { newBest: best && hadRuns, daily };
   }
 
   // ---- Settings, sound, devices ------------------------------------------------------------------------------------
@@ -351,6 +385,14 @@ export class App {
     this.input.pad = s.pad;
     this.hud.refreshHint();
     this.title.setStamps(data.stamps);
+    this.title.setDaily(this.dailyBest());
+  }
+
+  /** The farthest run on today's river so far, in metres; null before one has ended. */
+  private dailyBest(): number | null {
+    const day = today();
+    const best = this.save.daily(day.date);
+    return best && best.seed === day.seed ? best.distance : null;
   }
 
   private toggleMute(): void {
@@ -373,7 +415,7 @@ export class App {
     const r = this.save.data.records;
     if (r.runs === 0) return '';
     const harbour = r.finished ? ` · ${r.finished} to the harbour` : '';
-    return `Best ${r.bestDistance} m · ${r.runs} ${r.runs === 1 ? 'run' : 'runs'}${harbour}`;
+    return `Best ${formatMetres(r.bestDistance)} · ${r.runs} ${r.runs === 1 ? 'run' : 'runs'}${harbour}`;
   }
 
   /** One line for the ?debug panel. */

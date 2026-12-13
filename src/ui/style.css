@@ -206,6 +206,7 @@ body.menu-open .hud-hint { visibility: hidden; }
 .stats dt { font-size: 12px; font-weight: 700; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.06em; }
 .stats dd { margin: 2px 0 0; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .stats .best { display: inline-block; margin-left: 6px; padding: 2px 7px; border-radius: 8px; font: 800 11px/1.3 var(--font); color: #fff; background: var(--green); vertical-align: middle; font-style: normal; }
+.stats .daily dd small { font-size: 13px; font-weight: 800; color: var(--ink-soft); }
 .end-card .row { display: flex; gap: 12px; margin-top: 16px; }
 .end-card .row .btn { flex: 1; }
 .replay-link { display: inline-block; margin-top: 12px; color: var(--teal); font-weight: 700; font-size: 14px; }
@@ -274,6 +275,13 @@ body.menu-open .hud-hint { visibility: hidden; }
   box-shadow: 0 1px 0 #8a3020, 0 0 0 2px var(--paper); font-variant-numeric: tabular-nums;
 }
 .btn .count:empty { display: none; }
+/* Today's river: the day's best rides the button as a tag (nothing before the first run on it). */
+.btn.daily { gap: 8px; padding: 0 14px; }
+.btn.daily small {
+  padding: 4px 8px; border-radius: 999px; font: 800 12.5px/1 var(--font); color: var(--paper); background: var(--teal-2);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.18); font-variant-numeric: tabular-nums;
+}
+.btn.daily small:empty { display: none; }
 .records { margin: 14px 0 0; font-size: 14px; font-weight: 700; color: rgba(251, 243, 226, 0.88); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); text-align: center; }
 .records:empty { display: none; }
 
@@ -705,6 +713,103 @@ body.on-title .run-ledger, body.menu-open .run-ledger, body.on-title .coin-layer
 .run-card .stamp-records { display: flex; align-items: center; gap: 8px; margin: 10px 2px 2px; font-size: 13.5px; font-weight: 700; }
 .stamp-records svg { flex: none; width: 18px; height: 18px; color: var(--teal); }
 
+/*
+ * A postcard (src/ui/postcards.ts): a slip of paper a little askew, who wrote it and from where, their stamp in the
+ * corner with the postmark struck over its edge, the words, and the name it is signed with. The stamp's colour and
+ * plant are the bear's own (--stamp).
+ */
+.postcard {
+  --tilt: -0.6deg;
+  position: relative; display: block; width: 100%; box-sizing: border-box; margin: 0 0 12px; padding: 12px 14px 12px 16px;
+  border: 0; border-radius: 6px; font: inherit; text-align: left; color: var(--ink); cursor: default;
+  background: linear-gradient(180deg, #fffdf8, #fbf0d9);
+  box-shadow: 0 1px 0 #e2cfa6, 0 6px 14px rgba(6, 24, 28, 0.14), inset 0 0 0 1px rgba(160, 120, 60, 0.16);
+  transform: rotate(var(--tilt)); -webkit-tap-highlight-color: transparent;
+}
+.postcard:nth-of-type(even) { --tilt: 0.5deg; }
+button.postcard { cursor: pointer; transition: transform 0.08s ease-out; }
+button.postcard:active { transform: rotate(var(--tilt)) translateY(2px); }
+.pc-top { display: flex; align-items: flex-start; gap: 10px; }
+/* Room on the right for the postmark, whose ring sits over the stamp's edge and whose wavy lines run in from it. */
+.pc-who { display: block; flex: 1; min-width: 0; padding: 2px 50px 0 0; }
+.pc-who b { display: block; font-size: 16.5px; font-weight: 900; line-height: 1.2; }
+.pc-who small { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 700; color: var(--ink-soft); letter-spacing: 0.02em; }
+.pc-corner { position: relative; display: block; flex: none; width: 46px; height: 54px; margin: -3px -3px 0 0; }
+.pc-mark {
+  position: absolute; left: -60px; top: -4px; width: 88px; height: 61px; color: rgba(201, 80, 58, 0.74);
+  transform: rotate(-8deg); mix-blend-mode: multiply; pointer-events: none;
+}
+.pc-mark svg { width: 100%; height: 100%; }
+.pc-text { display: block; margin: 8px 0 0; font-size: 15.5px; font-weight: 600; line-height: 1.45; }
+.pc-foot { display: flex; align-items: baseline; gap: 10px; margin-top: 6px; }
+.pc-foot small { font-size: 12.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-soft); white-space: nowrap; }
+.pc-from { display: block; margin-left: auto; text-align: right; font-size: 15px; font-weight: 800; color: var(--teal); }
+.pc-from::before { content: '\2014\00a0'; }
+
+/* A bear's stamp: a perforated paper edge round their plant on their colour; blank (and grey) before their first card. */
+.pc-stamp { display: block; width: 46px; height: 54px; transform: rotate(3deg); filter: drop-shadow(0 2px 2px rgba(6, 24, 28, 0.22)); }
+.pc-stamp i {
+  display: block; width: 100%; height: 100%; padding: 3.5px; box-sizing: border-box; background: var(--paper);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, radial-gradient(circle 2.2px, #0000 96%, #000) 0 0 / 7px 7px round;
+  mask: linear-gradient(#000 0 0) content-box, radial-gradient(circle 2.2px, #0000 96%, #000) 0 0 / 7px 7px round;
+}
+.pc-stamp i > span {
+  display: grid; place-items: center; width: 100%; height: 100%; border-radius: 2px; color: var(--paper);
+  background: var(--stamp);
+  background: radial-gradient(ellipse 120% 80% at 50% 120%, color-mix(in srgb, var(--stamp) 70%, #fff), var(--stamp) 55%, color-mix(in srgb, var(--stamp) 78%, #000));
+  box-shadow: inset 0 0 0 1.5px rgba(251, 243, 226, 0.55);
+}
+.pc-stamp svg { width: 72%; height: 72%; }
+.pc-stamp.blank { filter: none; }
+.pc-stamp.blank i > span { color: rgba(29, 92, 94, 0.3); background: rgba(29, 92, 94, 0.1); box-shadow: inset 0 0 0 1.5px rgba(29, 92, 94, 0.16); }
+
+/* A card still to come: its place in the story, dashed, with how it is earned. */
+.postcard.sealed {
+  display: flex; align-items: center; gap: 12px; padding: 9px 14px; color: var(--ink-soft); transform: none;
+  background: rgba(255, 253, 247, 0.4); box-shadow: inset 0 0 0 2px rgba(160, 120, 60, 0.28);
+}
+.pc-seal .pc-stamp { width: 30px; height: 36px; }
+.pc-sealed-text b { display: block; font-size: 14px; font-weight: 800; }
+.pc-sealed-text small { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 600; line-height: 1.3; }
+
+/*
+ * The run's new postcards, after its stamps; on the end card each drops in, then its postmark strikes (app.ts). Each
+ * ends as the card is drawn anyway, so it holds only its start (backwards): once in, a card still presses like a button.
+ */
+.run-postcards { margin: 2px 0 6px; }
+.run-postcards .subhead { margin: 2px 2px 10px; }
+.end-card .postcard { animation: card-in 0.42s calc(0.75s + var(--i, 0) * 0.35s) cubic-bezier(0.25, 1.3, 0.5, 1) backwards; }
+.end-card .pc-mark { animation: postmark-in 0.2s calc(1.05s + var(--i, 0) * 0.35s) ease-in backwards; }
+@keyframes card-in { from { opacity: 0; transform: translateY(22px) rotate(-5deg); } to { opacity: 1; transform: rotate(var(--tilt)); } }
+@keyframes postmark-in { from { opacity: 0; transform: scale(1.7) rotate(-24deg); } to { opacity: 1; transform: rotate(-8deg); } }
+
+/* The stamp book's Postcards tab: how many have come, every bear with their stamp and pips, and a bear's story. */
+.pc-hero { background: rgba(29, 92, 94, 0.07); box-shadow: inset 0 0 0 1.5px rgba(29, 92, 94, 0.16); }
+.pc-hero-pic {
+  flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; transform: rotate(-5deg);
+  color: var(--paper); background: radial-gradient(ellipse 120% 80% at 50% 120%, #46a3a0, var(--teal-2) 45%, var(--teal) 100%);
+  box-shadow: inset 0 0 0 2px rgba(251, 243, 226, 0.5), 0 3px 0 #164447, 0 5px 10px rgba(6, 24, 28, 0.2);
+}
+.pc-hero-pic svg { width: 32px; height: 32px; }
+.run-row .run-row-icon.pc-row-stamp { background: none; }
+.pc-row-stamp .pc-stamp { width: 34px; height: 40px; }
+.pc-row.pc-none .run-row-main b { color: var(--ink-soft); }
+.pc-pips { display: flex; gap: 4px; }
+.pc-pips i { width: 9px; height: 9px; border-radius: 50%; background: rgba(29, 92, 94, 0.16); box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.12); }
+.pc-pips i.on { background: var(--teal-2); box-shadow: none; }
+.pc-row.chosen .pc-pips i.on { background: var(--green); }
+.pc-left { font-size: 12.5px; font-weight: 700; color: var(--ink-soft); white-space: nowrap; }
+.pc-story-head { display: flex; align-items: center; gap: 14px; margin: 2px 2px 14px; }
+.pc-story-head .pc-stamp { flex: none; width: 54px; height: 64px; }
+.pc-story-head b { display: block; font-size: 21px; font-weight: 900; line-height: 1.15; }
+.pc-story-head small { display: block; margin-top: 2px; font-size: 13px; font-weight: 700; line-height: 1.3; color: var(--ink-soft); }
+.postcard[data-nav] { outline-offset: 2px; }
+.pc-flips { display: flex; justify-content: space-between; gap: 10px; margin: 6px 0 2px; }
+.pc-flip { flex: 0 1 auto; min-width: 0; min-height: 44px; }
+.pc-flip span { overflow: hidden; text-overflow: ellipsis; }
+.pc-flip svg { width: 18px; height: 18px; }
+.pc-flip.next svg { transform: scaleX(-1); }
+
 /* The run's screens on phones (after their own rules, so these win). */
 @media (max-width: 560px) {
   /* The ledger as one line under the distance: the clock, the coins, how many to deliver and the next one's way.
@@ -733,6 +838,12 @@ body.on-title .run-ledger, body.menu-open .run-ledger, body.on-title .coin-layer
   .run-row { padding-top: 7px; padding-bottom: 7px; margin-bottom: 7px; }
   .run-row-icon { width: 36px; height: 36px; }
   .run-row-icon svg { width: 22px; height: 22px; }
+  /* A bear's story keeps its head short, so a card shows whole under it. */
+  .pc-story-head { margin-bottom: 8px; }
+  .pc-story-head .pc-stamp { width: 40px; height: 48px; }
+  .pc-story-head b { font-size: 18px; }
+  .pc-story-head small { font-size: 12.5px; }
+  .postcard { padding-top: 10px; padding-bottom: 10px; }
   /* The ledger keeps to the corner, its list folded to one line so it stays clear of the hint. */
   .run-ledger ul { display: none; }
   .run-ledger-top { flex-wrap: wrap; row-gap: 3px; }
@@ -752,5 +863,6 @@ body.on-title .run-ledger, body.menu-open .run-ledger, body.on-title .coin-layer
 @media (prefers-reduced-motion: reduce) {
   .screen-in, .end-card .stamp-badge, .run-row.nope, .run-row.stamped .run-row-icon, .run-say-in,
   .run-stamp.thump .stamp-badge, .run-coins.bump > svg { animation: none; }
+  .end-card .postcard, .end-card .pc-mark { animation: none; }
   .hud-wind-arrow { transition: none; }
 }
