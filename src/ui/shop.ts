@@ -21,13 +21,16 @@ export function renderShop(parent: HTMLElement, offers: Offers, coins: number, c
     const name = item.piece[0].toUpperCase() + item.piece.slice(1);
     const row = choiceRow(`shop:${i}`, name, PIECE_NOTES[item.piece] ?? '', item.sold ? chip('bought') : `<span class="run-pay">${item.price}¢</span>`,
       () => choose(CHOICE.SHOP + i), pieceIcon(item.piece));
-    // Buying is paying.
-    row.dataset.sound = 'coin';
-    if (item.sold || item.price > coins) {
-      row.classList.add('off');
+    // The coin rings once the purchase shows in the snapshot, not on the press: the sim may refuse it (screens.ts answer()).
+    row.dataset.sound = 'none';
+    if (item.sold) {
+      row.classList.add('chosen', 'off');
       row.disabled = true;
+    } else if (item.price > coins) {
+      // Too dear: faded, but pressable, so the sim can say why.
+      row.classList.add('off');
+      row.setAttribute('aria-disabled', 'true');
     }
-    if (item.sold) row.classList.add('chosen');
     box.append(row);
   });
 }

@@ -1,11 +1,14 @@
 // Every HUD state on one page (docs/ARCHITECTURE.md §7): the run's HUD and its hints on each device, the pause card,
-// the ends of a run with their summaries, the run's boards, the title, the stamp book and each Settings tab, over a
-// painted stand-in for the river, without running the game. ?state= picks one (the links at the bottom go through them), ?clean hides the links for a screenshot, ?seed=
-// picks the river the strip shows. Built from the game's own classes, so it shows what the game shows.
+// the ends of a run with their summaries, the run's boards (one with a pick refused), the title, the stamp book and
+// each Settings tab, over a painted stand-in for the river, without running the game. ?state= picks one (the links at
+// the bottom go through them), ?clean hides the links for a screenshot, ?seed= picks the river the strip shows. Built
+// from the game's own classes, so it shows what the game shows; a touch screen gets the touch look, as in the game.
 import '../src/ui/style.css';
 import { Input } from '../src/game/input.ts';
 import { SaveStore } from '../src/game/save.ts';
 import { TouchControls } from '../src/game/touch.ts';
+import { EventLog } from '../src/sim/core/events.ts';
+import { CHOICE } from '../src/sim/input.ts';
 import type { Observation } from '../src/sim/observe.ts';
 import { finishLine, runSections } from '../src/sim/post/map.ts';
 import type { PostSnapshot } from '../src/sim/post/post.ts';
@@ -33,6 +36,7 @@ const STATES: Record<string, string> = {
   'end-timeout': 'out of time',
   'board-office': 'the post office\'s contracts',
   'board-landing': 'a landing\'s counter',
+  'board-refused': 'a pick refused',
   title: 'the title',
   stamps: 'the stamp book',
   'settings-sound': 'settings: sound',
@@ -56,7 +60,8 @@ const ui = document.getElementById('ui')!;
 const seed = Number(q.get('seed') ?? 7) >>> 0;
 const river = generatedRiver(seed).river;
 const input = new Input();
-if (state === 'hud-touch') {
+// As main.ts does: a touch screen plays by touch (the controls hide under menus, and no keyboard focus ring shows).
+if (state === 'hud-touch' || (state !== 'hud-pad' && matchMedia('(pointer: coarse)').matches)) {
   input.touch = new TouchControls(ui);
   input.device = 'touch';
   document.body.classList.add('has-touch');
@@ -85,13 +90,16 @@ title.setStamps(save.data.stamps);
 const outcome = state.startsWith('end-') ? state.slice(4) : null;
 const length = generatedRiver(seed).harbour + 20;
 const s = outcome === 'finished' ? length + 1 : outcome ? length * 0.42 : 214;
+// What the hints read of the bear (ui/hud.ts hintFor): on the river, nothing in reach to grab or use.
 const bear = {
   steering: state === 'hud-tiller',
   canClimb: false,
   swimming: state === 'hud-swim',
   carry: state === 'hud-pad' ? 'parcel' : null,
-  carrying: state === 'hud-pad',
+  carrying: state === 'hud-pad' ? { kind: 'package', id: 1 } : null,
   nearTiller: false,
+  nearUsable: null,
+  grabbables: [],
 };
 const cargo = [
   { kind: 'parcel', where: 'aboard', condition: 1 },
@@ -102,6 +110,8 @@ const obs = {
   tick: 1000, time: state === 'hud' || state === 'hud-touch' ? 6 : outcome === 'timeout' ? 900 : 252.4, seed,
   raft: { s, speed: outcome ? 0 : 2.4, cells: outcome === 'wrecked' ? 5 : 12, cellsLost: outcome === 'wrecked' ? 7 : 0 },
   bear, cargo, outcome, river,
+  // Launched: no slip, no lever, nothing in the paws to build.
+  build: { held: false, scripted: false, lever: null, ghost: null, cells: [], jetty: null, pile: [] },
   // The run's loop (sim/post): two of three contracts delivered, on the end cards.
   post: { contracts: [{ state: 'delivered' }, { state: 'delivered' }, { state: outcome === 'finished' ? 'delivered' : 'taken' }], moored: -1 },
 } as unknown as Observation;
@@ -115,7 +125,7 @@ const docks = gen.river.docks.map((d) => ({ id: d.id, kind: d.kind, s: d.s, side
 const postDocks = docks.filter((d) => d.kind !== 'post');
 const contract = (id: number, kind: string, dock: number, pay: number, state = 'offered') =>
   ({ id, kind, dock: postDocks[dock].id, recipient: postDocks[dock].recipient ?? '', pay, board: 0, state, pkg: -1, how: null, condition: 1, paid: 0, why: null, tick: -1 });
-const office = state === 'board-office', landing = state === 'board-landing';
+const office = state === 'board-office', landing = state === 'board-landing' || state === 'board-refused';
 const offers = office
   ? { board: 'contracts', take: 2, shop: null, boons: null, boonPicked: null,
     contracts: [contract(0, 'letters', 0, 8, 'taken'), contract(1, 'parcel', 1, 12), contract(2, 'fragile', 2, 20), contract(3, 'parcel', 3, 14), contract(4, 'letters', postDocks.length - 1, 24)] }
@@ -158,3 +168,16 @@ const tick = () => {
   requestAnimationFrame(tick);
 };
 tick();
+
+// A pick refused (board-refused): the barrel costs more than the coins. Its row is pressed as a player would, and the
+// sim's answer is stood in for (the event it gives), again every few seconds so the line stays up to look at.
+if (state === 'board-refused') {
+  const log = new EventLog();
+  const refuse = () => {
+    document.querySelector<HTMLElement>('[data-key="shop:3"]')?.click();
+    log.push({ tick: 0, type: 'bought', piece: 'barrel', refused: 'not enough coins' });
+    runScreens.answer(CHOICE.SHOP + 3, post, log);
+  };
+  setTimeout(refuse, 250);
+  setInterval(refuse, 3000);
+}

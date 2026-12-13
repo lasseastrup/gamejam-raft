@@ -15,7 +15,10 @@ export interface Screen {
   initial?: () => HTMLElement | null;
   /** LB and RB: the previous or next tab. */
   tab?: (dir: -1 | 1) => void;
-  /** Start and Esc pause the game here rather than go back: a screen over the running clock (a run's board). */
+  /**
+   * Start and Esc pause the game here rather than go back: a screen over the running clock (a run's board). A pause
+   * button on it calls `MenuNav.pause()`, the same pause.
+   */
   startPauses?: boolean;
 }
 
@@ -235,6 +238,14 @@ export class MenuNav {
     // A text field is already being typed in; Enter there commits it (the browser's own change event).
     if (isTyping(el)) return;
     el.click();
+  }
+
+  /**
+   * What Start and Esc do over a screen that startPauses (a run's board): the game's own pause, for a control a
+   * finger can press there (the HUD's pause button is under the screen).
+   */
+  pause(): void {
+    if (this.top?.startPauses) this.input.onPause();
   }
 
   back(): void {

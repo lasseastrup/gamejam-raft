@@ -63,16 +63,16 @@ export function renderContracts(parent: HTMLElement, offers: Offers, docks: read
     const state = c.state === 'taken' ? chip('taken') : c.state === 'offered' ? '' : chip(c.state);
     const row = choiceRow(`contract:${i}`, `${KIND_NAMES[c.kind] ?? c.kind} for ${c.recipient}`, `${where} · ${KIND_NOTES[c.kind] ?? ''}`,
       `${state}<span class="run-pay">${c.pay}¢</span>`, () => choose(CHOICE.CONTRACT + i), kindIcon(c.kind));
-    if (c.state === 'taken') {
-      row.classList.add('chosen');
-      // At the post office pressing a taken one puts it back; at a landing it stays (and the press says nothing).
-      row.dataset.sound = office ? 'back' : 'none';
-    }
+    // The board sounds what came of a press once the sim has had it (screens.ts answer()): a click for one taken, back
+    // for one put back, a no for a refusal. At the post office pressing a taken one puts it back; at a landing it stays
+    // (and the press says nothing).
+    row.dataset.sound = 'none';
+    if (c.state === 'taken') row.classList.add('chosen');
     const pickable = c.state === 'offered' ? offers.take > 0 : office && c.state === 'taken';
-    if (!pickable) {
-      row.classList.add('off');
-      if (c.state !== 'taken') row.disabled = true;
-    }
+    if (!pickable) row.classList.add('off');
+    // One the raft can't take now stays pressable, faded, so the sim can say why; a delivered or failed one can't be.
+    if (c.state === 'offered' && !pickable) row.setAttribute('aria-disabled', 'true');
+    else if (c.state !== 'offered' && c.state !== 'taken') row.disabled = true;
     box.append(row);
   });
 }

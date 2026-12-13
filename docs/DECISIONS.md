@@ -90,6 +90,17 @@ superseded, in [archive/](archive/). Where they disagreed, the choice and the re
   new version as soon as a build changes any file. Dev pages are left out, and it registers only in a build.
 - **Settings keep in one versioned save** (`src/game/save.ts`) with records, stamps and unlocks, so one migration
   path covers everything a player keeps.
+- **Unlocks are bought in a stamp book**, off the title and off the postcard, not on the run's summary. The postcard
+  has to fit a phone's screen with the run's result first, and stamps saved over several runs want somewhere to be
+  spent that does not wait for a run to end. The postcard shows what the run earned and the next unlock, with a
+  button to the book.
+- **Start pauses over a run's board.** A board is a menu over the running clock (a landing's counter runs it), so
+  Start and Esc pause there as they do on the river, and Resume comes back to the board; B is Done. A finger gets a
+  pause button in the board's head, since the HUD's is under the board.
+- **The coin rings when money moves**: on a delivery (brighter for the basket), on a purchase once the next snapshot
+  shows it made, and on the postcard as its stamps land, 560 ms after it shows, rather than at the end itself, where
+  it played over the end's tune. A purchase the sim refuses gets the back sound instead, with its reason on the board.
+  A board's rows all sound this way, once the sim has answered, a tick after the press.
 
 ## The run's loop (2026-12-12, M4)
 

@@ -26,10 +26,10 @@ import type { SaveData, SaveStore } from './save.ts';
 
 export type Scene = 'loading' | 'title' | 'play' | 'paused' | 'ended';
 
-/** How loud the water and the effects are in each scene, against their volumes. */
 /** When the run's stamps land on the postcard after it shows (the badge's pop in style.css lands then too). */
 const STAMPS_LAND_MS = 560;
 
+/** How loud the water and the effects are in each scene, against their volumes. */
 const DUCK: Record<Scene, { water: number; effects: number }> = {
   loading: { water: 0, effects: 0 },
   title: { water: 0.6, effects: 0 },
@@ -101,6 +101,7 @@ export class App {
     this.stampBook = new StampBook(o.ui, { save: this.save, nav: this.nav, sound: (s) => this.audio.play(`ui.${s}`) });
     this.runScreens = new RunScreens(o.ui, this.nav);
     this.runScreens.onChoose = (code) => this.game.choose(code);
+    this.runScreens.onSound = (s) => this.audio.play(`ui.${s}`);
 
     this.hud.actions = {
       resume: () => this.resume(),
@@ -150,7 +151,11 @@ export class App {
       // A phone call or another app: the run waits on the pause card instead of carrying on unseen.
       if (document.hidden && this.scene === 'play' && this.playersRun()) this.togglePause();
     });
-    this.game.onTick = (sim, snap) => this.cues.tick(sim, snap);
+    this.game.onTick = (sim, snap) => {
+      this.cues.tick(sim, snap);
+      // A press on a board hears what came of it once the sim has had it (the coin only for a purchase made).
+      this.runScreens.answer(this.game.sentChoice, snap.post, sim.events);
+    };
     this.game.onFrame = (dt) => this.frame(dt);
   }
 

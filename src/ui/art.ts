@@ -83,6 +83,8 @@ export const ICONS = {
   hammer: line('<path d="m14 4.5 5.5 5.5-2.5 2.5L11.5 7z"/><path d="m12.8 8.3-8.3 8.3a1.8 1.8 0 0 0 2.5 2.5l8.3-8.3"/>'),
   paw: line('<circle cx="7" cy="10" r="1.7"/><circle cx="10.6" cy="6.6" r="1.7"/><circle cx="15" cy="7" r="1.7"/><circle cx="17.8" cy="10.8" r="1.7"/><path d="M8.6 17.3a3.5 3.2 0 0 1 3.4-4.8 3.5 3.2 0 0 1 3.4 4.8c-.5 1.6-1.9 2.3-3.4 2.3s-2.9-.7-3.4-2.3z"/>'),
   trophy: line('<path d="M8 4.5h8v4.5a4 4 0 0 1-8 0z"/><path d="M8 6.5H5.5a2.5 2.5 0 0 0 2.6 3.4M16 6.5h2.5a2.5 2.5 0 0 1-2.6 3.4M12 13v3.5M8.5 20h7l-.8-3.5H9.3z"/>'),
+  // A board's no: why a pick was refused.
+  alert: line('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.6v5.2"/><circle cx="12" cy="16.3" r=".9" fill="currentColor" stroke="none"/>'),
 };
 
 /** A package kind's icon (sim/rules/cargo.ts PackageKind); a parcel for any other. */
