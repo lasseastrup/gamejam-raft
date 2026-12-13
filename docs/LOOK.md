@@ -207,7 +207,18 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
 - **GPU timings** per pass (`post/timer.ts`, `EXT_disjoint_timer_query_webgl2`), in the lab's panel, the game's
   `?debug=render` and `metrics().gpuMs`. On high at 1080p: opaque about 0.6 ms, ambient occlusion 0.8, the water
   0.6–1.0, everything else together 0.3 (see §7).
-- **Not built:** the moon and night, light shafts, weather (`setWeather`, `?weather`: skipped in M1; rain, overcast
+- **The night** (M5, `render/night.ts`, 2026-12-12). A five-stretch run often ends after dark, and Sky.js shows
+  black once the sun is down. Now the moon takes over the light as the sun goes (both are dark where they hand over,
+  so nothing jumps): a cool white (0.62, 0.74, 1) at a strength of 3 against the sun's 32 (`moon`), low in the
+  east-south-east at sunset and climbing to the south-south-east by midnight, so it lies ahead of a raft going down
+  the river and lays a glitter path on the water as the sun does by day. A dome of our own drawn over Sky.js adds the
+  night sky (a deep blue, lighter toward the horizon), stars and the moon's disc with a halo; the sky's light and the
+  haze take the night's blue, and the bake reflects it. Night is the sun's height: it starts as the sun passes 1°
+  under the horizon and is full by 9° (about 20:00 to 21:00). The exposure opens as the light fades but keeps to 70 %
+  of what the adapting curve asks at full night (`nightExposure`), and the grade loses 45 % of its saturation and
+  cools (`nightSaturation`, `nightWarmth`), so the night looks dark and blue while the water, the raft and the banks
+  still read. Lanterns' light comes with the lantern piece.
+- **Not built:** light shafts, lanterns' light, weather (`setWeather`, `?weather`: skipped in M1; rain, overcast
   and fog banks come with M5's weather) and dynamic resolution (the budgets hold without it).
 
 ## 4. The world
@@ -239,8 +250,8 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   then grass; bare rock along water faster than about 4 m/s and round each fall (all rock within 4 m of the lip,
   none beyond 14 m). Islands get grass, a shore and trees.
 - **Props.** Pines in five drooping tiers, birches with banded trunks, bushes, grass tufts, and reeds in slow
-  shallows, all instanced and swaying in the wind (stiffer near the ground). Rocks in three shapes (icospheres with
-  cuts, noise and baked occlusion) with a triplanar rock layer, moss on top and a wet band at the water; the sim's
+  shallows, all instanced and swaying in the wind (stiffer near the ground). Rocks in three shapes (one on phones,
+  §7; icospheres with cuts, noise and baked occlusion) with a triplanar rock layer, moss on top and a wet band at the water; the sim's
   boulders with a splash band; broken rock heaped at both ends of each fall's lip and along its pool. Counts on high,
   medium and phones: 1100, 700 and 380 pines (with a quarter as many birches and 40 % bushes), 320, 200 and 110 rocks,
   5000, 2500 and 700 tufts. Forest clumps by a slow noise.
@@ -381,6 +392,22 @@ machine, with main before it (6e8853c):
   with main at 7ba6e4e on the same machine at the same time) it makes no difference beyond the noise of other agents'
   work: quiet samples took 2.6–3.9 ms a frame on main and 3.1–3.5 ms with the camera, and both 11–14 ms while another
   agent loaded the GPU.
+
+**What M5 measured** (2026-12-13): the helmsman's whole runs on seeds 1, 3 and 7 of the five-stretch river (1.7–2.1
+km), sampled every 30 s of game time on the emulated phone. Props come in 300 m chunks drawn within 60 % of each
+kind's reach (ARCHITECTURE §6), and the phone's are lean: one rock and one boulder shape, shadows from trees only,
+and only the chunks near the raft drawn into its shadow map.
+
+| Where | Draw calls, mean per run | at most | Triangles, mean per run | at most |
+|---|---|---|---|---|
+| `phone`, lean props | 93–104 | 140 | 173–184 k | 268 k |
+| `phone`, every rock shape and prop shadow (seeds 1 and 7) | 108–119 | 163 | 196–207 k | 294 k |
+
+- The highest frames are where the follow camera rides high over a canyon's or a landing's bank and sees far
+  down the river (seed 7 at 360 s: 45 calls of terrain, 40 of props, 13 of water). Before the lean props, the shadow
+  map alone drew 29 calls of props there: three tests casters by bounding sphere, and a 300 m chunk's sphere reaches
+  an 80 m map from far off.
+- `high` and `medium` are unchanged: every shape, every shadow.
 
 ## 8. How we know it looks great
 

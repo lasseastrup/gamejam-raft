@@ -57,7 +57,7 @@ src/sim/                        pure TypeScript: no DOM, no three.js; runs in No
   scenarios/                    named starting situations
   bots/                         players that press the same InputFrame a person does
   sim.ts, input.ts, observe.ts, replay.ts
-src/render/                     three.js: view, quality, look, sky, camera, layers, terrain and ground, props and
+src/render/                     three.js: view, quality, look, sky and night, camera, layers, terrain and ground, props and
                                 docks, raft, cargo; water/, post/, fx/; bear/ (M2)
 src/game/                       the browser: the loop, input (keyboard, gamepad, touch) and its bindings, the
                                 window.__game test API, URL parameters, the save, the app (title, menus, records,
@@ -388,9 +388,14 @@ and the ground's 32 m tiles on its own. A five-stretch river (1.8 km) builds in 
 would cost seams and popping for no gain yet. When it is needed (M5's 2.2 km rivers on slow phones, or bigger
 worlds), the seam is `View.setRiver`: water (`water/layout.ts`), banks and ground (`terrain.ts`) are already cut
 into chunks along s, so a worker builds the chunks within a few hundred metres of the raft and the view adds and
-drops them. The props are the exception: one instanced mesh per kind for the whole river, never culled, with a
-fixed count per tier, so a longer river gets sparser forest (a 2.2 km river would have 60 % of today's density);
-cutting them into chunks along the river comes first.
+drops them. The props were the exception, one instanced mesh per kind for the whole river with a fixed count per
+tier, so a longer river got sparser forest; since M5 a river gets as many per metre as the lab's at any length, and
+each kind's instances are cut into meshes for 300 m squares of ground, drawn only within that kind's reach of the
+camera (trees 1.6 km, boulders 1 km, rocks 800 m, bushes 700 m, grass 260 m; 60 % of that on phones, where the haze
+hides it). A phone's props are also lean (`Quality.leanProps`): one rock and one boulder shape instead of three and
+two, shadows from trees only, and only the chunks near the raft drawn into its shadow map (`PropsView.castNear`). On
+five-stretch rivers (seeds 1, 3 and 7, the helmsman, 2026-12-13) the emulated phone draws 93–104 calls a frame on
+average and at most 140, and at most 268 k triangles (LOOK §7).
 
 What M0 settled ([LOOK.md](LOOK.md) has the reasons):
 
@@ -400,7 +405,9 @@ What M0 settled ([LOOK.md](LOOK.md) has the reasons):
 - **Light in the sky's own units.** Sky.js draws the horizon at a radiance of about 6, so the sun's light is about
   32 and the exposure about 0.12 (AgX). `render/skyModel.ts` ports Sky.js's scattering to the CPU, so the fog colour
   is the horizon's colour and the ambient light is the sky's irradiance, both at any time of day. The exposure
-  follows the light partly (`exposureAdapt`), as an eye adapts.
+  follows the light partly (`exposureAdapt`), as an eye adapts. After sunset the moon is the light (`render/night.ts`:
+  `SkyRig.sunDir` is the light's direction, the moon's at night, and `solarDir` the sun's), and a dome added over
+  Sky.js draws the night sky, which the sky's light, the haze and the bake take in.
 - **The sky is baked** when the time of day changes: a cube render target (half float) that the water reflects, and
   PMREM from it for every other material. A dim ground disc in the bake stops the lower half of the environment
   from lighting things as if from a second sky.
@@ -464,7 +471,8 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   the shore, fast water, falls, islands). The bank mesh has rows either side of each lip, so the bank steps down
   with the water.
 - **Props** (`render/props.ts`): trees, bushes, grass, reeds and rocks as instanced meshes, generated in code, with
-  wind sway and a wet band patched into three's materials; the sim's boulders; `render/docks.ts` (M4) adds the
+  wind sway and a wet band patched into three's materials, cut into 300 m chunks that `PropsView.cull` shows within
+  each kind's reach of the camera (`Quality.propReach` shortens it on phones); the sim's boulders; `render/docks.ts` (M4) adds the
   jetties as one merged mesh. Choices that the pine gorge does not make (snags, groves, flowers, thinning) come from
   a hash of the place, not the props' stream, so a river all in the pine gorge is laid out as it always was.
 - **Biomes** (`render/biomes.ts`): each biome's land (read by the terrain and the props through `landAt`) and look
