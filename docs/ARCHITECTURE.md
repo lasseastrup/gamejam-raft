@@ -392,8 +392,10 @@ drops them. The props were the exception, one instanced mesh per kind for the wh
 tier, so a longer river got sparser forest; since M5 a river gets as many per metre as the lab's at any length, and
 each kind's instances are cut into meshes for 300 m squares of ground, drawn only within that kind's reach of the
 camera (trees 1.6 km, boulders 1 km, rocks 800 m, bushes 700 m, grass 260 m; 60 % of that on phones, where the haze
-hides it). On a five-stretch river (seed 1, the helmsman, 2026-12-12) the emulated phone draws at most 134 calls and
-239 k triangles along the run (139 and 253 k with the full reach).
+hides it). A phone's props are also lean (`Quality.leanProps`): one rock and one boulder shape instead of three and
+two, shadows from trees only, and only the chunks near the raft drawn into its shadow map (`PropsView.castNear`). On
+five-stretch rivers (seeds 1, 3 and 7, the helmsman, 2026-12-13) the emulated phone draws 93–104 calls a frame on
+average and at most 140, and at most 268 k triangles (LOOK §7).
 
 What M0 settled ([LOOK.md](LOOK.md) has the reasons):
 

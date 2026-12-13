@@ -37,7 +37,12 @@ const LAND_ALBEDO: [number, number, number] = [0.07, 0.1, 0.05];
 /** m: how far from the camera the cascades reach; beyond it the haze carries the distance. */
 const SHADOW_REACH = 220;
 /** m: the half width of the phone's single shadow map around the raft. */
-const SINGLE_HALF = 40;
+export const SINGLE_HALF = 40;
+/**
+ * m beyond the single map's edge from which a prop may still throw a shadow into it: a 16 m pine's shadow is this long
+ * with the sun 9° up. Props further off cast none (PropsView.castNear), as lower suns are dusk's, whose shadows fade.
+ */
+export const SINGLE_CASTERS = 100;
 const WORLD_UP = new Vector3(0, 1, 0);
 
 export class SkyRig {
