@@ -446,7 +446,11 @@ snapshot each frame and interpolates, and it never writes to the sim.
 0.6 s of building on the dev machine and 3 s with the CPU slowed 4× (a mid-range phone), holds 17–22 MB of
 geometry and a 15 MB heap, and draws 105 calls and 241 k triangles on average along the run (129 and 303 k at
 most) against the phone's 150 and 400 k, because three.js culls the water's 48 m chunks, the banks' 48 m chunks
-and the ground's 32 m tiles on its own. A five-stretch river (1.8 km) builds in 0.8 s (4 s slowed). Streaming
+and the ground's tiles of 32 grid cells on its own. Since M6 the phone's tier cuts them coarser for wide views
+(`Quality.terrainTile`, `bankRows`, `waterChunks`, `terrainFar`; LOOK §7): the ground's tiles are 64 cells of its
+4.5 m grid, the banks' chunks 384 m, the water three chunks to a mesh, and each frame `TerrainView.lod` draws a tile
+or bank chunk more than 300 m from the camera at every other grid line or column, from a second range of its own
+index (one buffer, so nothing is uploaded as it switches; skirts under the tiles' edges hide the seams). A five-stretch river (1.8 km) builds in 0.8 s (4 s slowed). Streaming
 would cost seams and popping for no gain yet. When it is needed (M5's 2.2 km rivers on slow phones, or bigger
 worlds), the seam is `View.setRiver`: water (`water/layout.ts`), banks and ground (`terrain.ts`) are already cut
 into chunks along s, so a worker builds the chunks within a few hundred metres of the raft and the view adds and

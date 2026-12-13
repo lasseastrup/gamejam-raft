@@ -134,7 +134,7 @@ superseded, in [archive/](archive/). Where they disagreed, the choice and the re
   the harbour on 82 %. The way down chosen is the river's: the last two stretches are longer, bend more and run their
   bends fast, so fallen trees on the outside bank are what ends most runs that fail late (GAME-DESIGN §5). The first
   three are left alone, so the idle bot still founders early and the helmsman's lines hold; the helmsman reaches the
-  harbour less often (68 % of 60 rivers), which no target sets. Thinning the late water's boulders or its falls to
+  harbour less often (66 % of 300 rivers), which no target sets. Over those 300 the courier reaches it on 57 %. Thinning the late water's boulders or its falls to
   make room was rejected: those stretches should be the run's wildest, not its emptiest.
 
 ## Assumptions (say if any is wrong)

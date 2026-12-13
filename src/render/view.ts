@@ -173,8 +173,10 @@ export class View {
     this.biomeLooks = new BiomeLooks(river);
     this.water = new WaterView(river, this.sky.envCube.texture, this.waterTextures, this.quality, this.ripples);
     this.water.setDebug(this.waterDebug);
-    this.terrain = new TerrainView(river, this.quality.terrainStep, this.quality.tier === 'phone' ? 128 : 256);
     const q = this.quality;
+    this.terrain = new TerrainView(river, {
+      step: q.terrainStep, textureSize: q.tier === 'phone' ? 128 : 256, tile: q.terrainTile, bankRows: q.bankRows, far: q.terrainFar,
+    });
     this.props = new PropsView(river, this.terrain.ground, { trees: q.trees, rocks: q.rocks, grass: q.grass, reach: q.propReach, lean: q.leanProps }, this.terrain.textures);
     this.rig.setWorld(river, this.terrain.ground);
     this.encounters.setRiver(river, this.terrain.ground);
@@ -393,6 +395,7 @@ export class View {
     this.props?.setFade(this.freeFocus ? 0 : this.rig.fadeDistance);
     this.props?.setSight(this.freeFocus ? null : this.rig.sight);
     this.props?.cull(camera.position.x, camera.position.z);
+    this.terrain?.lod(camera.position.x, camera.position.z);
     // The phone's one shadow map lies round the focus: only props near it can shade it.
     if (this.quality.shadows === 'single') this.props?.castNear(this.rig.focus.x, this.rig.focus.z, SINGLE_HALF * Math.SQRT2 + SINGLE_CASTERS);
     const post = this.post;

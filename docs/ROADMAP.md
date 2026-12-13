@@ -11,8 +11,8 @@ milestone starts or ends.
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
 | M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main; then the rigged bear in the game, every run starting at the post office with the raft built by hand, the debug menu in the game, and the playground on the real controller; the river camera and the view's yaw built, and streaming chunks measured and not needed yet (see below). Still to do: the done-when playtests with all of it together |
 | M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass; contracts, deliveries, mooring, the landing's counter (boons, shop, contracts), the summary, stamps and unlocks, and the courier bot, whose harbour rate (83 %) is above its band; the run's boards, the ledger and the postcard restyled, with the stamp book (see below) |
-| M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes; five stretches, common forks and the night; the weather (sky, wind, squalls, fog banks and the dusk storm), on screen and in the sound, merged into main; the courier reaches the harbour on 61 %, a point above its band (see below); postcards and the daily seed; heavy, perishable, live and express packages and 22 boons, with the courier's fixes for them (81 % over 100 rivers, see below); the mast and sail, the anchor, the iron-banded log and the lanterns' light (see below); the events (treasure crates, a stranded otter, thieving otters, a toll bridge, a rival courier, a trader's raft) built 2026-12-13 and merged into main (see below); harder last stretches put the courier in its band (55 % over 60 rivers, see below) |
-| M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play, the stamp book, a pause on the run's boards for touch; 2026-12-13 the juice (the hit-stop, splinters, splashes by the impact, drips, the basket's slow beat, coins to the ledger, the stamp's thump, the rumble), music made in code, and fixes for touch and phones on their side (see below); a real phone, a real gamepad and a listen still to come |
+| M5 | Roguelike variety | done 2026-12-13 (started 2026-12-12): whirlpools, beaver dams and six biomes; five stretches, common forks and the night; the weather (sky, wind, squalls, fog banks and the dusk storm), on screen and in the sound, merged into main; the courier reaches the harbour on 61 %, a point above its band (see below); postcards and the daily seed; heavy, perishable, live and express packages and 22 boons, with the courier's fixes for them (81 % over 100 rivers, see below); the mast and sail, the anchor, the iron-banded log and the lanterns' light (see below); the events (treasure crates, a stranded otter, thieving otters, a toll bridge, a rival courier, a trader's raft) built 2026-12-13 and merged into main (see below); harder last stretches put the courier in its band, and over 300 rivers the balance meets every target (the courier 57 %, see below) |
+| M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play, the stamp book, a pause on the run's boards for touch; 2026-12-13 the juice (the hit-stop, splinters, splashes by the impact, drips, the basket's slow beat, coins to the ledger, the stamp's thump, the rumble), music made in code, and fixes for touch and phones on their side (see below); the phone's tier in wide views (116–137 draw calls where it drew up to 226) and dusk in a storm (see below); a real phone, a real gamepad and a listen still to come |
 
 After M0, M1, M2 and M3a can run at the same time, each in its own branch, because each owns its own folders:
 M1 `src/render/water/` and `dev/water.html`, M2 `art/bear/`, `src/sim/bear/`, `src/render/bear/` and
@@ -664,6 +664,15 @@ harbour on 80 % of rivers, which on a 1 km river was M3a's line; it now holds it
 1 km (90 %). The glacier's gallery shot moved with its river. The browser playtest now also checks every shot's frame
 against its tier's draw calls and triangles (PLAYTESTING §4), for M3b's done-when. SIM_VERSION 29.
 
+**Progress (2026-12-13): the balance over 300 rivers, and M5 is done.** `npm run balance -- --seeds 1-300` on
+SIM_VERSION 29 (2 h 47 min on two workers here): the river invariants hold on all 300 (and on 1,000 checked on
+their own); the idle bot sinks within stretch 2 on 98 % (target 95 %), 93 % of the time in a bend; the
+helmsman reaches stretch 3 on 89 % (target 70 %), gets through 1 km on 88 % (M3a's 80 %) and reaches the harbour on
+66 %, failing in bends 86 times of 101 and in the last stretch 39 times; the courier reaches the harbour on 57 %
+(target 30–60 %), in 18.3 minutes on average, delivering 3.8 packages a run for 150 coins and 17 stamps, and it fails
+in bends 114 times of 130, 74 of its failures in the last two stretches. With the gallery's six biome shots, M5's
+done-when is met.
+
 ### M6: Polish
 
 **Build:**
@@ -719,6 +728,19 @@ air): 124–136 draw calls and 186–193 k triangles a frame, 98–102 and 156�
 call. Frames that re-bake the sky still reach 185 calls (LOOK §7). Not checked: a real phone, a real gamepad's
 motors, iOS's lack of vibrate in practice, and the music by ear: nobody has heard it, it is checked by reading the
 samples of an offline render (`dev/music.html`). SIM_VERSION 27.
+
+**Progress (2026-12-13): the phone in wide views, and dusk in a storm.** The browser playtest's budget check (PLAYTESTING
+§4) found the phone's tier over its 150 calls wherever a view is as wide as a desktop's (SwiftShader gets the phone's
+tier at 1280×720 here) or a phone's held sideways: up to 226 calls and 421 k triangles on the helmsman's runs of
+seeds 1, 3 and 5, the ground's tiles alone taking 91 of them. The phone's ground is now a 4.5 m grid in 288 m tiles,
+the far ones drawn at a quarter of their triangles with skirts against cracks, its banks come in 384 m chunks, the
+far ones at half their columns, and its water is drawn three chunks to a mesh (`Quality.terrainTile`, `bankRows`,
+`terrainFar`, `waterChunks`; a test holds the coarse ranges' triangles facing up or out). The same moments now draw
+116–137 calls and 307–356 k triangles, 117–137 and 307–351 k on a phone held sideways, and 100–116 and 262–267 k
+upright (LOOK §7); the phone gallery looks the same, and `high` and `medium` are unchanged. The same playtests found
+seed 1's dusk storm by the harbour black (a mean luma of 3.4): the exposure stopped following the light at half the
+reference, and a storm at 20:00 is a tenth of that. It now follows the light down to 0.03 (`exposureFloor`), and the
+frame reads at 13 (LOOK §3).
 
 **Owner gate: the prototype proves the vision.**
 

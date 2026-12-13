@@ -2,9 +2,10 @@
 // centreline, and the water material that refracts, reflects, foams and glitters. The pipeline draws it after the
 // opaque scene, from a copy of which it reads what lies under and around it.
 import {
-  type Color, type DataTexture, Group, Mesh, type PerspectiveCamera, type ShaderMaterial, type Texture,
-  type Vector2, type Vector3, type Vector4, type WebGLRenderer,
+  type BufferGeometry, type Color, type DataTexture, Group, Mesh, type PerspectiveCamera, type ShaderMaterial,
+  type Texture, type Vector2, type Vector3, type Vector4, type WebGLRenderer,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { RiverField } from '../../sim/river/field.ts';
 import type { Lamps } from '../lanterns.ts';
 import { LAYER_WATER } from '../layers.ts';
@@ -81,9 +82,17 @@ export class WaterView {
       (u.uWhirlB.value as Vector4[])[i].set(w.dip, w.speed, w.sense, 0);
     });
     u.uWhirls.value = whirls.length;
-    for (let i = 0; i < layout.chunks; i++) {
-      const fineStep = quality.tier === 'phone' ? 1 : 0.6;
-      const mesh = new Mesh(chunkGeometry(river, this.bake, i, { step: 2, fineStep, cols: 20 }), this.material);
+    // A tier may draw a few chunks as one mesh (Quality.waterChunks): each vertex names its chunk's layer, so they
+    // merge as they are, and a wide view of the river draws fewer calls.
+    const fineStep = quality.tier === 'phone' ? 1 : 0.6;
+    for (let i = 0; i < layout.chunks; i += quality.waterChunks) {
+      const parts: BufferGeometry[] = [];
+      for (let k = i; k < Math.min(layout.chunks, i + quality.waterChunks); k++) {
+        parts.push(chunkGeometry(river, this.bake, k, { step: 2, fineStep, cols: 20 }));
+      }
+      const geometry = parts.length === 1 ? parts[0] : mergeGeometries(parts);
+      if (parts.length > 1) for (const g of parts) g.dispose();
+      const mesh = new Mesh(geometry, this.material);
       mesh.layers.set(LAYER_WATER);
       mesh.receiveShadow = true;
       this.meshes.push(mesh);
@@ -165,7 +174,7 @@ export class WaterView {
     this.debug = mode;
   }
 
-  /** The chunk meshes, for passes that draw the water with another material (the ripples' flow capture). */
+  /** The water's meshes (a chunk or a few each), for passes that draw it with another material (the ripples' flow capture). */
   chunks(): readonly Mesh[] {
     return this.meshes;
   }

@@ -14,8 +14,6 @@ import { EXTEND_DOWN, EXTEND_UP, extendedCentre } from './water/layout.ts';
 /** m of terrain past the river's bounding box at fine spacing, and in all. */
 const FINE_MARGIN = 90;
 const FAR_MARGIN = 620;
-/** Grid cells per tile side. */
-const TILE = 32;
 /**
  * The banks are a mesh of their own, aligned with the river and dense at the water's edge, out to this far (m) past
  * it; the grid sinks out of sight inside that corridor. A grid cannot draw a clean shoreline at a few metres a cell.
@@ -25,9 +23,87 @@ const CORRIDOR = 14;
 const BANK_COLUMNS = [0, 0.25, 0.6, 1, 1.5, 2.1, 2.8, 3.7, 4.8, 6.2, 8, 10.5, CORRIDOR];
 /** Columns across the riverbed: enough to draw an island's shore where a fork parts the river. */
 const BED_COLUMNS = 24;
-/** m between the bank mesh's cross-sections, and cross-sections per chunk. */
+/** m between the bank mesh's cross-sections (each chunk's count is the tier's Quality.bankRows). */
 const BANK_STEP = 2;
-const BANK_CHUNK = 24;
+/**
+ * m a tile's skirt hangs below its edges: more than a coarse edge strays from a fine one's vertices, a few dm on the
+ * hills and a few m at a red-rock ledge (the gaps by the river are under the bank mesh).
+ */
+const SKIRT = 6;
+
+export interface TerrainOptions {
+  step: number;
+  /** Texels per side of the ground's layer textures. */
+  textureSize: number;
+  tile: number;
+  bankRows: number;
+  far: number;
+}
+
+/** A tile of the grid or a chunk of the banks: its ground, its extent, and where its two densities lie in its index. */
+interface Tile {
+  geometry: BufferGeometry;
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  /** Indices of the full density (from 0) and of the half (right after it). */
+  full: number;
+  half: number;
+}
+
+/** The bank mesh's triangles over `rows` gaps between cross-sections, through the columns `ks` of each. */
+function bankIndex(rows: number, cols: number, ks: readonly number[]): number[] {
+  const out: number[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let m = 0; m < ks.length - 1; m++) {
+      // Rows run downstream and columns to the right of it, so this order faces up.
+      const a = r * cols + ks[m], b = r * cols + ks[m + 1], c = a + cols, d = b + cols;
+      out.push(a, b, c, b, d, c);
+    }
+  }
+  return out;
+}
+
+/** 0, every, 2 × every, ... and n last, whatever n is. */
+function stops(n: number, every: number): number[] {
+  const out: number[] = [];
+  for (let k = 0; k < n; k += every) out.push(k);
+  out.push(n);
+  return out;
+}
+
+/**
+ * The triangles of a tile of w × h cells at every `every`th grid line, and with `skirts`, its skirts: the vertices
+ * after the grid's are each edge's again, lower, edge by edge (the bottom, the right, the top and the left, each from
+ * its lower i or j). Each edge is walked so its skirt faces out of the tile.
+ */
+function tileIndex(w: number, h: number, every: number, skirts: boolean): number[] {
+  const out: number[] = [];
+  const is = stops(w, every), js = stops(h, every);
+  const at = (i: number, j: number) => j * (w + 1) + i;
+  for (let b = 0; b < js.length - 1; b++) {
+    for (let a = 0; a < is.length - 1; a++) {
+      const p = at(is[a], js[b]), q = at(is[a + 1], js[b]), r = at(is[a], js[b + 1]), t = at(is[a + 1], js[b + 1]);
+      out.push(p, r, q, q, r, t);
+    }
+  }
+  if (!skirts) return out;
+  const base = (w + 1) * (h + 1);
+  const bottom = base, right = bottom + w + 1, top = right + h + 1, left = top + w + 1;
+  // Along +x at the bottom (z least), +z on the right, -x at the top, -z on the left: outward each time.
+  const walk = (upper: number[], lower: number[]) => {
+    for (let k = 0; k < upper.length - 1; k++) {
+      out.push(upper[k], upper[k + 1], lower[k], upper[k + 1], lower[k + 1], lower[k]);
+    }
+  };
+  walk(is.map((i) => at(i, 0)), is.map((i) => bottom + i));
+  walk(js.map((j) => at(w, j)), js.map((j) => right + j));
+  const back = [...is].reverse(), down = [...js].reverse();
+  walk(back.map((i) => at(i, h)), back.map((i) => top + i));
+  walk(down.map((j) => at(0, j)), down.map((j) => left + j));
+  return out;
+}
 
 
 export interface Ground {
@@ -223,10 +299,20 @@ export class TerrainView {
   private readonly material: MeshStandardMaterial;
   private readonly bankMaterial: MeshStandardMaterial;
   private readonly geometries: BufferGeometry[] = [];
+  /** The grid's tiles and the banks' chunks, for drawing the far ones coarser. */
+  private readonly tiles: Tile[] = [];
+  private readonly far: number;
 
-  constructor(river: RiverField, fineStep: number, textureSize = 256) {
+  /**
+   * The tier's grid (Quality): `step` m between its vertices near the river, `tile` cells per tile side, `bankRows`
+   * bank cross-sections per chunk (each tile and chunk is a draw call), and `far` m from the camera past which a tile
+   * draws every other grid line.
+   */
+  constructor(river: RiverField, options: TerrainOptions) {
+    const { step: fineStep, tile, bankRows } = options;
+    this.far = options.far;
     this.ground = makeGround(river);
-    const tex = sharedTextures(textureSize);
+    const tex = sharedTextures(options.textureSize);
     this.textures = tex;
     // The grid is pushed back in depth, so where it meets the bank mesh the bank mesh wins.
     this.material = groundMaterial(tex, { polygonOffset: true });
@@ -272,18 +358,23 @@ export class TerrainView {
         normals[k + 2] = -dz / len;
       }
     }
-    // Inside the corridor the bank mesh draws the ground: sink the grid well under it.
+    // Inside the corridor the bank mesh draws the ground: sink the grid well under it. A cell's width short of the
+    // corridor's edge and no further, so the grid's slope up from the sunk vertices stays under the bank mesh.
+    const sink = CORRIDOR - Math.max(3.5, fineStep + 0.5);
     for (let k = 0; k < nx * nz; k++) {
-      if (beyond[k] < CORRIDOR - 3.5) heights[k] = Math.min(heights[k], surface[k] - 6);
+      if (beyond[k] < sink) heights[k] = Math.min(heights[k], surface[k] - 6);
     }
     const spot: Spot = { x: 0, z: 0, h: 0, surface: 0, ny: 1, land: 0, speed: 0, toFall: Infinity, biome: emptyLand() };
     const painted = new Float32Array(8);
     const mix = emptyMix();
-    for (let tj = 0; tj < nz - 1; tj += TILE) {
-      for (let ti = 0; ti < nx - 1; ti += TILE) {
-        const w = Math.min(TILE, nx - 1 - ti), h = Math.min(TILE, nz - 1 - tj);
+    // A tier that draws far tiles coarser hangs a skirt from every tile's edges, so where a coarse tile meets a fine
+    // one the ground shows through the gap between their edges, not the sky.
+    const lod = this.far < Infinity;
+    for (let tj = 0; tj < nz - 1; tj += tile) {
+      for (let ti = 0; ti < nx - 1; ti += tile) {
+        const w = Math.min(tile, nx - 1 - ti), h = Math.min(tile, nz - 1 - tj);
         const count = (w + 1) * (h + 1);
-        const mesh = new GroundMesh(count);
+        const mesh = new GroundMesh(lod ? count + 2 * (w + 1) + 2 * (h + 1) : count);
         for (let j = 0; j <= h; j++) {
           for (let i = 0; i <= w; i++) {
             const gi = ti + i, gj = tj + j, g = gj * nx + gi, v = j * (w + 1) + i;
@@ -294,19 +385,41 @@ export class TerrainView {
             mesh.set(v, xs[gi], heights[g], zs[gj], normals[g * 3], normals[g * 3 + 1], normals[g * 3 + 2], painted, surface[g]);
           }
         }
-        const index = new Uint32Array(w * h * 6);
-        let n = 0;
-        for (let j = 0; j < h; j++) {
-          for (let i = 0; i < w; i++) {
-            const a = j * (w + 1) + i, b = a + 1, c = a + w + 1, d = c + 1;
-            index[n++] = a; index[n++] = c; index[n++] = b;
-            index[n++] = b; index[n++] = c; index[n++] = d;
-          }
+        if (!lod) {
+          this.add(mesh.geometry(Uint32Array.from(tileIndex(w, h, 1, false))), this.material);
+          continue;
         }
-        this.add(mesh.geometry(index), this.material);
+        // The skirts' vertices: each edge's again, SKIRT m lower, after the grid's (see tileIndex for the order).
+        let v = count;
+        const edge = (i: number, j: number) => mesh.copy(v++, j * (w + 1) + i, -SKIRT);
+        for (let i = 0; i <= w; i++) edge(i, 0);
+        for (let j = 0; j <= h; j++) edge(w, j);
+        for (let i = 0; i <= w; i++) edge(i, h);
+        for (let j = 0; j <= h; j++) edge(0, j);
+        // Both densities in one index: the full one first, then every other grid line.
+        const full = tileIndex(w, h, 1, true), half = tileIndex(w, h, 2, true);
+        const geometry = mesh.geometry(Uint32Array.from([...full, ...half]));
+        geometry.setDrawRange(0, full.length);
+        this.add(geometry, this.material);
+        this.tiles.push({
+          geometry, x0: xs[ti], x1: xs[ti + w], z0: zs[tj], z1: zs[tj + h], full: full.length, half: half.length,
+        });
       }
     }
-    this.buildBanks(river);
+    this.buildBanks(river, bankRows);
+  }
+
+  /**
+   * Draws the grid's tiles and the banks' chunks further than the tier's `far` from (x, z), the camera, at every other
+   * grid line or column.
+   */
+  lod(x: number, z: number): void {
+    const far2 = this.far * this.far;
+    for (const t of this.tiles) {
+      const dx = Math.max(t.x0 - x, 0, x - t.x1), dz = Math.max(t.z0 - z, 0, z - t.z1);
+      if (dx * dx + dz * dz > far2) t.geometry.setDrawRange(t.full, t.half);
+      else t.geometry.setDrawRange(0, t.full);
+    }
   }
 
   private add(g: BufferGeometry, material: MeshStandardMaterial): void {
@@ -317,13 +430,17 @@ export class TerrainView {
   }
 
   /** The riverbed and banks as a river-aligned mesh, in chunks along the river. */
-  private buildBanks(river: RiverField): void {
+  private buildBanks(river: RiverField, bankRows: number): void {
     const offsets: number[] = [];
     for (let i = BANK_COLUMNS.length - 1; i >= 0; i--) offsets.push(-1 - BANK_COLUMNS[i]);
     for (let k = 1; k < BED_COLUMNS; k++) offsets.push(-1 + (2 * k) / BED_COLUMNS);
     for (const b of BANK_COLUMNS) offsets.push(1 + b);
     // An offset u means: |u| <= 1 a fraction of the half width across the bed, beyond that (|u| - 1) metres past the edge.
     const cols = offsets.length;
+    const all = offsets.map((_, k) => k);
+    // Every other column, and always the water's edges and the outer ones.
+    const coarse = all.filter((k) => k % 2 === 0 || k === cols - 1 || Math.abs(offsets[k]) === 1);
+    const lod = this.far < Infinity;
     const probe = emptySample();
     const isle: Island = { d: 0, half: 0 };
     const e = 0.35;
@@ -338,10 +455,11 @@ export class TerrainView {
     const spot: Spot = { x: 0, z: 0, h: 0, surface: 0, ny: 1, land: 0, speed: 0, toFall: Infinity, biome: emptyLand() };
     const painted = new Float32Array(8);
     const mix = emptyMix();
-    for (let r0 = 0; r0 < rowS.length - 1; r0 += BANK_CHUNK) {
-      const rows = Math.min(BANK_CHUNK, rowS.length - 1 - r0);
+    for (let r0 = 0; r0 < rowS.length - 1; r0 += bankRows) {
+      const rows = Math.min(bankRows, rowS.length - 1 - r0);
       const mesh = new GroundMesh((rows + 1) * cols);
       let hint = -1;
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (let r = 0; r <= rows; r++) {
         const s = rowS[r0 + r];
         const c = extendedCentre(river, s);
@@ -356,6 +474,7 @@ export class TerrainView {
           const u = offsets[k];
           const d = Math.abs(u) <= 1 ? u * hw : Math.sign(u) * (hw + Math.abs(u) - 1);
           const x = c.x - c.tz * d, z = c.z + c.tx * d;
+          x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
           const h = this.ground.height(x, z);
           const dx = (this.ground.height(x + e, z) - this.ground.height(x - e, z)) / (2 * e);
           const dz = (this.ground.height(x, z + e) - this.ground.height(x, z - e)) / (2 * e);
@@ -369,17 +488,18 @@ export class TerrainView {
           mesh.set(r * cols + k, x, h, z, -dx / len, 1 / len, -dz / len, painted, probe.surfaceY);
         }
       }
-      const index = new Uint32Array(rows * (cols - 1) * 6);
-      let n = 0;
-      for (let r = 0; r < rows; r++) {
-        for (let k = 0; k < cols - 1; k++) {
-          // Rows run downstream and columns to the right of it, so this order faces up.
-          const a = r * cols + k, b = a + 1, c = a + cols, d = c + 1;
-          index[n++] = a; index[n++] = b; index[n++] = c;
-          index[n++] = b; index[n++] = d; index[n++] = c;
-        }
+      const full = bankIndex(rows, cols, all);
+      if (!lod) {
+        this.add(mesh.geometry(Uint32Array.from(full)), this.bankMaterial);
+        continue;
       }
-      this.add(mesh.geometry(index), this.bankMaterial);
+      // Far off, every other column (every row still: the lips need theirs). The gaps where a coarse chunk meets a
+      // fine one are a few cm, and 300 m off.
+      const half = bankIndex(rows, cols, coarse);
+      const geometry = mesh.geometry(Uint32Array.from([...full, ...half]));
+      geometry.setDrawRange(0, full.length);
+      this.add(geometry, this.bankMaterial);
+      this.tiles.push({ geometry, x0, x1, z0, z1, full: full.length, half: half.length });
     }
   }
 
@@ -413,6 +533,16 @@ class GroundMesh {
     this.col.set(painted.subarray(4, 7), v * 3);
     this.shore[v * 2] = water;
     this.shore[v * 2 + 1] = painted[7];
+  }
+
+  /** Vertex v as vertex `from`, `dy` m higher. */
+  copy(v: number, from: number, dy: number): void {
+    this.pos.copyWithin(v * 3, from * 3, from * 3 + 3);
+    this.pos[v * 3 + 1] += dy;
+    this.nor.copyWithin(v * 3, from * 3, from * 3 + 3);
+    this.layers.copyWithin(v * 4, from * 4, from * 4 + 4);
+    this.col.copyWithin(v * 3, from * 3, from * 3 + 3);
+    this.shore.copyWithin(v * 2, from * 2, from * 2 + 2);
   }
 
   geometry(index: Uint32Array): BufferGeometry {

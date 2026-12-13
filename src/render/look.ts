@@ -20,6 +20,7 @@ export const LOOK_SPEC = {
   exposure: { v: 0.12, min: 0.02, max: 0.5, group: 'Light', note: 'Tone-mapping exposure at the reference light level' },
   exposureRef: { v: 30, min: 5, max: 80, group: 'Light', note: 'The light level (sun on level ground plus sky, as luminance) where exposure applies: mid-morning' },
   exposureAdapt: { v: 0.6, min: 0, max: 1, group: 'Light', note: 'How far the exposure follows the light as it fades: 0 not at all, 1 fully' },
+  exposureFloor: { v: 0.03, min: 0.01, max: 2, group: 'Light', note: 'The least light (as exposureRef) the eye opens up for: in less, the picture darkens with the light' },
   sun: { v: 32, min: 0, max: 80, group: 'Light', note: "The sun's light at full height" },
   moon: { v: 3, min: 0, max: 16, group: 'Light', note: "The moon's light, once the sun is down (night.ts)" },
   env: { v: 1, min: 0, max: 3, group: 'Light', note: "How much of the sky's own light reaches surfaces (1 is physically matched)" },

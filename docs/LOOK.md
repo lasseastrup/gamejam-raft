@@ -178,7 +178,8 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   albedo below the horizon so the lower half does not light things like a second sky. The water reflects the cube;
   other materials use PMREM from it.
 - **An exposure curve over the day:** exposure × (30 / light)^0.6, so dawn and dusk are darker than noon but still
-  readable (`exposureRef`, `exposureAdapt`).
+  readable (`exposureRef`, `exposureAdapt`). The curve follows the light down to 0.03 (`exposureFloor`), a tenth of
+  a stormy night's, so the eye keeps opening through the darkest minutes of dusk.
 - **AgX** for now; the comparison with Neutral waits for the gallery (M1). One shadow map (2048 on high, 1024 on
   phones) that follows the raft; no post-processing yet.
 
@@ -217,10 +218,14 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   2.3° up and is full once it is 4.6° under (about 19:50 to 20:25), and the moon's light comes up over the sun's first
   1° to 3° under the horizon. Night used to wait for the sun to be 1° under, after its light and Sky.js's had gone, so
   for about 20 s of a run (20:03 to 20:20) the river was all but black (a picture's mean luma 2.6, against 22 at
-  night, found by a playtest of seed 7); now the darkest moment, at 20:05, is 15. The exposure opens as the light fades but keeps to 70 %
-  of what the adapting curve asks at full night (`nightExposure`), and the grade loses 45 % of its saturation and
-  cools (`nightSaturation`, `nightWarmth`), so the night looks dark and blue while the water, the raft and the banks
-  still read. The lanterns light the river round the raft (below).
+  night, found by a playtest of seed 7); then the darkest moment, at 20:05, was 15. Under a closed sky it was worse:
+  the exposure stopped following the light below 0.5, and in a storm level ground gets under a tenth of that round
+  20:00, so a playtest of seed 1 went black (3.4) in its dusk storm by the harbour. With the curve followed down to
+  0.03 that frame reads at 13 and the minutes either side at 20, and at the post office the darkest moment of dusk is
+  22 in a clear sky and 21 in a storm, as bright as the night after it. The exposure opens as the light fades but
+  keeps to 70 % of what the adapting curve asks at full night (`nightExposure`), and the grade loses 45 % of its
+  saturation and cools (`nightSaturation`, `nightWarmth`), so the night looks dark and blue while the water, the raft
+  and the banks still read. The lanterns light the river round the raft (below).
 - **The lanterns' light** (M5, `render/lanterns.ts`, 2026-12-13). At night each lantern on the raft lights the river
   round it: a warm point light the colour of a kerosene flame (1, 0.58, 0.26) at the lamp, of strength 6 (`lantern`),
   reaching 15 m (`lanternReach`) and falling off more gently than the inverse square (a decay of 1.2), so the water and
@@ -620,6 +625,43 @@ package, mast or lantern is aboard); then the same river in the storm (breaks at
   cost one call at most. The sky's re-bake (its cube map and PMREM, about 55 calls) is the frame over the budget, as
   M5's weather found; split evenly over two frames it would still add about 27 calls to each, past 150 here, so it
   is left as it is for now.
+
+**What M6's wide views measured** (2026-12-13, counts only, SwiftShader). The browser playtest checks every shot
+against its tier's budget (PLAYTESTING §4), and here the auto tier gives SwiftShader the phone's tier at 1280×720: a
+view as wide as a desktop's, or a phone's held sideways. The helmsman's runs on seeds 1, 3 and 5 drew up to 226 calls
+and 421 k triangles a shot there (seed 1 at 206 s, seed 5 at 300 s), wherever the follow camera rode high and saw far
+down the river. At seed 1's 206 s the ground took 117 of the 226 calls (91 for the grid's 96 m tiles, 19 for the
+banks' 48 m chunks, 7 for rocks), the water's 48 m chunks 18, the props 27 and the shadow map 27. The phone now draws:
+
+- the ground at 4.5 m between grid lines (from 3) in tiles of 64 cells (288 m, from 96), and a tile whose nearest
+  point is more than 300 m from the camera at every other grid line, a quarter of its triangles
+  (`Quality.terrainFar`). Each tile hangs a 6 m skirt from its edges, so where a coarse tile meets a fine one the eye
+  meets ground, not sky, through the gap. Inside the river's corridor the grid sinks a cell's width short of the
+  corridor's edge, so the slope up from its sunk vertices stays under the bank mesh at the wider step;
+- the banks in 384 m chunks (from 48 m), the far ones at every other column (the water's edges and the outer ones
+  kept, and every cross-section, for the waterfalls' lips);
+- the water three of its 48 m chunks to a mesh (`Quality.waterChunks`): each vertex names its own layer of the field
+  texture, so they merge as they are.
+
+The same moments again, stepped as the playtest steps (100 ticks, then a frame) so the camera is where it was:
+
+| `phone` | Draw calls | Triangles |
+|---|---|---|
+| 1280×720, nine moments of seeds 1 and 5: before (the playtests' shots) | 206–226 | 366–421 k |
+| the same, with 64-cell tiles at 4.5 m, far ones coarse, banks in 192 m chunks | 126–149 | 314–359 k |
+| the same, now | 116–137 | 307–356 k |
+| held sideways (1266×585), four moments of seed 1: before, now | 211–229, 117–137 | 376–435 k, 307–351 k |
+| held upright (585×1266), the same four: before, now | 125–145, 100–116 | 210–256 k, 262–267 k |
+
+- The nine moments: seed 1 at 60, 206, 512 and 540 s, seed 5 at 300, 376, 384, 540 and 570 s. At seed 1's 206 s the
+  ground now takes 35 calls and the water 11 (137 in all).
+- Bigger tiles alone (64 cells at 4.5 m) took the calls under budget and the triangles over it (up to 424 k): a
+  288 m tile is drawn whole, out of sight or not. The far tiles' and chunks' coarser ranges pay for it. Held upright,
+  the bigger tiles and chunks draw 11–55 k more triangles off screen than before, for 25–31 fewer calls.
+- `high` and `medium` are unchanged: 32-cell tiles at their own steps, 48 m bank chunks and water chunks, every grid
+  line and column at any distance. The phone gallery's seven shots look the same before and after.
+- To watch: the far tiles' switch at 300 m moves a hill's skyline by a few pixels at most, inside the haze; on a real
+  phone held sideways it is not yet seen.
 
 ## 8. How we know it looks great
 

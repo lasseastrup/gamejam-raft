@@ -238,7 +238,7 @@ export class SkyRig {
     const level = this.sunLight.clone().multiplyScalar(el).add(this.baseSkyLight);
     const luminance = 0.2126 * level.r + 0.7152 * level.g + 0.0722 * level.b;
     // The eye opens up as the light fades, but not all the way at night, so the night still looks dark.
-    this.exposure = LOOK.exposure * Math.pow(LOOK.exposureRef / Math.max(0.5, luminance), LOOK.exposureAdapt) *
+    this.exposure = LOOK.exposure * Math.pow(LOOK.exposureRef / Math.max(LOOK.exposureFloor, luminance), LOOK.exposureAdapt) *
       (1 + (LOOK.nightExposure - 1) * this.night);
     const land = new Color(LAND_ALBEDO[0] * level.r, LAND_ALBEDO[1] * level.g, LAND_ALBEDO[2] * level.b).multiplyScalar(1 / Math.PI);
     this.ground.material.color.copy(land);

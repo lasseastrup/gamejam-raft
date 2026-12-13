@@ -377,9 +377,10 @@ packages that are not netted).
 
   The biome changes at a landing's middle, and the land, the water's colour and the air blend across 50 m round it
   (LOOK §4). The lab's and the scenarios' rivers are all pine gorge.
-- **What the dangers do** (60 rivers, the starter raft, the bear's controller aboard): the idle bot fails within
-  stretch 2 on 97 % of them (more than nine in ten in bends, the rest in rock gardens and rapids), and the helmsman
-  reaches stretch 3 on 90 % and the harbour on 68 %; it fails in bends, half the time in the last stretch's (§10).
+- **What the dangers do** (300 rivers, the starter raft, the bear's controller aboard): the idle bot fails within
+  stretch 2 on 98 % of them (more than nine in ten in bends, the rest in rock gardens and rapids), and the helmsman
+  reaches stretch 3 on 89 % and the harbour on 66 %; it fails in bends (86 of its 101 failures), two times in five in
+  the last stretch's (§10).
 - **Otters** (`THIEVES` in `src/sim/rules/encounters.ts`, M5). A family of thieving otters sits on a log at the
   water's edge of a glide or a bend in about seven runs in ten, and raids a raft that passes with a package lying
   loose aboard: a netted package is safe, and the bear scares the thief off (§7 has the rules and the numbers).
@@ -646,8 +647,8 @@ and the bots see is `Snapshot.encounters` and `Observation.encounters`):
 
 **Why "one more run":**
 
-- Runs are short: a full run takes 15 to 20 minutes (the courier bot's about 18), and half the failed ones end
-  within 11.
+- Runs are short: a full run takes 15 to 20 minutes (the courier bot's about 18), and half the courier's failed
+  ones end within 15, most of them in the last two stretches, which are the run's test (§5).
 - The next unlock is always on screen with its progress bar.
 - Every morning brings a new river and new contracts.
 - The summary shows where you sank on a strip map of the river, and how close you came.
@@ -742,4 +743,4 @@ All of these live in `src/sim/rules/` and are tuned with bots and the owner. The
 | Express | × 1.5 pay, due before the next landing |
 | Events (M5) | 2–4 set pieces a run. An otter's fare 6–12 coins and a stamp; a toll 4–8 coins; the rival's bonus 5 coins (a contract fewer where it wins); the trader's swap 4 coins, its goods at 60 % of a shop's price |
 | Unlocks | 10–60 stamps each |
-| Bot targets | The idle bot sinks within stretch 2 on at least 95 % of seeds. The helmsman reaches stretch 3 on at least 70 %. The courier reaches the harbour on 30–60 %. Over 60 rivers with every danger of M5 in and the last two stretches the run's test (2026-12-13): idle 97 % sunk within stretch 2, helmsman 90 % to stretch 3 (the harbour on 68 %), courier 55 % (82 % on the same rivers before the last two stretches got longer and their bends fast). |
+| Bot targets | The idle bot sinks within stretch 2 on at least 95 % of seeds. The helmsman reaches stretch 3 on at least 70 %. The courier reaches the harbour on 30–60 %. Over 300 rivers with every danger of M5 in and the last two stretches the run's test (2026-12-13): idle 98 % sunk within stretch 2, helmsman 89 % to stretch 3 (the harbour on 66 %), courier 57 % (82 % of 60 rivers before the last two stretches got longer and their bends fast). |
