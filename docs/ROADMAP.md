@@ -523,10 +523,11 @@ shots show it, one of them at night. On the emulated phone with m5's lean props 
 sample every 10 s) clear peaks at 143 draw calls and 268 k triangles, high over the misty canyon. Under a closed deck
 the sun's shadow map is skipped, so rain peaks there at 117 calls and 217 k triangles (79 and 158 k on average) and
 the storm at 121 and 218 k; a frame that re-bakes the sky draws about 55 more (LOOK §7). Six sim tests, two for
-thunder, four for the weather view and two for the page's weather. The quick balance passes (the helmsman reaches the
-harbour on 83 % of 24 rivers, the idle bot fails within stretch 2 on 92 %); the 200-river balance runs once m5 is on
-main. Still to come for M5: events, otters, boons, pieces and packages, postcards and the daily seed, and the balance
-over 300 rivers.
+thunder, four for the weather view and two for the page's weather. The quick balance passes on m5's five stretches:
+the helmsman finishes 19 of 24 rivers and fails on the same five as m5's without weather, the idle bot sinks within
+stretch 2 on all of them, and the courier finishes 9 of 12; the 200-river balance runs once m5 is on main. Still to
+come for M5: events, otters, boons, pieces and packages, postcards and the daily seed, and the balance over 300
+rivers.
 
 ### M6: Polish
 
