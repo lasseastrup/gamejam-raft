@@ -513,19 +513,20 @@ boons, pieces and packages, postcards and the daily seed, and the balance over 3
 further down, and the dusk storm with its lightning for a run still on the river after about 18:20. The wind pushes
 on the hull above the water, on what stands on the deck and on the bear: a minute's drift in a 7 m/s headwind costs
 the starter raft 13 % of its way. Rain soaks the packages no net covers. On screen (LOOK §3): a grey deck that closes
-over the sky, greys its light and takes the sun's shadows, rain streaks round the camera and rings on the water, the land darker and glossier
-when wet, fog banks lying on the river (thinned round the raft, so it and the next hazard always read), lightning
-that lights the sky toward the strike, and plants bent by the wind. In the sound: rain and wind, and thunder
-distance / 343 s after the flash. `?weather=`, `__game.setWeather`, the lab's weather row, `playtest --weather`
-and a shot's `weather` hold a preset; six new gallery shots show it (32 in all). On the emulated phone (seed 7, the helmsman's whole run, a sample
-every 10 s) clear peaks at 155 draw calls and 249 k triangles: main's own game is already over the phone's 150
-calls at the second landing, and rain added one or two. Under a closed deck the sun's shadow map is now skipped,
-which saves about 15 calls and 70 k triangles a frame (102 down to 87 at the same moment in rain); the full rain and
-storm walks with that change were not finished. Six sim tests, two for thunder and four for the weather view. SIM_VERSION 21. The quick balance passes (the helmsman reaches the harbour on 83 % of 24 rivers,
-the idle bot fails within stretch 2 on 92 %); the 200-river balance runs at the merge. Still to come: the HUD's
-wind and the forecast on the trading post's counter (after the restyled run screens), and for M5: five stretches
-and common forks, events, otters, boons, pieces and packages, postcards and the daily seed, and the balance over 300
-rivers.
+over the sky, greys its light and takes the sun's shadows (and at night the moon's, its disc and the stars), rain
+streaks round the camera and rings on the water, the land darker and glossier when wet, fog banks lying on the river
+(thinned round the raft, so it and the next hazard always read), lightning that lights the sky toward the strike,
+and plants bent by the wind. In the sound: rain and wind, and thunder distance / 343 s after the flash. On the page:
+the wind beside the HUD's speed and the next stretch's forecast on a landing's counter. `?weather=`,
+`__game.setWeather`, the lab's weather row, `playtest --weather` and a shot's `weather` hold a preset; seven gallery
+shots show it, one of them at night. On the emulated phone (seed 7, the helmsman's whole run, a sample every 10 s,
+before m5's merge) clear peaks at 155 draw calls and 249 k triangles: the game is already over the phone's 150 calls
+at the second landing. Under a closed deck the sun's shadow map is skipped, so rain peaks at 133 calls and 184 k
+triangles (82 and 152 k on average) and the storm at 132 and 185 k (LOOK §7). Six sim tests, two for thunder, four
+for the weather view and two for the page's weather. The quick balance passes (the helmsman reaches the harbour on
+83 % of 24 rivers, the idle bot fails within stretch 2 on 92 %); the 200-river balance runs once m5 is on main.
+Still to come for M5: events, otters, boons, pieces and packages, postcards and the daily seed, and the balance over
+300 rivers.
 
 ### M6: Polish
 

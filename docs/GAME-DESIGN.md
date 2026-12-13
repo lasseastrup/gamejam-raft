@@ -429,7 +429,10 @@ more of everything further down the river; every number is in `src/sim/rules/wea
   the thunder comes at the speed of sound. The clock starts at 07:00 at the launch and runs 70 s a game hour, so the
   storm catches only a run still on the river 13 to 14 minutes after its launch: a reason not to dawdle.
 - **The forecast**: the sim gives the next stretch's sky, wind, squall and fog, and warns of the storm from 2 game
-  hours before it starts (`Snapshot.weather.ahead`), for the trading post's counter.
+  hours before it starts (`Snapshot.weather.ahead`). The trading post's counter says it under its head ("Next
+  stretch: grey skies · headwind 6 m/s · rain squalls · the dusk storm"), so the boon, the pieces and the contracts
+  can be picked for it. On the river the HUD shows the wind beside the speed: an arrow the way it blows on the
+  screen, its speed, amber against the raft and green behind it.
 - **How often**, on today's three-stretch rivers (200 seeds): 0.8 squalls and 0.8 fog banks a run; 67 % of runs
   meet a squall and 61 % a fog bank; a third of the stretches are overcast and half the winds are headwinds.
 - A hand-made river (the lab, the test scenarios) is calm unless a preset says otherwise. The presets (`?weather=`,

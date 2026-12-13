@@ -246,9 +246,10 @@ yet built.
     The controller cannot catch a thrown package except in a dive, so there is no catch film.
 - **`dev/raft.html`** is a pool with a raft, cargo and the builder.
 - **`dev/hud.html`** shows every state of the interface over a painted backdrop, with the game's own classes and a
-  made-up run: the HUD (on foot, at the tiller, with gamepad glyphs, on touch, swimming), the pause card, the end card
-  for each ending with its summary, the run's boards (`board-office`: the post office's contracts, one taken;
-  `board-landing`: a landing's counter with a boon, the shop and new contracts; `board-refused`: the same counter with
+  made-up run in a 5 m/s headwind under a grey sky: the HUD (on foot, at the tiller, with gamepad glyphs, on touch,
+  swimming), the pause card, the end card for each ending with its summary, the run's boards (`board-office`: the
+  post office's contracts, one taken; `board-landing`: a landing's counter with the next stretch's forecast, a boon,
+  the shop and new contracts; `board-refused`: the same counter with
   the barrel pressed though it costs more than the coins, the sim's refusal stood in for, again every 3 s so its line
   stays up), the title, the stamp book (`stamps`) and each Settings tab. Its save holds 24 stamps, one unlock and some
   records. On a touch screen (an emulated phone) it takes the touch look, as the game does: no keyboard focus ring.

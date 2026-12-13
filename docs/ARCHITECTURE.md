@@ -552,8 +552,10 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   of the press: the coin once the snapshot shows the thing bought, a click for a contract taken or a boon picked, back
   for a contract put back, and for a refusal the back sound, the row's shake and the sim's reason on the board for
   3.5 s (from its `bought` and `contract` events; where an event gives none, the offer's price, the coins and `take`
-  say why). Rows the sim would refuse stay pressable, faded, so it can say why. The ledger in the corner shows the
-  clock, the coins and what is owed where. The end card carries `summaryBlock(run, save, openStamps)`
+  say why). Rows the sim would refuse stay pressable, faded, so it can say why. A landing's counter gives the next
+  stretch's forecast from `Snapshot.weather.ahead` (`ui/weather.ts` `forecastText`), and the HUD the wind beside the
+  speed (`windGauge`: the wind turned to the screen by `viewYaw`). The ledger in the corner shows the clock, the
+  coins and what is owed where. The end card carries `summaryBlock(run, save, openStamps)`
   (`Hud.endExtra`): the stamps the run earned and, on the player's own run (`save` given), the stamps to spend, the
   next unlock and a button to the stamp book (`openStamps`), then the river strip, the deliveries and the failures; it
   buys nothing. `StampBook` (off the title and the postcard) lists every unlock and buys them; `ui/stamps.ts` banks a

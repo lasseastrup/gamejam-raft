@@ -468,7 +468,10 @@ who delivers the post. `src/ui/style.css` holds it; `dev/hud.html` shows every s
 - **Over the scene** the HUD keeps to small dark glass pills (teal-black at 60 %, a pale rim), so its text reads on
   bright water and dark banks alike, and it covers little of the river: the strip at the top (stretches, docks,
   landings, falls and the harbour, the bear's head riding it), the distance and speed below it, one hint at a time,
-  round sound and pause buttons in the corner.
+  round sound and pause buttons in the corner. The wind shares the distance's pill, after a thin rule: an arrow the
+  way it blows on the screen and its speed, green when it carries the raft and amber when it holds it back, with the
+  word (headwind, tailwind) on a desktop; under 560 px the word goes so the pill clears the round buttons. A calm
+  (under 1.5 m/s) hides it.
 - **The postal theme.** The logo is a stamp (perforated edge, the bear in a hard hat over the river); a run ends on a
   postcard with a postmark: ARRIVED in green, LATE or STUCK in amber, SUNK, WRECKED, TIPPED or LOST in red. Records
   and stamps are written as a post office would.
@@ -479,7 +482,8 @@ who delivers the post. `src/ui/style.css` holds it; `dev/hud.html` shows every s
   icon tile, the thing in bold with a line under it, and on the right an amber price chip or a state chip. Taken,
   bought and picked rows turn green with a tick (under 560 px only the tick shows); a row that can't be had now is
   faded but still pressable. A refused pick shakes its row, and a red tag over the foot says why for 3.5 s ("No room
-  on the deck", "Not enough coins for the barrel").
+  on the deck", "Not enough coins for the barrel"). A landing's counter has the next stretch's forecast under its
+  head, a cloud and a line on a faint teal band the card's whole width, each part kept whole when it wraps.
 - **The ledger** shows the run's clock (amber from dusk, blue after dark), the coins, "tied up" while moored, and what
   is owed where (up to five, metres to go). On a desktop it is a glass card in the top-left corner, as wide as the
   room left of the strip and its post office mark. On a phone held upright it is one line under the distance and the
