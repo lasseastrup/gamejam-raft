@@ -476,8 +476,8 @@ for fish, as a reason to leave the tiller in quiet water.
 - **Records and seeds.** Best distance and best haul are kept. Every run has a seed (`?seed=` replays a river), and
   there is a daily seed.
 
-**Built (M4):** the 8 boons above (Tailwind is offered only once sails exist; Lucky Current adds driftwood, as there
-are no crates yet), stamps by the rules above, and 6 unlocks bought with them in the stamp book, which opens from the
+**Built (M4):** the 8 boons above (Tailwind is offered only once sails exist; Lucky Current adds driftwood, and now
+crates too), stamps by the rules above, and 6 unlocks bought with them in the stamp book, which opens from the
 title and from the run's postcard: Piggy Bank (10 stamps, 10 more starting coins), Busy Board (15, one more contract
 on every board), Cooper (20, barrels in the shops), Big Pile (30, two more logs and a barrel on the starter pile),
 Smithy (40, bumpers and lanterns in the shops) and Otter Lore (60, the Double Lash and Lucky Current boons). The
@@ -498,10 +498,10 @@ and the bots see is `Snapshot.encounters` and `Observation.encounters`):
   a run has 0.70 stranded otters, 0.69 otter families, 0.54 toll bridges, 0.45 traders and 0.61 rivals.
 - **Treasure crates** come besides the set pieces: each stretch has one adrift with a chance of 35 % (the first) to
   55 % (the last), 3 m off the banks and clear of boulders and driftwood: 2.3 a river. Like driftwood, a crate waits
-  where it lies, bobbing, until the raft's middle comes within 6 m (let go sooner, it would drift as fast as the
-  raft and never be caught), then floats free. Grab takes it from the water like any piece in reach; it opens at
-  once and pays 5–15 coins (event `crate`). Lucky Current draws the crates a second time and keeps every other one:
-  half as many again.
+  where it lies, bobbing, until the raft's middle comes within 6 m (let go sooner, it would drift as fast as the raft
+  and never be caught), then floats free; small and low in the water, it feels no wind. Grab takes it from the water
+  like any piece in reach; it opens at once and pays 5–15 coins (event `crate`). Lucky Current draws the crates a
+  second time and keeps every other one: half as many again.
 - **A stranded otter** waits on a rock 0.6 m out from a bank. When a cell of the raft passes within 5 m, it hops
   aboard onto a free cell (no package and no bear within 0.55 m of its middle, and not the tiller's) and rides
   there, moving when a package or the bear crowds it. Tied up at the next trading post or the harbour, it hops onto
