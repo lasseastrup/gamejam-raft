@@ -145,7 +145,7 @@ export class View {
       exposure: 0.1, toneMap: 0, bloom: 0, bloomThreshold: 1, ao: 0, vignette: 0, fogColor: new Color(),
       sunColor: new Color(), sunDir: new Vector3(0, 1, 0), fogNear: 70, fogFar: 950, mist: 0, mistHeight: 9,
       mistBase: 0, sunGlow: 0, grade: { saturation: 1, contrast: 0, warmth: 0, shadowTint: 0 },
-      fogBlobs: [], fogCount: 0, fogBankColor: new Color(),
+      fogBlobs: [], fogCount: 0, fogBankColor: new Color(), shadows: true,
     };
     this.resize();
   }
@@ -373,6 +373,7 @@ export class View {
     post.grade.warmth = LOOK.warmth;
     post.grade.shadowTint = LOOK.shadowTint;
     this.weather.dress(camera, this.sky, this.river, this.rig.focus, post, this.size.y, time);
+    post.shadows = this.sky.shadows > 0;
     const spray = this.spray, sky = this.sky;
     this.pipeline.render(this.scene, camera, post, (copy, size) => {
       water?.setFrame(copy, size, camera);

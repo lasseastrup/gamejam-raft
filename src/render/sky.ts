@@ -36,6 +36,11 @@ const LAND_ALBEDO: [number, number, number] = [0.07, 0.1, 0.05];
 const SHADOW_REACH = 220;
 /** m: the half width of the phone's single shadow map around the raft. */
 const SINGLE_HALF = 40;
+/**
+ * The sun's share of its clear light (weather/sky.ts weatherLight) below which its shadows are gone, and above which
+ * they are whole: under a closed deck (5 %) it lights too little for a shadow to read against the grey sky's light.
+ */
+const SHADOWLESS = [0.1, 0.25] as const;
 const WORLD_UP = new Vector3(0, 1, 0);
 
 export class SkyRig {
@@ -64,6 +69,8 @@ export class SkyRig {
   private readonly flashLight = new Color();
   /** The exposure for the light as it is now: the eye adapting over the day. */
   exposure = LOOK.exposure;
+  /** How dark the sun's shadows are (1 on a clear day, 0 under a closed grey sky, where none are drawn). */
+  shadows = 1;
   /** Valley mist density at the river, thicker at dawn. */
   mist = 0;
   hours = 10.5;
@@ -163,12 +170,18 @@ export class SkyRig {
     this.skyLight.setRGB(sky[0], sky[1], sky[2]).multiplyScalar(LOOK.env);
     const horizon = horizonRadiance(this.sunDir, this.params());
     this.fogColor.setRGB(horizon[0], horizon[1], horizon[2]);
+    let share = 1;
     if (w.grey > 0 || w.storm > 0) {
       // The grey deck's light, worked out from the clear day's on level ground, and the sun behind it.
       const clear = this.sunLight.clone().multiplyScalar(el).add(this.skyLight);
-      this.sun.intensity *= weatherLight(w, clear, this.skyLight, this.fogColor, this.deck);
+      share = weatherLight(w, clear, this.skyLight, this.fogColor, this.deck);
+      this.sun.intensity *= share;
       this.sunLight.copy(this.sun.color).multiplyScalar(this.sun.intensity);
     }
+    // Under a closed deck the sun's shadows fade out with it, and once they are gone their map is not drawn at all:
+    // that pays for the rain's own draw call on a phone, and more.
+    this.shadows = MathUtils.smoothstep(share, SHADOWLESS[0], SHADOWLESS[1]);
+    this.sun.shadow.intensity = this.shadows;
     u.uOvercast.value = w.grey;
     u.uStorm.value = w.storm;
     (u.uDeckZenith.value as Color).copy(this.deck.zenith);

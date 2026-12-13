@@ -497,6 +497,7 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   - `sky.ts`: the grey deck and the storm patched into Sky.js's shader, and their light worked out on the CPU in
     `SkyRig` (`setWeather`, quantized in 20 steps because each change re-bakes the environment); lightning goes
     through `SkyRig.setFlash`, which lights the sky, the haze and the hemisphere light for a moment without a bake;
+    under a closed deck `SkyRig.shadows` fades the sun's shadows out, and `PostFrame.shadows` skips their map;
   - `rain.ts`: the streaks, one instanced mesh on `LAYER_FX` in a box that travels with the camera (`Quality.rain`
     drops per tier); the rings are drop dents in the ripple field's own wave step (`water/ripples.ts`);
   - `wet.ts`: one uniform the ground's and the rocks' materials share (darker, glossier);

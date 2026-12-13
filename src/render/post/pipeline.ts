@@ -49,6 +49,8 @@ export interface PostFrame {
   fogBlobs: readonly Vector4[];
   fogCount: number;
   fogBankColor: Color;
+  /** Whether the sun casts shadows this frame: none under a closed grey sky, so its shadow map is not drawn. */
+  shadows: boolean;
 }
 
 const quadVertex = /* glsl */ `
@@ -176,7 +178,7 @@ export class Pipeline {
     t.poll();
 
     t.begin('opaque');
-    r.shadowMap.needsUpdate = true;
+    r.shadowMap.needsUpdate = post.shadows;
     camera.layers.set(LAYER_WORLD);
     r.setRenderTarget(this.sceneRT);
     r.setClearColor(this.clear, 1);

@@ -221,9 +221,12 @@ file's own constants:
   horizon, cool, and darker underneath in the storm. The CPU works out the same deck's light, so the haze, the
   ambient light and the bake agree with what the player sees:
   - under a closed deck the sun keeps 5 % of its light (`overcastSun`), and its disc is gone by a third grey;
+  - its shadows fade out as its light falls from 25 % to 10 % of a clear day's, too weak to read against the grey
+    sky's; once they are gone the shadow map is not drawn at all, which saves more draw calls than the rain costs;
   - level ground gets 34 % of a clear day's light (`overcastLight`), and 16 % in the storm (`stormLight`);
   - the grey keeps a quarter of the clear light's hue, so a grey dusk is still a dusk;
-  - the exposure stays the clear day's, so a grey day reads grey instead of brightened back.
+  - the exposure follows the grey light only as far as the eye adapts over the day (`exposureAdapt`), so a grey
+    day reads at about two thirds of a clear one's brightness and the storm at about half; a flash never moves it.
 
   The sky's values move in 20 steps and hold a step until well past it, so the environment is re-baked a few times
   as a squall comes on, never every frame.
@@ -232,19 +235,19 @@ file's own constants:
   lighter rain. They fall at 8.5 m/s, slanted by the wind and blurred over 55 ms, 1.2 cm wide (or a pixel and a half
   further off, fading instead of thinning) and lit by the sky's light. One draw call on `LAYER_FX`. In a downpour the
   haze starts at half its distance and swallows the view at 20 % of a dry day's (`rainHaze`).
-- **Rings on the water.** The ripple field's wave step dents the surface where a drop lands: 1.6 drops per m² a
-  second in a downpour, one at a time in each metre-square cell, each 15 cm across or a texel and a half, whichever
+- **Rings on the water.** The ripple field's wave step dents the surface where a drop lands: 1.6 drops per m² a second
+  in a downpour, one at a time in each metre-square cell, each a dent 15 cm in radius or a texel and a half, whichever
   is wider. They thin out toward the field's edge, so the rings fade into the water beyond it (`rainRings` scales
   them).
 - **The wet** (`weather/wet.ts`): one uniform that the ground's and the rocks' materials share. Soaked (20 s of
   hard rain; 150 s to dry), the land darkens to 62 % (`wetDark`) and its roughness drops toward 0.6 (`wetGloss`);
   glossier read as frost on the grass.
 - **Fog banks** (`weather/fog.ts`, drawn in the composite). Each bank is a row of Gaussian puffs on the river's
-  centreline, one every 20 m, 15 m across and 12 m tall, their middles 2 m above the water. The composite takes
-  their density along every pixel's ray in closed form (an erf, no marching), sky pixels too, and fades toward the
-  bank's colour, a pale, slightly cool version of the haze. A thick bank's heart takes 0.022 per metre
-  (`fogBank`): looking down the river through a 170 m bank, 2 % of what lies past it shows; across one, 44 %.
-  Within 40 m of the raft it thins by up to 55 %, so inside a bank the bear, the raft and the next hazard still
+  centreline, one every 20 m, spread 15 m across and 12 m up (σ), their middles 2 m above the water. The composite
+  takes their density along every pixel's ray in closed form (an erf, no marching), sky pixels too, and fades toward
+  the bank's colour, a pale, slightly cool version of the haze. A thick bank's heart takes 0.022 per metre
+  (`fogBank`): looking down the river through a 170 m bank, 2 % of what lies past it shows; across one, 44 %. It thins
+  round the raft, by 55 % there and by 20 % 40 m off, so inside a bank the bear, the raft and the next hazard still
   read. At most 24 puffs are drawn, the camera's nearest.
 - **Lightning.** A strike flashes in three strokes over a third of a second (1, 0.75 and 0.45 of full), half as
   bright 1.2 km off, bluish white. For that moment it lights the deck toward the strike, the haze, the sky's light
