@@ -231,6 +231,26 @@ describe('a crate of chickens', () => {
   });
 });
 
+describe('the new packages in the weather', () => {
+  it('rain soaks letters and sags a parcel, and leaves a stove, an anvil, fish, honey and crates of chickens be', async () => {
+    // Hen Whisperer keeps the menagerie's dropped crate shut, so every package lies still on the deck under the rain.
+    const sim = await Sim.create({ seed: 1, scenario: withBoons('menagerie', ['hens']), weather: 'rain' });
+    steps(sim, 30 * 50);
+    const cargo = sim.observe().cargo;
+    const of = (kind: string) => cargo.filter((c) => c.kind === kind);
+    expect(of('letters')[0].condition).toBeLessThan(0.9);
+    expect(of('parcel')[0].condition).toBeLessThan(1);
+    for (const kind of ['heavy', 'perishable', 'live']) {
+      expect(of(kind).length).toBe(2);
+      for (const c of of(kind)) {
+        expect(c.where).toBe('aboard');
+        expect(c.condition).toBe(1);
+      }
+    }
+    sim.dispose();
+  });
+});
+
 describe('boons', () => {
   it('number twenty and more, each with a line, and the ones behind an unlock name a real one', () => {
     expect(BOONS.length).toBeGreaterThanOrEqual(20);
