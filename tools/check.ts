@@ -4,6 +4,7 @@
 //   npm run check                  typecheck, checks, tests, a quick balance run, build, smoke on the build
 //   npm run check -- --software    smoke with SwiftShader (what CI has)
 //   npm run check -- --no-smoke    skip the browser (when there is none); say so when you report
+//   npm run check -- --workers 2   the balance run on 2 threads (a machine shared with other agents)
 //
 // Exits 1 if any step fails. The output of a failed step is printed again at the end.
 import { spawn } from 'node:child_process';
@@ -11,6 +12,7 @@ import { args, ROOT } from './lib/args.ts';
 
 const opts = args(process.argv.slice(2));
 const node = process.execPath;
+const workers = opts.optional('workers');
 const bin = (pkg: string, path: string) => `${ROOT}/node_modules/${pkg}/${path}`;
 
 interface Step {
@@ -24,7 +26,7 @@ const steps: Step[] = [
   { name: 'checks', cmd: [node, 'tools/checks.ts'] },
   { name: 'tests', cmd: [node, bin('vitest', 'vitest.mjs'), 'run'] },
   // River invariants over 200 seeds, and the helmsman (twice: determinism), idle and chaos bots on generated rivers.
-  { name: 'balance (quick)', cmd: [node, 'tools/balance.ts', '--quick'] },
+  { name: 'balance (quick)', cmd: [node, 'tools/balance.ts', '--quick', ...(workers ? ['--workers', workers] : [])] },
   { name: 'build', cmd: [node, bin('vite', 'bin/vite.js'), 'build', '--logLevel', 'warn'] },
 ];
 if (!opts.flag('no-smoke')) {
