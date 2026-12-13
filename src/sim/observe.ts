@@ -4,6 +4,7 @@ import type { BearObservation } from './bear/types.ts';
 import type { ChickenObservation } from './cargo/live.ts';
 import type { PostObservation } from './post/post.ts';
 import type { Slot } from './raft/build.ts';
+import type { RigObservation } from './raft/rig.ts';
 import type { RiverField } from './river/field.ts';
 import type { WeatherSnapshot } from './weather/weather.ts';
 
@@ -138,5 +139,7 @@ export interface Observation {
   post: PostObservation;
   /** The weather at the raft: sky, rain, the wind, fog banks near, the storm, the last lightning (sim/weather). */
   weather: WeatherSnapshot;
+  /** The raft's masts and anchors: how many, sails set, an anchor over the side (raft/rig.ts). */
+  rig: RigObservation;
   outcome: string | null;
 }

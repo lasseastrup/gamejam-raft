@@ -242,7 +242,7 @@ export class CameraRig {
 
     // Building: held in the post office's slip, or stopped beside a landing's post. Until the snapshot says when the
     // raft is moored at a landing (the run's phases, M4), stopped means slower than `landingSpeed` within
-    // `landingRange` of the post.
+    // `landingRange` of the post. Lying at anchor frames the same way, over the raft.
     // The anchor and its weight stay as they were once the building ends, so the view eases back to the raft.
     let building = 0;
     const slip = next.slipway;
@@ -262,6 +262,14 @@ export class CameraRig {
         this.slipK = 0;
         break;
       }
+    }
+    // Lying at anchor (sim/raft/rig.ts): still on purpose, so the view settles close over the raft as at a landing.
+    if (building === 0 && speed < C.build.landingSpeed && next.raft.fittings.some((f) => f.kind === 'anchor' && (f.hold ?? 0) >= 1 && !f.dragging)) {
+      building = 1;
+      this.anchor.set(target.x, target.y, target.z);
+      this.towardK = 0;
+      this.apart = 0;
+      this.slipK = 0;
     }
     const wb = move(this.build, building, C.smooth.build);
 

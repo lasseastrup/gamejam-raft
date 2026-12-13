@@ -61,6 +61,11 @@ export interface Quality {
   spray: number;
   /** Raindrops in the box round the camera in a downpour (src/render/weather/rain.ts): one draw call whatever. */
   rain: number;
+  /**
+   * Point lights for the raft's lanterns at night (src/render/lanterns.ts): every lit material pays for each one on
+   * every pixel, so more lanterns than this share them.
+   */
+  lanterns: number;
   /** What this tier must hold on its target device (docs/LOOK.md §7). */
   budget: Budget;
 }
@@ -69,19 +74,19 @@ const QUALITY: Record<QualityTier, Quality> = {
   high: {
     tier: 'high', maxPixelRatio: 2, shadows: 'cascades', shadowMapSize: 2048, trees: 1100, rocks: 320, grass: 5000, propReach: 1, leanProps: false, terrainStep: 2,
     waterDetail: true, waterNormalSize: 256, fieldStep: 0.5, fieldCols: 128, ssrSteps: 28, caustics: true, ripples: 512,
-    refraction: 1, bloomLevels: 6, ao: 'full', aa: 'smaa', spray: 900, rain: 7000,
+    refraction: 1, bloomLevels: 6, ao: 'full', aa: 'smaa', spray: 900, rain: 7000, lanterns: 2,
     budget: { frameMs: 8, drawCalls: 400, triangles: 2_000_000 },
   },
   medium: {
     tier: 'medium', maxPixelRatio: 1.5, shadows: 'cascades', shadowMapSize: 1024, trees: 700, rocks: 200, grass: 2500, propReach: 1, leanProps: false, terrainStep: 2.5,
     waterDetail: true, waterNormalSize: 256, fieldStep: 0.5, fieldCols: 96, ssrSteps: 14, caustics: true, ripples: 256,
-    refraction: 1, bloomLevels: 5, ao: 'half', aa: 'fxaa', spray: 500, rain: 4500,
+    refraction: 1, bloomLevels: 5, ao: 'half', aa: 'fxaa', spray: 500, rain: 4500, lanterns: 2,
     budget: { frameMs: 16.7, drawCalls: 300, triangles: 1_200_000 },
   },
   phone: {
     tier: 'phone', maxPixelRatio: 1.5, shadows: 'single', shadowMapSize: 1024, trees: 380, rocks: 110, grass: 700, propReach: 0.6, leanProps: true, terrainStep: 3,
     waterDetail: false, waterNormalSize: 128, fieldStep: 1, fieldCols: 64, ssrSteps: 0, caustics: true, ripples: 128,
-    refraction: 0.5, bloomLevels: 4, ao: 'off', aa: 'fxaa', spray: 220, rain: 1800,
+    refraction: 0.5, bloomLevels: 4, ao: 'off', aa: 'fxaa', spray: 220, rain: 1800, lanterns: 1,
     budget: { frameMs: 33.3, drawCalls: 150, triangles: 400_000 },
   },
 };

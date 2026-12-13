@@ -23,7 +23,8 @@ import { matrix, restDeckY } from './physics/water.ts';
 import { type Carried, check, findSlot, poseOf, type RaftPlan, type Slot, type SlotRef } from './raft/build.ts';
 import { emptyMotion, type Knock, motionOf, Wear } from './raft/damage.ts';
 import { Loose } from './raft/loose.ts';
-import { Raft } from './raft/raft.ts';
+import { type Fitting, Raft } from './raft/raft.ts';
+import { Rig, type RigSnapshot, type RigStart } from './raft/rig.ts';
 import { BEAR } from './rules/bear.ts';
 import { GHOST_PROBE } from './rules/build.ts';
 import { PACKAGES } from './rules/cargo.ts';
@@ -84,8 +85,11 @@ export interface Snapshot {
     ballast: { x: number; z: number; kg: number }[];
     /** The middles of the cells with a cargo net, in the raft's frame. */
     nets: { x: number; z: number }[];
-    /** Lanterns and bumpers, posed in the raft's frame (raft/build.ts poseOf), with their HP as a share. */
-    fittings: { kind: string; x: number; y: number; z: number; yaw: number; hp: number }[];
+    /**
+     * Lanterns, bumpers, masts and anchors, posed in the raft's frame (raft/build.ts poseOf), with their HP as a share,
+     * and a mast's or an anchor's state (raft/rig.ts RigSnapshot).
+     */
+    fittings: ({ kind: string; x: number; y: number; z: number; yaw: number; hp: number } & RigSnapshot)[];
   };
   /** Where the piece the bear holds would snap, turned the way it would go, and whether it may (raft/build.ts). */
   ghost: Slot | null;
@@ -183,8 +187,12 @@ export class Sim {
   private nextLucky = 0;
   private readonly generated: ReturnType<typeof generatedRiver> | null;
   private readonly bear: Bear;
-  /** What Use reaches: the tiller, the slipway's lever, and later the mooring posts. */
+  /** What Use reaches: the tiller, the slipway's lever, the mooring posts, and the rig's masts and anchors. */
   private readonly usables: Usable[];
+  /** All of them but the rig's, which come and go with their fittings. */
+  private readonly fixedUsables: Usable[];
+  /** The masts and anchors built on the raft (raft/rig.ts). */
+  private readonly rig: Rig;
   private readonly rng: Rng;
   private viewYaw: number;
   /** The scenario's fixed blocks, placed in the world (physics/blocks.ts). */
@@ -258,6 +266,12 @@ export class Sim {
     const ashore = start.ashore ? this.ashoreAt(start.ashore) : this.slipway && !start.bear ? this.slipway.bearStart() : null;
     if (!swimming && !ashore) this.raft.carry(BEAR.mass, spot.x, spot.z, BEAR.inertiaAlong);
     for (const [i, j] of start.nets ?? []) this.raft.addNet(this.raft.slot(i, j));
+    // The scenario's fittings, a mast struck or an anchor down if it says so.
+    const rigStart = new Map<Fitting, RigStart>();
+    for (const f of start.fittings ?? []) {
+      if (!this.raft.place(f.piece, fullHp(f.piece), { i: f.at[0], j: f.at[1], side: f.side ?? null })) continue;
+      rigStart.set(this.raft.fittings[this.raft.fittings.length - 1], { struck: f.struck, dropped: f.dropped });
+    }
     const loads = start.cargo ?? [];
     const cargoKg = loads.reduce((kg, l) => kg + PACKAGES[l.kind].mass, 0);
     // Level and at rest, with its deck as high as its hull can hold everything aboard, the cargo too.
@@ -298,11 +312,14 @@ export class Sim {
       bear: spot,
     });
     this.weather = new Weather(this.seed, this.river, generated, weather, s0);
+    this.rig = new Rig({ raft: this.raft, river: this.river, events: this.events, tick: () => this.tick });
+    this.rig.sync(rigStart);
     // The slipway's lever launches through Sim.launch, as the scenario's script does: the post office's board closes
     // and the clock starts there (sim/post).
-    this.usables = [tillerUsable(this.raft)];
-    if (this.slipway) this.usables.push(leverUsable(this.slipway, () => this.launch()));
-    this.usables.push(...this.post.usables());
+    this.fixedUsables = [tillerUsable(this.raft)];
+    if (this.slipway) this.fixedUsables.push(leverUsable(this.slipway, () => this.launch()));
+    this.fixedUsables.push(...this.post.usables());
+    this.usables = [...this.fixedUsables, ...this.rig.usables()];
     this.bear = new Bear({
       world: this.world,
       raft: this.raft,
@@ -342,8 +359,11 @@ export class Sim {
     const weather = this.weather;
     weather.step(this.tick, this.raftS, this.post.hour);
     this.raft.water.apply(body, this.river);
-    // The wind after the water, whose forces reset the body's: on the hull above the water, the packages and the bear.
-    this.windage.apply(body, this.raft.water, weather.wind, deckLoads(this.cargo.packages, this.bearOnDeck(), loads));
+    // The wind after the water, whose forces reset the body's: on the hull above the water, the packages, the bear and
+    // the sails (Tailwind's boon makes them pull harder).
+    deckLoads(this.cargo.packages, this.bearOnDeck(), loads);
+    this.rig.loads(loads, weather.wind, this.post.sail);
+    this.windage.apply(body, this.raft.water, weather.wind, loads);
     for (const l of this.loose) {
       l.water.apply(l.body, this.river);
       this.windage.apply(l.body, l.water, weather.wind, NO_LOADS);
@@ -355,12 +375,16 @@ export class Sim {
     this.cargo.float(this.river, weather.wind);
     this.slipway?.step(this.raft, DT);
     this.post.beforeStep();
+    this.rig.beforeStep();
     motionOf(body, this.before);
     this.world.step();
     this.tick++;
     // The bear right after the step, so its scene queries see the world the step left (bear/body.ts).
     this.bear.tick(input, pressed, released, this.viewYaw);
     this.takeDamage();
+    // Masts and anchors gone with a cell that broke off, then the rig's own moves: a sail going up, a mast at a bridge.
+    const gone = this.rig.sync();
+    if (this.rig.afterStep() || gone) this.syncUsables();
     this.cargo.settle(this.river, this.before, this.tick, this.events);
     this.cargo.rainOn(weather.rain, this.tick, this.events);
     this.post.afterStep(this.raftS);
@@ -545,9 +569,9 @@ export class Sim {
     if (this.tippedTicks >= ticksFor(RUN.capsizeSeconds)) return this.end('capsized');
     if (sample.s >= this.finishS || this.post.arrived) return this.end('finished');
     const speed = Math.sqrt(v.x * v.x + v.z * v.z);
-    // Held in the slipway, or tied up at a dock, it lies still on purpose; held in a whirlpool it goes round until the
-    // river carries it on (or the bear rows it out), so none of them is stuck.
-    const held = (this.slipway !== null && this.slipway.held) || this.post.held ||
+    // Held in the slipway, tied up at a dock or lying at anchor, it lies still on purpose; held in a whirlpool it goes
+    // round until the river carries it on (or the bear rows it out), so none of them is stuck.
+    const held = (this.slipway !== null && this.slipway.held) || this.post.held || this.rig.anchored ||
       this.river.whirlpools.some((wp) => {
         const dx = middle.x - wp.x, dz = middle.z - wp.z;
         return dx * dx + dz * dz < wp.reach * wp.reach;
@@ -579,7 +603,7 @@ export class Sim {
         ballast: this.raft.ballast.map((b) => ({ x: b.x, z: b.z, kg: b.kg })),
         nets: this.raft.nets.map((s) => this.raft.cellCentre(s)),
         fittings: this.raft.fittings.filter((f) => f.kind !== 'net').map((f) => ({
-          kind: f.kind, ...poseOf(this.raft, f), hp: Math.max(0, Math.min(1, f.hp / fullHp(f.kind))),
+          kind: f.kind, ...poseOf(this.raft, f), hp: Math.max(0, Math.min(1, f.hp / fullHp(f.kind))), ...this.rig.snapshotOf(f),
         })),
       },
       ghost: this.ghost(),
@@ -667,6 +691,7 @@ export class Sim {
       river: this.river,
       post: this.post.observe(),
       weather: this.weather.snapshot(),
+      rig: this.rig.observe(),
       outcome: this.outcome,
     };
   }
@@ -732,6 +757,7 @@ export class Sim {
       h.nums([t.x, t.z]);
       this.slipway?.hash(h);
     }
+    this.rig.hash(h);
     this.cargo.hash(h);
     this.bear.hash(h);
     this.post.hash(h);
@@ -836,10 +862,17 @@ export class Sim {
     if (!placed) return null;
     if (placed.regrid) this.wear.regrid(placed.regrid, this.raft.pieces.length);
     this.built++;
+    if (this.rig.sync()) this.syncUsables();
     this.events.push({
       tick: this.tick, type: 'build', piece, i: slot.i, j: slot.j, side: slot.side, hp: round1(hp), cells: this.raft.hull.cells.length,
     });
     return placed.slot;
+  }
+
+  /** The usables the bear reaches, after the rig's masts or anchors came or went. */
+  private syncUsables(): void {
+    this.usables.length = 0;
+    this.usables.push(...this.fixedUsables, ...this.rig.usables());
   }
 
   /** Pulls the slipway's lever: the raft floats free. Returns false if it was not held in a slip. */

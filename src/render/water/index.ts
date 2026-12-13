@@ -6,13 +6,14 @@ import {
   type Vector2, type Vector3, type Vector4, type WebGLRenderer,
 } from 'three';
 import type { RiverField } from '../../sim/river/field.ts';
+import type { Lamps } from '../lanterns.ts';
 import { LAYER_WATER } from '../layers.ts';
 import { LOOK } from '../look.ts';
 import type { Quality } from '../quality.ts';
 import { FallsView, syncFalls } from './falls.ts';
 import { bakeField, type FieldBake } from './field.ts';
 import { ribbonLayout } from './layout.ts';
-import { MAX_WHIRLPOOLS, WATER_DEBUG, type WaterDebug, waterMaterial } from './material.ts';
+import { MAX_LAMPS, MAX_WHIRLPOOLS, WATER_DEBUG, type WaterDebug, waterMaterial } from './material.ts';
 import { chunkGeometry } from './mesh.ts';
 import { RIPPLE_SIZE, type RippleSim, type RippleSource } from './ripples.ts';
 import { causticsTexture, foamTexture, waterNormalTexture } from './textures.ts';
@@ -136,6 +137,17 @@ export class WaterView {
     u.uWake.value = LOOK.wake;
     u.uDebug.value = WATER_DEBUG.indexOf(this.debug);
     u.uEnvLod.value = 1 + LOOK.roughness * 4;
+  }
+
+  /** The lanterns lit on the raft (render/lanterns.ts): their light on the water and their glints. */
+  setLamps(lamps: Lamps): void {
+    const u = this.material.uniforms;
+    const n = Math.min(lamps.count, MAX_LAMPS);
+    for (let i = 0; i < n; i++) {
+      (u.uLampPos.value as Vector4[])[i].copy(lamps.pos[i]);
+      (u.uLampLight.value as Color[])[i].copy(lamps.light[i]);
+    }
+    u.uLamps.value = n;
   }
 
   /** What the water reads from the frame: the scene copy (colour, linear depth in alpha) and the camera. */

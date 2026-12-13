@@ -6,6 +6,7 @@
 import { forwardOf, yawOf } from '../core/frames.ts';
 import { BTN } from '../input.ts';
 import { EDGE, JOLT, JUMP, LONG_JUMP, POUND } from '../rules/bear.ts';
+import { TILLER } from '../rules/raft.ts';
 import type { Bear } from './bear.ts';
 import { CLIMB, climbFor, HANG } from './climbs.ts';
 import { jumpSpeed, longJumpRise } from './moves.ts';
@@ -158,6 +159,10 @@ export const TRANSITIONS: readonly Transition[] = [
       return b.target !== null && b.target.station;
     },
   },
+  {
+    from: 'station', to: 'ground', pass: 'input', why: 'the station is gone (a mast broken at a bridge, or lost with its cell)',
+    test: (b) => b.station !== null && b.station.usable.ready !== undefined && !b.station.usable.ready(),
+  },
   { from: 'station', to: 'ground', pass: 'input', why: 'Use lets go of the station', test: (_b, c) => pressed(c, BTN.USE) },
   { from: 'station', to: 'air', pass: 'input', why: 'Jump lets go and jumps', test: (_b, c) => pressed(c, BTN.JUMP), take: jump },
   // Jumps.
@@ -205,6 +210,10 @@ export const TRANSITIONS: readonly Transition[] = [
     test: (b) => b.climb !== null && b.stateTime >= CLIMB[b.climb.clip].duration - 1e-9, take: stepIn,
   },
   // What the move found.
+  {
+    from: 'station', to: 'ground', pass: 'after', why: 'its job at a station done (a sail set, an anchor dropped), it steps off',
+    test: (b) => b.station !== null && b.station.usable.work !== undefined && b.stateTime >= TILLER.stepTime + b.station.usable.work - 1e-9,
+  },
   { from: 'stunned', to: 'ground', pass: 'after', why: 'it gets up', test: (b) => b.facts.done },
   { from: 'teeter', to: 'ground', pass: 'after', why: 'pushing on at an edge steps over it', test: (b) => b.facts.over, take: goOver },
   { from: 'teeter', to: 'ground', pass: 'after', why: 'easing off the edge', test: (b) => b.facts.leave },
