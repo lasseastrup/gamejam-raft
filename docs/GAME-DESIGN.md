@@ -61,7 +61,8 @@ What the bear earns buys better pieces and boons for the next morning.
   18:30, dark at 20:00, and late arrivals count. A run ends at the harbour: past the pier's end, or tied up there
   with nothing more owed. The page shows the boards as menus and the clock and coins in a corner, and the sky
   follows the clock.
-- **The clock.** The run starts at 07:00. One game hour lasts 70 s, so dusk comes about 15 minutes in. After dark
+- **The clock.** The run starts at 07:00. One game hour lasts 70 s, so dusk comes about 13 minutes after the launch
+  and dark about 15: a run down all five stretches often ends after dark, so the night is lit (LOOK §3). After dark
   the river is harder to read (lanterns help), and arriving late still counts. The light moving from dawn to dusk
   over a run is also one of the game's best looks.
 
@@ -338,8 +339,8 @@ packages that are not netted).
   The biome changes at a landing's middle, and the land, the water's colour and the air blend across 50 m round it
   (LOOK §4). The lab's and the scenarios' rivers are all pine gorge.
 - **What the dangers do** (200 rivers, the starter raft, the bear's controller aboard): the idle bot fails within
-  stretch 2 on 95 % of them (nine in ten in bends, the rest in rock gardens), and the helmsman reaches stretch 3 on
-  95 % and the harbour on 93 % (§10).
+  stretch 2 on 99 % of them (more than nine in ten in bends, the rest in rock gardens and rapids), and the helmsman
+  reaches stretch 3 on 90 % and the harbour on 83 % (§10).
 - **Not yet:** an eddy inside each bend (only jetties make eddies so far), stacks of cargo knocked off by a bridge's
   deck (a package on the deck is held by its grip, not by the deck), and otters.
 
@@ -482,7 +483,8 @@ save keeps stamps and unlocks.
 
 **Why "one more run":**
 
-- Runs are short: a full run takes 12 to 15 minutes, and most failures come at 4 to 8 minutes.
+- Runs are short: a full run takes 15 to 20 minutes (the courier bot's about 18), and half the failed ones end
+  within 11.
 - The next unlock is always on screen with its progress bar.
 - Every morning brings a new river and new contracts.
 - The summary shows where you sank on a strip map of the river, and how close you came.
@@ -568,4 +570,4 @@ All of these live in `src/sim/rules/` and are tuned with bots and the owner. The
 | Shop prices | log 8, barrel 12, plank 6, net 10, bumper 10, lantern 8, anchor 20, sail 25 |
 | Floating crate | 5–15 coins |
 | Unlocks | 10–60 stamps each |
-| Bot targets | The idle bot sinks within stretch 2 on at least 95 % of seeds. The helmsman reaches stretch 3 on at least 70 %. The courier reaches the harbour on 30–60 %. Over 200 rivers (M4, 2026-12-12): idle 95 %, helmsman 95 %, courier 83 % (above its band). |
+| Bot targets | The idle bot sinks within stretch 2 on at least 95 % of seeds. The helmsman reaches stretch 3 on at least 70 %. The courier reaches the harbour on 30–60 %. Over 200 rivers (M5, 2026-12-13, five stretches): idle 99 %, helmsman 90 % (the harbour on 83 %), courier 61 %, a point above its band (it was 83 % on three stretches); the 300-river balance settles it once the weather, the events and the new packages are in. |
