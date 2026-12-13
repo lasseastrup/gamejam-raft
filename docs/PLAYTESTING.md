@@ -122,6 +122,9 @@ It writes `tmp/playtests/<date>-<seed>-<bot>-<scenario>/`:
 It fails on page or console errors, a blank or frozen frame, a shot whose frame draws more calls or triangles than
 its tier's budget allows (LOOK §7: they do not depend on the machine, so a whole run checks the budget all the way
 down the river), a broken invariant (the raft broken or outside the river), or a hash Node does not reproduce.
+The page picks its own tier unless `--quality` names one, and SwiftShader gets the phone's, so on a machine without
+a GPU a run holds only the phone's budget: run `--quality medium` and `--quality high` too for the tiers a desktop
+gets (M6 found `medium` over its calls on five-stretch rivers only that way, LOOK §7).
 
 **Performance** (M1). Headless frame pacing is not a real browser's, so budgets are measured in a headed Chrome
 window placed off-screen (it keeps drawing at full rate though nobody sees it):

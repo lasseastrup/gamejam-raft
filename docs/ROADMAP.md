@@ -12,7 +12,7 @@ milestone starts or ends.
 | M3b | The raft on the river | done 2026-12-13 (started 2026-12-12): building by hand and the slipway, and the bear's controller in the sim, merged into main; then the rigged bear in the game, every run starting at the post office with the raft built by hand, the debug menu in the game, and the playground on the real controller; the river camera and the view's yaw built, and streaming chunks measured and not needed (see below); the playtests with all of it together: the helmsman on ten seeds in the browser with no seams, popping or errors, within the phone's budget (see below) |
 | M4 | The first playable loop | built 2026-12-13 (started 2026-12-12): the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass; contracts, deliveries, mooring, the landing's counter (boons, shop, contracts), the summary, stamps and unlocks, and the courier bot; the run's boards, the ledger and the postcard restyled, with the stamp book; the courier in its band since M5 (57 % over 300 rivers) and a full run in the browser without errors. The owner's gate is still to come (see below) |
 | M5 | Roguelike variety | done 2026-12-13 (started 2026-12-12): whirlpools, beaver dams and six biomes; five stretches, common forks and the night; the weather (sky, wind, squalls, fog banks and the dusk storm), on screen and in the sound, merged into main; the courier reaches the harbour on 61 %, a point above its band (see below); postcards and the daily seed; heavy, perishable, live and express packages and 22 boons, with the courier's fixes for them (81 % over 100 rivers, see below); the mast and sail, the anchor, the iron-banded log and the lanterns' light (see below); the events (treasure crates, a stranded otter, thieving otters, a toll bridge, a rival courier, a trader's raft) built 2026-12-13 and merged into main (see below); harder last stretches put the courier in its band, and over 300 rivers the balance meets every target (the courier 57 %, see below) |
-| M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play, the stamp book, a pause on the run's boards for touch; 2026-12-13 the juice (the hit-stop, splinters, splashes by the impact, drips, the basket's slow beat, coins to the ledger, the stamp's thump, the rumble), music made in code, and fixes for touch and phones on their side (see below); the phone's tier in wide views (116–137 draw calls where it drew up to 226) and dusk in a storm, the deployed build on Pages checked on a desktop and an emulated phone, offline too, and the desktop tiers inside their budgets on long rivers (`medium` 219–245 calls where it drew up to 354, see below); a real phone, a real gamepad and a listen still to come |
+| M6 | Polish | built 2026-12-13 (started 2026-12-12): the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play, the stamp book, a pause on the run's boards for touch; 2026-12-13 the juice (the hit-stop, splinters, splashes by the impact, drips, the basket's slow beat, coins to the ledger, the stamp's thump, the rumble), music made in code, and fixes for touch and phones on their side (see below); the phone's tier in wide views (116–137 draw calls where it drew up to 226) and dusk in a storm, the deployed build on Pages checked on a desktop and an emulated phone, offline too, and the desktop tiers inside their budgets on long rivers, on the deployed build and over whole runs (`medium` 219–245 calls where it drew up to 354, see below). The owner's gate is still to come, with a real phone, a real gamepad and a listen |
 
 After M0, M1, M2 and M3a can run at the same time, each in its own branch, because each owns its own folders:
 M1 `src/render/water/` and `dev/water.html`, M2 `art/bear/`, `src/sim/bear/`, `src/render/bear/` and
@@ -52,8 +52,9 @@ plays or looks at a build and says go, or says what to change.
   1280×720 in headless Chrome (70 draw calls, 348k triangles).
 - `npm run smoke`: 18 of 18 checks, on the GPU and on SwiftShader, on a desktop viewport and an emulated phone.
 - `npm run check`: all eight steps in about 20 s.
-- `.github/workflows/ci.yml` runs the check on every push and deploys `main` to Pages; neither has run yet. The
-  Pages source must be set to "GitHub Actions" once (Settings > Pages).
+- `.github/workflows/ci.yml` runs the check on every push and deploys `main` to Pages; neither had run yet. The
+  Pages source must be set to "GitHub Actions" once (Settings > Pages). Both run since 2026-12-13: the check
+  passes on GitHub, and every push to main that passes is deployed.
 
 The raft is a log raft rather than a box. Left for later milestones, and written down where they belong: GPU
 timings and `?debug=render` (M1), `--perf` budgets (M1), `setWeather` and `?weather` (M1), dynamic resolution
@@ -804,6 +805,23 @@ on `high` and 350 m on `medium`, banks in 384 m chunks, the water three chunks t
 and at most 910 k triangles (budget 1.2 M), and `high` 228–260 and at most 1.24 M (2 M). The far tiles' switch does not
 show on `medium` either, and the gallery's wide shots look the same before and after (LOOK §7). `terrain.test.ts` runs
 over every tier.
+
+**Built (2026-12-13), waiting for the owner's gate.** Everything on the build list is in: the juice and effects; the
+title, and the post office as the run's hub (each run starts there, at its board and its slipway, and the stamp book off
+the title and the postcard spends what the runs earn, as
+[DECISIONS](DECISIONS.md#interface-sound-and-installing-2026-12-12-m4-and-m6) chose); loading; Settings; every menu
+walked with a gamepad alone and with a finger; the phone's and the desktops' performance passes; and installing, with
+offline play. The done-when holds as far as a machine without a GPU or a phone can show it. CI runs every check on each
+push and deploys only a build that passes. The deployed build keeps each tier's budget on SwiftShader at 1280×720, with
+no errors: `high` draws 228 and 260 calls and `medium` 219 and 243 at seed 1's 60 and 206 s, as the same build did
+locally, and the phone's tier holds on a desktop and an emulated phone (above, and the playtests in
+[M3b](#m3b-the-raft-on-the-river) and [M4](#m4-the-first-playable-loop)). Whole runs at the desktop tiers on the same
+bundle pass the playtest: the helmsman on seed 1 at `medium` reaches the harbour at 931 s, to the hash it reaches on the
+phone's tier, at most 243 calls and 788 k triangles over 56 shots, and on seed 5 at `high` at 921 s, to its hash on the
+phone's tier, at most 258 calls and 1.24 M triangles over 49 shots. The sky's re-bake still takes one frame to 185 calls
+on the phone (LOOK §7), the one exception. Still to come, and only the owner can see them: the frame rate on a real
+phone and on real GPUs (`medium` on an integrated one), Safari and Firefox, Android's install prompt, Safari's add to
+home screen, sound and vibration on iOS, a gamepad's motors, and the music and sounds by ear.
 
 **Owner gate: the prototype proves the vision.**
 

@@ -694,6 +694,10 @@ calls, for its 64 m tiles (32 cells of a 2 m grid) and 48 m bank chunks; the pro
 - The gallery's shots that see furthest come out the same before and after (1600×900, SwiftShader): `biome-glacier`
   and `biome-redrock` pixel for pixel, `biome-mist` within 3 levels, and `bank-noon` (`medium`) with 8 pixels of
   1.44 million off by more than 24, along one faint line.
+- The deployed build draws the same counts, and whole runs (`npm run playtest -- --quality ...`) hold the budgets all
+  the way down: the helmsman on seed 1 at `medium` at most 243 calls and 788 k triangles over 56 shots, on seed 5 at
+  `high` 258 and 1.24 M over 49. Seed 5's landing at 728 s, just below a rapid, shows a pale patch of water round the
+  raft on `high`; the build before the change draws it too (56 of 921,600 pixels differ by more than 24).
 
 ## 8. How we know it looks great
 
