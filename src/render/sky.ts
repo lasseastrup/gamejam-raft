@@ -179,7 +179,8 @@ export class SkyRig {
     u.cloudScale.value = 0.00025;
 
     // Warmer and dimmer toward the horizon, gone below it; then the moon takes over the light. Both are dark where
-    // they hand over (the sun just under the horizon), so the light's turn to the moon shows no jump.
+    // they hand over (the sun just under the horizon), so the light's turn to the moon shows no jump: the moon comes up
+    // over the next few degrees of the sun's going down, while the night sky's own light fills in from before sunset.
     this.night = nightOf(this.solarDir.y);
     moonDirection(hours, this.moonDir);
     if (this.solarDir.y > -0.02) {
@@ -191,7 +192,7 @@ export class SkyRig {
     } else {
       this.sunDir.copy(this.moonDir);
       this.sun.color.copy(MOON_COLOR);
-      this.sun.intensity = LOOK.moon * this.night;
+      this.sun.intensity = LOOK.moon * this.night * MathUtils.smoothstep(-this.solarDir.y, 0.02, 0.05);
     }
     const el = Math.max(0, this.sunDir.y);
     this.sunLight.copy(this.sun.color).multiplyScalar(this.sun.intensity);

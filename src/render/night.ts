@@ -20,9 +20,13 @@ export function moonDirection(hours: number, out = new Vector3()): Vector3 {
   return out.set(-Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(azimuth) * Math.cos(elevation));
 }
 
-/** How far into the night the sky is, from the sun's height (its direction's y): 0 by day, 1 once it is well down. */
+/**
+ * How far into the night the sky is, from the sun's height (its direction's y): 0 by day, 1 once it is well down.
+ * It starts while the sun is still a couple of degrees up: the sun's light and its sky fade out over the minutes
+ * either side of the horizon, and a night that waited for them left the river all but black for twenty seconds.
+ */
 export function nightOf(sunY: number): number {
-  return 1 - MathUtils.smoothstep(sunY, -0.16, -0.02);
+  return 1 - MathUtils.smoothstep(sunY, -0.08, 0.04);
 }
 
 /**

@@ -213,8 +213,11 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
   east-south-east at sunset and climbing to the south-south-east by midnight, so it lies ahead of a raft going down
   the river and lays a glitter path on the water as the sun does by day. A dome of our own drawn over Sky.js adds the
   night sky (a deep blue, lighter toward the horizon), stars and the moon's disc with a halo; the sky's light and the
-  haze take the night's blue, and the bake reflects it. Night is the sun's height: it starts as the sun passes 1°
-  under the horizon and is full by 9° (about 20:00 to 21:00). The exposure opens as the light fades but keeps to 70 %
+  haze take the night's blue, and the bake reflects it. Night is the sun's height: it starts while the sun is still
+  2.3° up and is full once it is 4.6° under (about 19:50 to 20:25), and the moon's light comes up over the sun's first
+  1° to 3° under the horizon. Night used to wait for the sun to be 1° under, after its light and Sky.js's had gone, so
+  for about 20 s of a run (20:03 to 20:20) the river was all but black (a picture's mean luma 2.6, against 22 at
+  night, found by a playtest of seed 7); now the darkest moment, at 20:05, is 15. The exposure opens as the light fades but keeps to 70 %
   of what the adapting curve asks at full night (`nightExposure`), and the grade loses 45 % of its saturation and
   cools (`nightSaturation`, `nightWarmth`), so the night looks dark and blue while the water, the raft and the banks
   still read. The lanterns light the river round the raft (below).
