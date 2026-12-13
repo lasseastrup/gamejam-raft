@@ -56,15 +56,23 @@ export const FOLLOWS: Record<SegmentKind, readonly (readonly [SegmentKind, numbe
  * A run (docs/GAME-DESIGN.md §2): the post office's pool at the head of the river, then `count` stretches about
  * `length` m long, a landing between each two and the harbour after the last. A stretch starts with a glide and
  * chains segments as FOLLOWS allows, each kind's chance scaled by that stretch's `ramp` (the last entry for any
- * stretch past them), so the first stretch is the gentlest. A fork that would run more than `forkOver` m past its
- * stretch's end glides instead. Every stretch bends at least `bends` times: one that still owes a bend when its next
- * segment could be its last bends there, so no stretch is free of fallen trees.
+ * stretch past them): the first two wind, the first with no waterfall and little fast water, the third forks most
+ * often, and the last two run to rocks, rapids, narrows and falls. A fork that would run more than `forkOver` m past
+ * its stretch's end glides instead. Each stretch bends at least `bends` times (by stretch, the last entry for any past
+ * them): one that still owes bends when its next segment could leave too little room for them bends there, so no
+ * stretch is free of fallen trees, and the first two, where a raft nobody steers must founder, hold several.
  */
 export const STRETCHES = {
   count: 5,
-  bends: 1,
+  bends: [2, 2, 1],
   length: [240, 300],
-  ramp: [{ falls: 0, narrows: 0.5, rapids: 0.7, bend: 1.5 }, { falls: 0.8, bend: 1.5 }, {}] as readonly Partial<Record<SegmentKind, number>>[],
+  ramp: [
+    { falls: 0, narrows: 0.5, rapids: 0.7, bend: 1.5, fork: 0.5 },
+    { falls: 0.8, bend: 1.8, fork: 0.7 },
+    { fork: 2.5 },
+    { rocks: 1.4, rapids: 1.4, narrows: 1.3, falls: 1.3 },
+    { rocks: 1.6, rapids: 1.6, narrows: 1.5, falls: 1.5 },
+  ] as readonly Partial<Record<SegmentKind, number>>[],
   forkOver: 120,
 } as const;
 
