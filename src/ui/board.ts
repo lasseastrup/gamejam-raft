@@ -6,13 +6,7 @@ import type { Contract } from '../sim/post/contracts.ts';
 import type { DockView, Offers } from '../sim/post/post.ts';
 import { DELIVERY } from '../sim/rules/post.ts';
 import { ICONS, kindIcon } from './art.ts';
-
-const KIND_NAMES: Record<string, string> = { letters: 'Letters', parcel: 'Parcel', fragile: 'Fragile' };
-const KIND_NOTES: Record<string, string> = {
-  letters: 'ruined if wet',
-  parcel: 'floats if dropped',
-  fragile: 'breaks on a hard knock',
-};
+import { packageName, packageNote, payHtml } from './packages.ts';
 
 /** One pickable row: a button with a key, so the focus finds it again after the board redraws. `icon`: an SVG. */
 export function choiceRow(key: string, main: string, sub: string, right: string, onPick: () => void, icon = ''): HTMLButtonElement {
@@ -61,8 +55,8 @@ export function renderContracts(parent: HTMLElement, offers: Offers, docks: read
     const far = dock ? Math.max(0, Math.round(dock.s - raftS)) : 0;
     const where = dock?.kind === 'harbour' ? 'at the harbour' : `${far} m down, ${dock && dock.side < 0 ? 'left' : 'right'} bank`;
     const state = c.state === 'taken' ? chip('taken') : c.state === 'offered' ? '' : chip(c.state);
-    const row = choiceRow(`contract:${i}`, `${KIND_NAMES[c.kind] ?? c.kind} for ${c.recipient}`, `${where} · ${KIND_NOTES[c.kind] ?? ''}`,
-      `${state}<span class="run-pay">${c.pay}¢</span>`, () => choose(CHOICE.CONTRACT + i), kindIcon(c.kind));
+    const row = choiceRow(`contract:${i}`, `${packageName(c.kind, c.item)} for ${c.recipient}`, `${where} · ${packageNote(c)}`,
+      `${state}<span class="run-pay">${payHtml(c)}</span>`, () => choose(CHOICE.CONTRACT + i), kindIcon(c.kind));
     // The board sounds what came of a press once the sim has had it (screens.ts answer()): a click for one taken, back
     // for one put back, a no for a refusal. At the post office pressing a taken one puts it back; at a landing it stays
     // (and the press says nothing).

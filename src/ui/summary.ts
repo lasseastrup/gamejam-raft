@@ -6,6 +6,7 @@
 import type { SaveStore } from '../game/save.ts';
 import type { RunSummary } from '../sim/post/stamps.ts';
 import { BEAR, ICONS, kindIcon, MARKS } from './art.ts';
+import { arrivedNote, packageName } from './packages.ts';
 import { type EarnedCard, postcardHtml } from './postcards.ts';
 import { unlockOffers } from './stamps.ts';
 import { storyOf } from './stories.ts';
@@ -135,19 +136,18 @@ function strip(run: RunSummary): HTMLDivElement {
   return el;
 }
 
-const KINDS: Record<string, string> = { letters: 'Letters', parcel: 'A parcel', fragile: 'Something fragile' };
-
 function deliveries(run: RunSummary): HTMLDivElement {
   const el = document.createElement('div');
   el.className = 'run-lines';
   const rows: string[] = [];
   for (const d of run.deliveries) {
-    const cond = d.condition < 1 ? ` · ${Math.round(d.condition * 100)} % whole` : '';
-    rows.push(`<div class="run-line">${kindIcon(d.kind)}<span class="run-line-main"><b>${KINDS[d.kind] ?? d.kind} to ${d.recipient}</b>` +
+    const note = arrivedNote(d.kind, d.condition);
+    const cond = note ? ` · ${note}` : '';
+    rows.push(`<div class="run-line">${kindIcon(d.kind)}<span class="run-line-main"><b>${packageName(d.kind, d.item)} to ${d.recipient}</b>` +
       `<small>${d.how === 'basket' ? 'in the basket' : 'on the dock'}${cond}</small></span><span class="run-pay">${d.paid}¢</span></div>`);
   }
   for (const f of run.failed) {
-    rows.push(`<div class="run-line lost">${kindIcon(f.kind)}<span class="run-line-main"><b>${KINDS[f.kind] ?? f.kind} for ${f.recipient}</b>` +
+    rows.push(`<div class="run-line lost">${kindIcon(f.kind)}<span class="run-line-main"><b>${packageName(f.kind, f.item)} for ${f.recipient}</b>` +
       `<small>not delivered</small></span><span class="run-why">${f.why}</span></div>`);
   }
   if (run.undelivered > 0) {

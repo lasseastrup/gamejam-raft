@@ -127,7 +127,7 @@ const cargo = [
 const obs = {
   tick: 1000, time: state === 'hud' || state === 'hud-touch' ? 6 : outcome === 'timeout' ? 900 : 252.4, seed,
   raft: { s, speed: outcome ? 0 : 2.4, cells: outcome === 'wrecked' ? 5 : 12, cellsLost: outcome === 'wrecked' ? 7 : 0 },
-  bear, cargo, outcome, river,
+  bear, cargo, chickens: [], outcome, river,
   // Launched: no slip, no lever, nothing in the paws to build.
   build: { held: false, scripted: false, lever: null, ghost: null, cells: [], jetty: null, pile: [] },
   // The run's loop (sim/post): two of three contracts delivered, on the end cards.
@@ -149,15 +149,18 @@ const gen = generatedRiver(seed);
 const names = [...RECIPIENTS];
 const docks = gen.river.docks.map((d) => ({ id: d.id, kind: d.kind, s: d.s, side: d.side, recipient: d.kind === 'post' ? null : names.shift() ?? null }));
 const postDocks = docks.filter((d) => d.kind !== 'post');
-const contract = (id: number, kind: string, dock: number, pay: number, state = 'offered') =>
-  ({ id, kind, dock: postDocks[dock].id, recipient: postDocks[dock].recipient ?? '', pay, board: 0, state, pkg: -1, how: null, condition: 1, paid: 0, why: null, tick: -1 });
+// `more`: the new packages' fields (sim/post/contracts.ts): what it is of its kind, what it is worth now, and express.
+const contract = (id: number, kind: string, dock: number, pay: number, state = 'offered', more: { item?: number; worth?: number; express?: boolean } = {}) =>
+  ({ id, kind, dock: postDocks[dock].id, recipient: postDocks[dock].recipient ?? '', pay, worth: more.worth ?? pay, item: more.item ?? 0,
+    express: more.express ?? false, due: more.express ? postDocks[dock].s + 40 : -1, board: 0, state, pkg: -1, how: null, condition: 1, paid: 0, why: null, tick: -1 });
 const office = state === 'board-office', landing = state === 'board-landing' || state === 'board-refused', trader = state === 'board-trader';
 const offers = office
   ? { board: 'contracts', take: 2, shop: null, boons: null, boonPicked: null,
-    contracts: [contract(0, 'letters', 0, 8, 'taken'), contract(1, 'parcel', 1, 12), contract(2, 'fragile', 2, 20), contract(3, 'parcel', 3, 14), contract(4, 'letters', postDocks.length - 1, 24)] }
+    contracts: [contract(0, 'letters', 0, 8, 'taken'), contract(1, 'heavy', 1, 38), contract(2, 'fragile', 2, 20), contract(3, 'perishable', 3, 27),
+      contract(4, 'parcel', 4, 21, 'offered', { express: true })] }
   : landing
     ? { board: 'landing', take: 2, boonPicked: null,
-      contracts: [contract(5, 'parcel', 3, 15), contract(6, 'fragile', 4, 22), contract(7, 'letters', 5, 12)],
+      contracts: [contract(5, 'live', 3, 44), contract(6, 'perishable', 4, 26, 'offered', { item: 1 }), contract(7, 'heavy', 5, 37, 'offered', { item: 1 })],
       shop: [{ piece: 'log', price: 6, sold: false }, { piece: 'deck', price: 4, sold: true }, { piece: 'net', price: 9, sold: false }, { piece: 'barrel', price: 30, sold: false }],
       boons: BOONS.slice(0, 3).map((b) => ({ id: b.id, name: b.name, line: b.line })) }
     : trader
@@ -165,7 +168,9 @@ const offers = office
       ? { board: 'trader', take: 0, contracts: [], boons: null, boonPicked: null, race: null,
         shop: [{ piece: 'log', price: 4, sold: false, swap: { i: 2, j: 0, hp: 0.4 } }, { piece: 'log', price: 5, sold: false }, { piece: 'net', price: 6, sold: false }] }
       : null;
-const taken = [contract(0, 'letters', 0, 8, outcome ? 'delivered' : 'taken'), contract(1, 'parcel', 3, 12, 'taken'), contract(2, 'fragile', 4, 20, 'taken')];
+// Under way: fish worth less than it pays by now, and an express parcel with its metres left on the ledger.
+const taken = [contract(0, 'letters', 0, 8, outcome ? 'delivered' : 'taken'), contract(1, 'perishable', 3, 25, 'taken', { worth: 18 }),
+  contract(2, 'parcel', 4, 21, 'taken', { express: true })];
 const post = {
   phase: office ? 'office' : landing ? 'landing' : 'stretch', leg: landing ? 0 : 1, hour: office ? 8 : 10.4, launched: !office,
   coins: 23, board: offers?.board ?? null, offers, contracts: office ? [] : taken, boons: [], moored: landing ? docks.find((d) => d.kind === 'post')?.id ?? -1 : -1,
@@ -182,7 +187,8 @@ const stretchesPassed = outcome === 'finished' ? 3 : 1;
 const summary: RunSummary = {
   seed, scenario: 'drift', outcome, seconds: obs.time, hour: 14.5, distance: s, length: gen.river.length, finish,
   stretches: 3, stretchesPassed, reachedHarbour: outcome === 'finished', deliveries,
-  failed: outcome === 'finished' ? [] : [{ contract: 2, kind: 'fragile', recipient: postDocks[2].recipient ?? '', why: 'broken' }],
+  failed: outcome === 'finished' ? [] : [{ contract: 2, kind: 'fragile', recipient: postDocks[2].recipient ?? '', why: 'broken' },
+    { contract: 3, kind: 'perishable', item: 1, recipient: postDocks[3].recipient ?? '', why: 'spoiled' }],
   undelivered: outcome === 'finished' ? 0 : 1, pay: 26, found: 11, coins: 31, spent: 18, basketThrows: 1, otters: 1, boons: ['strong'],
   strip: { sections: runSections(gen, gen.river.length), docks: docks.map((d) => ({ ...d, delivered: d.id === postDocks[0].id || d.id === postDocks[1].id ? 1 : 0 })), end: Math.min(s, finish) },
   stamps: stampsFor({ deliveries, basketThrows: 1, stretchesPassed, reachedHarbour: outcome === 'finished', otters: 1 }),

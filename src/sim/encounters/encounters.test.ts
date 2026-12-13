@@ -115,6 +115,19 @@ describe('encounters: in play', () => {
     sim.dispose();
   });
 
+  it('a thieving otter leaves what it cannot carry: a stove lying loose draws none out', async () => {
+    const base = SCENARIOS['otter-thieves'];
+    const contracts = [{ kind: 'parcel', dock: 1 }, { kind: 'letters', dock: 1 }, { kind: 'heavy', dock: 2 }] as const;
+    const stove: Scenario = { ...base, name: 'otter-thieves-stove', start: { ...base.start, post: { contracts } } };
+    const sim = await Sim.create({ seed: 3, scenario: stove });
+    expect(sim.observe().cargo.find((p) => p.kind === 'heavy')?.netted).toBe(false);
+    stepUntil(sim, 40, () => false);
+    expect(events(sim, 'otters', 'coming')).toHaveLength(0);
+    expect(sim.observe().post.contracts.some((c) => c.why === 'stolen')).toBe(false);
+    expect(sim.observe().cargo.find((p) => p.kind === 'heavy')?.where).toBe('aboard');
+    sim.dispose();
+  });
+
   it('a toll bridge takes its toll once, as the raft passes under', async () => {
     const sim = await Sim.create({ seed: 1, scenario: 'toll' });
     const before = sim.observe().post.coins;

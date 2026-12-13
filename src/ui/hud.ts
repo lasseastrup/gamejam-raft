@@ -5,6 +5,7 @@
 // the menu navigation (nav.ts), so a gamepad, the keyboard or a finger can work them.
 import type { Observation } from '../sim/observe.ts';
 import type { Outcome } from '../sim/sim.ts';
+import { LIVE } from '../sim/rules/cargo.ts';
 import type { Action } from '../game/bindings.ts';
 import type { InputDevice } from '../game/input.ts';
 import { BEAR, ICONS, MARKS, POSTMARK } from './art.ts';
@@ -261,8 +262,10 @@ export class Hud {
         ? `Grab${g('grab')} builds it in where the ghost shows`
         : `Face the raft till the ghost shows green · Grab${g('grab')} puts it down`;
     }
-    if (bear.carry === 'heavy') return `Grab${g('grab')} puts it down · too heavy to throw`;
+    if (bear.carry === 'heavy') return `Grab${g('grab')} puts it down · too heavy to throw: tied up, set it down facing the dock`;
     if (bear.carrying) return `Grab${g('grab')} puts it down · hold Throw${g('throw')} to aim, let go to throw`;
+    // A chicken loose within reach: the same Grab that takes a package puts it back in its crate.
+    if (obs.chickens.some((c) => Math.hypot(c.x - bear.wx, c.z - bear.wz) <= LIVE.catch)) return `Grab${g('grab')} catches the chicken`;
     if (bear.nearTiller) return `Use${g('use')} takes the tiller`;
     if (bear.nearUsable === 'mooring') return obs.post.moored >= 0 ? `Use${g('use')} casts off` : `Use${g('use')} ties up to the post`;
     // At the post office: the pile in reach. The lever waits till the opening hint is down, since the bear starts beside

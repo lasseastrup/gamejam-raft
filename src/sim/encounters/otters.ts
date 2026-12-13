@@ -10,6 +10,7 @@ import type { Hasher } from '../core/hash.ts';
 import { DT } from '../core/time.ts';
 import { matrix } from '../physics/water.ts';
 import type { Raft } from '../raft/raft.ts';
+import { PACKAGES, type PackageKind } from '../rules/cargo.ts';
 import { RIDER, THIEVES } from '../rules/encounters.ts';
 import { emptySample, type RiverField } from '../river/field.ts';
 import type { BankSpot, RiderPlan } from './place.ts';
@@ -66,17 +67,22 @@ export function worldToDeck(raft: Raft, wx: number, wy: number, wz: number): { x
 }
 
 /** Where packages lie aboard, in the raft's frame. */
-function packagesOnDeck(w: OtterWorld): { id: number; x: number; z: number; netted: boolean }[] {
-  const list: { id: number; x: number; z: number; netted: boolean }[] = [];
+function packagesOnDeck(w: OtterWorld): { id: number; x: number; z: number; netted: boolean; kind: PackageKind }[] {
+  const list: { id: number; x: number; z: number; netted: boolean; kind: PackageKind }[] = [];
   for (const p of w.cargo.packages) {
     if (p.where !== 'aboard') continue;
-    if (p.held) list.push({ id: p.id, x: p.held.x, z: p.held.z, netted: p.held.net });
+    if (p.held) list.push({ id: p.id, x: p.held.x, z: p.held.z, netted: p.held.net, kind: p.kind });
     else if (p.collider) {
       const t = p.collider.translation();
-      list.push({ id: p.id, ...worldToDeck(w.raft, t.x, t.y, t.z), netted: false });
+      list.push({ id: p.id, ...worldToDeck(w.raft, t.x, t.y, t.z), netted: false, kind: p.kind });
     }
   }
   return list;
+}
+
+/** What a thief may take: lying loose (no net over it), and light enough for an otter to swim off with. */
+function takeable(p: { netted: boolean; kind: PackageKind }): boolean {
+  return !p.netted && PACKAGES[p.kind].mass <= THIEVES.carry;
 }
 
 /** Whether the raft still has cell (i, j). */
@@ -319,7 +325,7 @@ export class Thieves {
       const mid = deckToWorld(raft, raft.centre.x, 0, raft.centre.z);
       if (hypot(mid.x - this.plan.x, mid.z - this.plan.z) > THIEVES.notice) return;
       if (flowAt(w.river, this.plan.x, this.plan.z) > THIEVES.maxFlow || flowAt(w.river, mid.x, mid.z) > THIEVES.maxFlow) return;
-      if (!packagesOnDeck(w).some((p) => !p.netted)) return;
+      if (!packagesOnDeck(w).some(takeable)) return;
       this.state = 'coming';
       this.t = 0;
       w.events.push({ tick, type: 'otters', what: 'coming' });
@@ -375,7 +381,7 @@ export class Thieves {
       this.z = at.z;
       if (this.t < THIEVES.climb) return;
       const far = (p: { x: number; z: number }) => (p.x - this.on.x) * (p.x - this.on.x) + (p.z - this.on.z) * (p.z - this.on.z);
-      const loose = packagesOnDeck(w).filter((p) => !p.netted).sort((a, b) => far(a) - far(b) || a.id - b.id);
+      const loose = packagesOnDeck(w).filter(takeable).sort((a, b) => far(a) - far(b) || a.id - b.id);
       const p = loose.length ? w.cargo.find(loose[0].id) : null;
       if (p) {
         this.parcel = p.kind;

@@ -83,8 +83,13 @@ export const THIEVES = {
   fromBank: 0.5,
   /** Only where the water runs slower than this (m/s), there and at the raft: never in fast water. */
   maxFlow: 2.5,
-  /** m from the family to the raft's middle when one sets out (and only while a package lies loose aboard). */
+  /** m from the family to the raft's middle when one sets out (and only while a package it can carry lies loose aboard). */
   notice: 20,
+  /**
+   * kg: the most it swims off with: letters, a parcel, jam jars, fish or honey, never a stove, an anvil or a crate of
+   * chickens (rules/cargo.ts PACKAGES). A raft with nothing lighter lying loose draws none out.
+   */
+  carry: 12,
   /** m/s it swims through the water, and m from the raft's edge it climbs aboard. */
   swim: 2.4,
   reach: 0.5,

@@ -43,11 +43,15 @@ import { BEAR_STATES } from './types.ts';
 import type { Usable } from './usables.ts';
 import { isDeep, type WaterAt, WaterProbe } from './water.ts';
 
-/** What boons change about the bear (sim/post): its reach, its throw's range and its pace, as factors (1 for none). */
+/**
+ * What boons change about the bear (sim/post): its reach, its throw's range and its pace, as factors (1 for none), and
+ * its pace with a heavy package in its paws, as a share of its pace (CARRY.heavySpeed, or Strong Back's).
+ */
 export interface BearMods {
   reach: number;
   throwRange: number;
   speed: number;
+  heavy?: number;
 }
 
 /** What the bear lives among: the sim hands this over once, and the lists in it stay current. */
@@ -470,7 +474,7 @@ export class Bear {
   /** m/s at full stick: run speed, building to top speed with full stick held; slower under a heavy load or wading. */
   pace(): number {
     let v = (BEAR.runSpeed + ((BEAR.topSpeed - BEAR.runSpeed) * this.build) / BEAR.buildTime) * (this.w.mods?.speed ?? 1);
-    if (this.item && this.carry === 'heavy') v *= CARRY.heavySpeed;
+    if (this.item && this.carry === 'heavy') v *= this.w.mods?.heavy ?? CARRY.heavySpeed;
     if (this.wading) v *= SWIM.wadeSpeed;
     return v;
   }
@@ -814,14 +818,23 @@ export class Bear {
           this.putDown();
         }
       } else if (s === 'ground' || s === 'teeter' || s === 'swim') {
-        const list = this.grabbables(false);
-        const near = list.find((g) => g.inReach && g.ahead) ?? list.find((g) => g.inReach);
-        if (near) this.pickUp(near, 'pickedUp');
+        // A chicken loose by its feet goes back in its crate before anything is picked up (cargo/live.ts).
+        const feet = this.body.feet;
+        if (this.w.cargo.catchChicken(feet.x, feet.y + 0.3, feet.z, this.w.tick(), this.w.events)) {
+          this.events.push({ type: 'caughtChicken' });
+        } else {
+          const list = this.grabbables(false);
+          const near = list.find((g) => g.inReach && g.ahead) ?? list.find((g) => g.inReach);
+          if (near) this.pickUp(near, 'pickedUp');
+        }
       }
     }
     // Throw: hold to aim, let go to throw; the package leaves THROW.release s later.
-    // A heavy package cannot be thrown: it has to be moored (GAME-DESIGN §6). The aim is what it was while Throw was
-    // still held.
+    // A heavy package cannot be thrown: it has to be moored and set on the dock (GAME-DESIGN §6), so Throw sets it
+    // down as Grab does. The aim is what it was while Throw was still held.
+    if (c.pressed & BTN.THROW && this.item && this.carry === 'heavy' && (s === 'ground' || s === 'teeter' || s === 'slide' || s === 'station')) {
+      this.putDown();
+    }
     const throwable = this.item?.pkg != null && this.carry !== 'heavy';
     if (c.pressed & BTN.THROW && throwable && this.throwT < 0) this.winding = true;
     if (this.winding) {
@@ -878,7 +891,7 @@ export class Bear {
    * Grab with something in paw, standing. A piece goes into the raft where its ghost shows if it may go there (the sim's
    * building, BearWorld.build), else back on the pile if the bear stands by it, else down in front of it as a loose
    * piece; a fitting with nowhere to go stays in its paws. A package is set down in front, in a net if the cell there
-   * has one with room.
+   * has one with room. A heavy package set down facing a ledge it can be heaved onto goes up onto it (ledgeFor).
    */
   private putDown(): void {
     const item = this.item;
@@ -889,7 +902,12 @@ export class Bear {
     const x = feet.x + f.x * ahead, z = feet.z + f.z * ahead;
     const y = feet.y + half + (item.piece ? 0.4 : 0.02);
     const v = this.velocity(tmp);
-    if (item.pkg) {
+    const up = item.pkg && this.carry === 'heavy' ? this.ledgeFor(item.pkg) : null;
+    if (item.pkg && up) {
+      // Onto fixed ground (a dock's deck), at rest there.
+      this.w.cargo.carryTo(item.pkg, up.x, up.y, up.z, this.body.yaw);
+      this.w.cargo.letGo(item.pkg, { x: 0, y: 0, z: 0 }, false);
+    } else if (item.pkg) {
       this.w.cargo.carryTo(item.pkg, x, y, z, this.body.yaw);
       this.w.cargo.letGo(item.pkg, { x: v.x, y: 0, z: v.z }, true, this.w.tick(), this.w.events);
     } else if (item.piece) {
@@ -900,6 +918,27 @@ export class Bear {
     }
     this.item = null;
     this.events.push({ type: 'putDown', item: item.ref });
+  }
+
+  /**
+   * Where package `p` goes if heaved up onto the ledge the bear faces (CARRY.putUp, CARRY.putUpReach): the first thing
+   * a probe down ahead of its feet meets above them must be fixed level ground (a dock's deck, a bank) higher than its
+   * feet by no more than CARRY.putUp, with room for the package on it. Its middle there, or null.
+   */
+  private ledgeFor(p: Package): Vec3 | null {
+    const f = forwardOf(this.body.yaw), feet = this.body.feet;
+    const top = feet.y + CARRY.putUp + 0.05, bottom = feet.y + 0.1;
+    for (let d = BEAR.radius; d <= CARRY.putUpReach + 1e-9; d += 0.05) {
+      const hit = this.body.down(feet.x + f.x * d, feet.z + f.z * d, top, bottom);
+      if (!hit) continue;
+      // Anything else first (a package, a post on the raft, a wall too high), and there is no ledge to heave it onto.
+      if (hit.body !== null || hit.normal.y < 0.8 || hit.distance < 1e-3) return null;
+      const mid = d + p.half.z + 0.05;
+      const far = this.body.down(feet.x + f.x * (mid + p.half.z), feet.z + f.z * (mid + p.half.z), hit.y + 0.1, hit.y - 0.1);
+      if (!far || far.body !== null) return null;
+      return { x: feet.x + f.x * mid, y: hit.y + p.half.y + 0.02, z: feet.z + f.z * mid };
+    }
+    return null;
   }
 
   /** Lets go of what it holds where its paws are, moving at (vx, vy, vz). A fitting let go of is lost in the river. */

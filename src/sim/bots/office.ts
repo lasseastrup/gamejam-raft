@@ -16,7 +16,8 @@ export interface Office {
 }
 
 export interface OfficeOptions {
-  /** Whether it may pull the lever yet, the pile built in (the courier waits for its contracts); always, if absent. */
+  /** Whether it may pull the lever yet, by it with the pile built in (the courier takes its contracts first); always, if
+   * absent. */
   ready?(obs: Observation): boolean;
 }
 
@@ -41,10 +42,10 @@ function recover(obs: Observation): InputFrame | null {
  * The post office's routine, the same for every bot (docs/GAME-DESIGN.md §2). While the slip holds the raft it builds
  * the pile's float pieces into it, row by row toward the bow and as wide as the raft's stern row: it walks to the
  * nearest piece on the pile and Grabs it, walks onto the raft to stand astern of the next empty cell facing the bow,
- * and Grabs again once the ghost shows that cell green. With the pile done (or after OFFICE.giveUp s), and once
- * `ready` says so, it walks to the raft's corner by the lever and pulls it with Use: the launch (Sim.launch), which
- * closes the post office's board and starts the clock. Once the raft floats free, next() returns null and the bot
- * plays its own way.
+ * and Grabs again once the ghost shows that cell green. With the pile done (or after OFFICE.giveUp s) it walks to the
+ * raft's corner by the lever and, once `ready` says so, pulls it with Use: the launch (Sim.launch), which closes the
+ * post office's board and starts the clock. Once the raft floats free, next() returns null and the bot plays its own
+ * way.
  */
 export function postOffice(options: OfficeOptions = {}): Office {
   let started = -1;
@@ -52,8 +53,8 @@ export function postOffice(options: OfficeOptions = {}): Office {
   let at = -1;
   const skipped = new Set<string>();
   let building = true;
-  /** The tick the pile was built in, from when `ready` is waited for (at most OFFICE.readyWait s). */
-  let builtAt = -1;
+  /** The tick the lever came in reach, from when `ready` is waited for (at most OFFICE.readyWait s). */
+  let leverAt = -1;
   return {
     get building() {
       return building;
@@ -113,12 +114,15 @@ export function postOffice(options: OfficeOptions = {}): Office {
         if (g && g.inReach && g.ahead) return { ...NEUTRAL, buttons: tap ? BTN.GRAB : 0 };
         return goWorld(obs, piece.x, piece.z, OFFICE.slow);
       }
-      // The pile is built in: the lever, from the raft's corner nearest it, once ready (or tired of waiting).
+      // The pile is built in: the lever, from the raft's corner nearest it, pulled once ready (or tired of waiting). It
+      // waits by the lever, not on its way: what is taken while it waits lands on the deck clear of the bear.
       building = false;
-      if (builtAt < 0) builtAt = obs.tick;
-      const waiting = options.ready !== undefined && !options.ready(obs) && obs.tick - builtAt < OFFICE.readyWait * TICKS;
-      if (!b.lever || waiting) return { ...NEUTRAL };
-      if (bear.nearUsable === 'lever') return { ...NEUTRAL, buttons: tap ? BTN.USE : 0 };
+      if (!b.lever) return { ...NEUTRAL };
+      if (bear.nearUsable === 'lever') {
+        if (leverAt < 0) leverAt = obs.tick;
+        const waiting = options.ready !== undefined && !options.ready(obs) && obs.tick - leverAt < OFFICE.readyWait * TICKS;
+        return { ...NEUTRAL, buttons: tap && !waiting ? BTN.USE : 0 };
+      }
       const xs = b.cells.map((c) => c.x), zs = b.cells.map((c) => c.z);
       const inset = 0.5 - OFFICE.corner;
       const cx = Math.max(Math.min(...xs) - inset, Math.min(Math.max(...xs) + inset, b.lever.rx));
@@ -182,7 +186,7 @@ function nextCell(cells: Observation['build']['cells'], skipped: ReadonlySet<str
  * within `slow` m; within `there` m it is there. With the ghost on another slot it waits `patience` s before building
  * there anyway, and twice that before trying the next cell. A piece it has no cell for goes back on the pile from
  * within `pileBy` m of it. It pulls the lever from `corner` m inside the raft's corner, and gives up building after
- * `giveUp` s; it waits at most `readyWait` s for `ready` once the pile is built in. Between the jetty and the raft it
+ * `giveUp` s; by the lever it waits at most `readyWait` s for `ready`. Between the jetty and the raft it
  * crosses from `cross` m either side of the gap, at least that far inside the raft's ends.
  */
 const OFFICE = {
