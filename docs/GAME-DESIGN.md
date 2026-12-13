@@ -644,7 +644,9 @@ A river camera sits behind and above the raft (`src/render/camera.ts`; its yaw i
   ashore) it leans toward the bear and widens.
 - **Shake.** Big hits shake it: each hit adds trauma by its speed (none below 0.8 m/s, full at 4 m/s), a cell broken
   off adds a little, trauma fades in about half a second, and the shake goes as its square, so small knocks barely
-  stir it. Off for players who ask the system for reduced motion.
+  stir it. A big knock first holds the picture for a moment (60 to 120 ms by its size; the hit-stop, ARCHITECTURE
+  §8), and the shake starts as it lets go. Settings > Graphics > Screen shake and hit-stop turns both off, as does a
+  system asking for reduced motion; Settings > Controls > Vibration turns off the rumble that goes with them.
 
 Bear movement is relative to the camera's yaw. On a phone held upright the camera pulls back 60 %, widens its lens
 by 30 % and looks 5° steeper, so the banks still show beside a narrow screen and the raft rides above the thumbs'

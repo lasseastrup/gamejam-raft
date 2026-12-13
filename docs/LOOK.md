@@ -381,12 +381,32 @@ file's own constants:
 ## 6. Effects and sound
 
 - **Water effects.** Splashes sized by the impact, spray off rapids, drips from anything lifted out of the water,
-  splinters on hits.
+  splinters on hits. Built (M6, `src/render/fx/impacts.ts`, which reads each tick's snapshots and events and queues
+  what to throw for the frame): a cell's health falling throws pale fresh-wood splinters (`fx/splinters.ts`: one
+  instanced box mesh, pooled at 96, 64 and 40 by tier, each a seeded size, tumbling in the air, then floating off
+  on the current or lying where it landed, shrinking away after 7 to 11 s), 2 to 10 for a knock by the share lost
+  and 12 for a cell broken off, flung away from the jolt; a ram throws a splash at the contact, the raft landing
+  from a fall throws one round its hull, the bear's splashdown and a package hitting the water throw theirs, each
+  sized by the speed (into the spray's own pool, `fx/spray.ts` `splash()`); a package lifted out of the water drips
+  for 2.2 s. At most 24 splinters start in one frame, and a burst older than 1.5 s (a tool stepping far) is dropped.
 - **Impact feedback.** A short hit-stop and camera shake on big hits. The shake is built (M3b, a trauma model fed
-  by the sim's hits, [GAME-DESIGN §9](GAME-DESIGN.md#9-camera)); the hit-stop is not.
-- **Rewards.** A slow-motion beat on a basket throw, coins popping, a stamp thump on each delivery. Built so far: the
-  coin's ring on a delivery (brighter for the basket), on a purchase once the sim has made it, and as the postcard's
-  stamps land; the stamp's thump on an unlock bought.
+  by the sim's hits, [GAME-DESIGN §9](GAME-DESIGN.md#9-camera)); the hit-stop is built (M6, `src/game/juice.ts` and
+  the loop, ARCHITECTURE §8): a knock from 0.3 of the camera's sense of its size holds the picture 60 to 120 ms by
+  its size (a cell broken off 120 ms), the shake waiting until it lets go; the ticks are paid back over the next
+  moments, so the run is the same to the tick. Settings > Graphics > Screen shake and hit-stop turns both off, as does
+  a system asking for reduced motion.
+- **Rewards.** A slow-motion beat on a basket throw, coins popping, a stamp thump on each delivery. Built (M6): a
+  throw the page sees will land in its own contract's basket slows the picture to 0.4 for the last 0.14 s of the
+  flight and 0.08 s after (0.6 s at most), on the page's clock only (`juice.ts`); each delivery pops its coins out of
+  the basket or the dock (one coin per 4 paid, 3 to 8), which fly on a curve to the ledger's coin count and ring as
+  they land, the first brighter for a basket, the count ticking up with them (`src/ui/rewards.ts`); and the ledger's
+  stamp thumps down with the stamp's sound 0.3 s after. Also the coin's ring on a purchase once the sim has made it
+  and as the postcard's stamps land, the stamp's thump on an unlock bought, and each new postcard's postmark striking
+  with a thump and a tap in the hand. With reduced motion the coins and the stamp only count.
+- **The rumble** (M6, `src/game/haptics.ts`): the gamepad in hand rumbles, or the phone being touched buzzes, on a
+  big knock (70 to 160 ms by its size), a cell broken off, a basket catch (a light tap), the raft lost (half a
+  second) and a postmark striking; never twice within 90 ms unless stronger, and only on the player's own run.
+  Settings > Controls > Vibration turns it off. Safari on a phone has no vibrate, and stays still.
 - **Water sound** sells the water:
   - separate layers for calm water, a fast current, rapids and falls, crossfaded by distance and turbulence;
   - wood creaks, splashes, paws on wood;
@@ -395,7 +415,18 @@ file's own constants:
   The first pass (M4) makes every sound in code (`src/audio/synth.ts`): the river from looping noise through
   filters, splashes, knocks and creaks from filtered noise and pitched tones, so there is nothing to license and
   nothing to download. Each sound sits behind a name in the engine's bank, so a CC0 recording can take any name's
-  place later, with its line in ASSETS.md. Music is not in yet. How it is built: ARCHITECTURE §7.
+  place later, with its line in ASSETS.md. How it is built: ARCHITECTURE §7.
+- **Music** (M6, `src/audio/score.ts` and `music.ts`), made in code like the rest: plucked strings (Karplus-Strong,
+  four pitches made at unlock and played at the others by speed) and a soft pad of detuned triangles, 92 beats a
+  minute in D major, in four-bar rounds by section: calm (the office, the landings and the glides: eighth-note
+  picking, a tune every other bar), busy in rough water and with a fall ahead (sixteenths, a busier bass, a shaker, a
+  brighter pad; it holds for 6 s after the water calms, and changes only at a bar's line), night after dusk (sparse,
+  the tune an octave down, a darker pad) and the title's. A run reaching the harbour gets a rising sting, a raft gone
+  down a falling one, in place of the end's jingle; other ends keep their jingle, and the music falls quiet. It has
+  its own volume (Settings > Sound > Music, half by default, a quarter of full level) and sits under the pause card at
+  half. Its peaks are near -6 dBFS at full volume and it is heard in every bar of every section (`dev/music.html`
+  reads the samples of an offline render). Nobody has listened to it yet: it was made and checked on a machine with no
+  speakers.
 - **Weather sound** (M5, `src/audio/weather.ts`), on the water's bus and made the same way:
   - rain is a hiss of high-passed noise by how hard it falls, with a patter band over it (not on phones);
   - the wind is a band of pink noise heard from 1.5 m/s, rising in pitch and level with its speed and swelling with
@@ -533,6 +564,24 @@ interleaved with the commit before the light (a473a90), four timings of six fram
   frame, so it cannot tell these apart.
 - To watch on a real phone: while a lantern is aboard every lit material and the water loop over the tier's lights
   on every pixel, by day too (dark, but still in the shaders, so that dusk recompiles nothing).
+
+**What M6's effects measured** (2026-12-13, counts only, SwiftShader). The busiest place found: seed 11's river with
+the idle bot, whose raft loses cells in rough water (busy music; breaks at ticks 5740, 5801 and 6170 before it is
+wrecked), a frame drawn every tick from 5725 to 5830 and 6150 to the wreck on the emulated phone (390×844, `phone`),
+and again once the cargo and the pieces were merged in, with the same counts on every tenth frame and at the most (no
+package, mast or lantern is aboard); then the same river in the storm (breaks at 7587 and 8155), before those merges:
+
+| Where | Draw calls | Triangles |
+|---|---|---|
+| `phone`, the seed's weather, splinters and splashes in the air | 124–136 | 186–193 k |
+| the same, a frame that re-bakes the sky (tick 5812) | 185 | under 193 k |
+| `phone`, the storm | 98–102 | 156–159 k |
+
+- The splinters are one instanced draw call while any are live (none cast shadows) and at most 480 triangles on the
+  phone (40 boxes); the splashes and drips go into the spray's existing pool, and the coins are DOM, so the effects
+  cost one call at most. The sky's re-bake (its cube map and PMREM, about 55 calls) is the frame over the budget, as
+  M5's weather found; split evenly over two frames it would still add about 27 calls to each, past 150 here, so it
+  is left as it is for now.
 
 ## 8. How we know it looks great
 

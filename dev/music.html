@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rapid Post · the music</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { margin: 0; padding: 24px; font: 14px/1.45 system-ui, sans-serif; background: #10262a; color: #f1ecdf; }
+    h1 { margin: 0 0 4px; font-size: 20px; }
+    p { margin: 0 0 10px; color: #b9c9c4; max-width: 78ch; }
+    table { border-collapse: collapse; margin: 14px 0; font-variant-numeric: tabular-nums; }
+    th, td { padding: 4px 10px; text-align: left; border-bottom: 1px solid #22413f; }
+    th { color: #b9c9c4; font-weight: 600; }
+    tr.pass td:first-child { color: #9fd49a; }
+    tr.fail td:first-child { color: #f08a6c; }
+    button { padding: 5px 12px; border-radius: 6px; border: 0; background: #1d3d42; color: #f2b544; font: inherit; cursor: pointer; }
+    button:hover { background: #26525a; }
+    #renders button { margin: 0 6px 6px 0; }
+    code { font: 12px ui-monospace, Consolas, monospace; color: #e7dcc2; }
+  </style>
+</head>
+<body>
+  <h1>The music</h1>
+  <p>The score (<code>src/audio/score.ts</code>) played by the game's own player (<code>src/audio/music.ts</code>) into
+    an offline render, its timer run every 0.1 s of the render as the page runs it, and the samples read: every section
+    sounds in every bar without clipping, the busy one is the brightest and the night's the darkest, the music falls
+    silent when told to, the stings come in, and two renders agree. The buttons play the renders.</p>
+  <p id="status">Rendering…</p>
+  <table id="checks"></table>
+  <table id="stats"></table>
+  <div id="renders"></div>
+  <script type="module" src="./music.ts"></script>
+</body>
+</html>

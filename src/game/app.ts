@@ -5,6 +5,7 @@
 // keeps no records.
 import { AudioEngine } from '../audio/engine.ts';
 import { Cues } from '../audio/cues.ts';
+import { MusicSound } from '../audio/music.ts';
 import { RiverSound } from '../audio/river.ts';
 import { WeatherSound } from '../audio/weather.ts';
 import type { QualityTier } from '../render/quality.ts';
@@ -14,15 +15,17 @@ import type { Loading } from '../ui/loading.ts';
 import { painted } from '../ui/loading.ts';
 import { MenuNav } from '../ui/nav.ts';
 import { bankPostcards, type EarnedCard } from '../ui/postcards.ts';
+import { Rewards } from '../ui/rewards.ts';
 import { RunScreens } from '../ui/screens.ts';
 import { StampBook } from '../ui/stampbook.ts';
 import { bankRun, ownedUnlocks } from '../ui/stamps.ts';
 import { summaryBlock } from '../ui/summary.ts';
-import { keycap, SettingsScreen } from '../ui/settings.ts';
+import { keycap, reducedMotion, SettingsScreen } from '../ui/settings.ts';
 import { randomSeed, TitleScreen } from '../ui/title.ts';
 import { actionOfKey } from './bindings.ts';
 import { dayOf, today } from './daily.ts';
 import type { Game } from './game.ts';
+import { Haptics } from './haptics.ts';
 import { firstPad, type Input, type InputDevice, isTyping, padMask } from './input.ts';
 import { install, installed, installHelp, setupInstall } from './install.ts';
 import type { Params } from './params.ts';
@@ -39,13 +42,13 @@ const STAMPS_LAND_MS = 560;
 const POSTMARK_LAND_MS = 1250;
 const POSTMARK_STEP_MS = 350;
 
-/** How loud the water and the effects are in each scene, against their volumes. */
-const DUCK: Record<Scene, { water: number; effects: number }> = {
-  loading: { water: 0, effects: 0 },
-  title: { water: 0.6, effects: 0 },
-  play: { water: 1, effects: 1 },
-  paused: { water: 0.35, effects: 0.25 },
-  ended: { water: 0.7, effects: 1 },
+/** How loud the water, the effects and the music are in each scene, against their volumes. */
+const DUCK: Record<Scene, { water: number; effects: number; music: number }> = {
+  loading: { water: 0, effects: 0, music: 0 },
+  title: { water: 0.6, effects: 0, music: 1 },
+  play: { water: 1, effects: 1, music: 1 },
+  paused: { water: 0.35, effects: 0.25, music: 0.5 },
+  ended: { water: 0.7, effects: 1, music: 1 },
 };
 
 export interface AppOptions {
@@ -69,6 +72,8 @@ export class App {
   readonly stampBook: StampBook;
   /** The run's boards (contracts, the landing's counter) and the ledger in the corner. */
   readonly runScreens: RunScreens;
+  /** A delivery's coins flying to the ledger, and its stamp thumping down. */
+  readonly rewards: Rewards;
   /** A tool used window.__game: the run is not the player's (no records, no pausing when the tab hides). */
   toolTouched = false;
   scene: Scene = 'loading';
@@ -81,6 +86,8 @@ export class App {
   private readonly river: RiverSound;
   private readonly weatherSound: WeatherSound;
   private readonly cues: Cues;
+  private readonly music: MusicSound;
+  private readonly haptics = new Haptics();
   /** The next run keeps this river (the address set it, or the player typed it) rather than rolling a new one. */
   private seedFixed: boolean;
   private busy = false;
@@ -101,6 +108,9 @@ export class App {
     this.river = new RiverSound(this.audio);
     this.weatherSound = new WeatherSound(this.audio);
     this.cues = new Cues(this.audio);
+    this.music = new MusicSound(this.audio);
+    // The music's sting stands in for the end's jingle, where the music is on.
+    this.cues.musicStings = (outcome) => this.music.stings(outcome);
     this.nav = new MenuNav(this.input);
     this.nav.onSound = (s) => this.audio.play(`ui.${s}`);
     this.hud.nav = this.nav;
@@ -117,6 +127,13 @@ export class App {
     this.runScreens = new RunScreens(o.ui, this.nav);
     this.runScreens.onChoose = (code) => this.game.choose(code);
     this.runScreens.onSound = (s) => this.audio.play(`ui.${s}`);
+    this.rewards = new Rewards(o.ui);
+    // The stamp thumps; the first coin to land rings (brighter for a basket), and the rest tink up the scale.
+    this.rewards.onSound = (r) => {
+      if (r.kind === 'stamp') this.audio.play('ui.stamp', { bus: 'effects', gain: 0.75, exact: true });
+      else if (r.first) this.audio.play('ui.coin', { bus: 'effects', gain: r.basket ? 0.85 : 0.65, rate: r.basket ? 1.12 : 1, exact: true });
+      else this.audio.play('ui.coin', { bus: 'effects', gain: 0.25, rate: 1.25 + 0.06 * r.k, exact: true });
+    };
 
     this.hud.actions = {
       resume: () => this.resume(),
@@ -140,8 +157,11 @@ export class App {
       const run = sim.summary();
       if (!mine) return summaryBlock(run, null);
       if (run.stamps.total > 0) window.setTimeout(() => this.audio.play('ui.coin'), STAMPS_LAND_MS);
-      // Each new postcard's postmark lands with the stamp's thump, after the stamps have rung in.
-      this.cards.forEach((_, i) => window.setTimeout(() => this.audio.play('ui.stamp'), POSTMARK_LAND_MS + i * POSTMARK_STEP_MS));
+      // Each new postcard's postmark lands with the stamp's thump (and a tap in the hand), after the stamps have rung in.
+      this.cards.forEach((_, i) => window.setTimeout(() => {
+        this.audio.play('ui.stamp');
+        this.haptics.play({ kind: 'postmark' }, this.input.device, performance.now());
+      }, POSTMARK_LAND_MS + i * POSTMARK_STEP_MS));
       return summaryBlock(run, this.save, {
         openStamps: () => this.stampBook.show(),
         postcards: this.cards,
@@ -175,10 +195,15 @@ export class App {
     });
     this.game.onTick = (sim, snap) => {
       this.cues.tick(sim, snap);
+      if (this.game.prev) this.rewards.tick(sim, this.game.prev, snap);
       // A press on a board hears what came of it once the sim has had it (the coin only for a purchase made).
       this.runScreens.answer(this.game.sentChoice, snap.post, sim.events);
     };
     this.game.onFrame = (dt) => this.frame(dt);
+    // The rumble answers the player's own run only: a bot's or a replay's knocks are not in their hands.
+    this.game.juice.onBeat = (beat) => {
+      if (this.playersRun()) this.haptics.play(beat, this.input.device, performance.now());
+    };
   }
 
   /** After the first run is built: the title, or straight into the run. */
@@ -299,7 +324,8 @@ export class App {
     if (!sim || !game.next) return;
     this.scene = this.busy ? 'loading' : this.title.open ? 'title' : sim.outcome ? 'ended' : game.loop.paused ? 'paused' : 'play';
     const duck = DUCK[this.scene];
-    this.audio.setDuck(duck.water, duck.effects);
+    this.audio.setDuck(duck.water, duck.effects, duck.music);
+    this.music.update(this.scene === 'title' ? 'title' : this.scene === 'loading' ? null : 'run', sim, game.next, dt);
     if (this.audio.ctx) {
       const m = game.view.rig.camera.matrixWorld.elements;
       const len = Math.hypot(m[0], m[2]) || 1;
@@ -317,6 +343,10 @@ export class App {
       this.recorded = sim;
       this.recordEnd(sim);
     }
+    // The coins on their way to the ledger, and its stamp, as they land in it.
+    this.rewards.frame(sim, game.shownTime, game.view.rig.camera, game.view.renderer.domElement, this.runScreens.ledgerTargets);
+    this.runScreens.coinsAway = this.rewards.away;
+    this.runScreens.stamps = this.rewards.stamps;
     // A board is open: the player picks on its screen, unless a bot or a replay drives or another menu is up.
     const picking = this.playersRun() && !sim.outcome && !this.title.open && !this.busy;
     this.runScreens.update(game.next.post, sim.observe(), picking);
@@ -346,6 +376,12 @@ export class App {
   private apply(data: SaveData): void {
     const s = data.settings;
     this.audio.setVolumes(s.volume, s.muted);
+    // The shake and the hit-stop go together, and stay off while the system asks for reduced motion.
+    const motion = s.shake && !reducedMotion();
+    this.game.view.rig.shakeScale = motion ? 1 : 0;
+    this.game.juice.motion = motion;
+    this.haptics.enabled = s.vibration;
+    this.rewards.still = reducedMotion();
     this.hud.setMuted(s.muted);
     this.hud.hints = s.hints;
     this.input.keys = s.keys;
@@ -390,6 +426,6 @@ export class App {
     const ctx = this.audio.ctx;
     if (!ctx) return 'sound: waiting for the first input';
     const l = this.river.levels, w = this.weatherSound.levels;
-    return `sound ${ctx.state} · ${this.audio.playing} voices · river ${l.calm.toFixed(2)} ${l.current.toFixed(2)} ${l.rapids.toFixed(2)} ${l.falls.toFixed(2)} · rain ${w.rain.toFixed(2)} wind ${w.wind.toFixed(2)} · ${this.scene}`;
+    return `sound ${ctx.state} · ${this.audio.playing} voices · river ${l.calm.toFixed(2)} ${l.current.toFixed(2)} ${l.rapids.toFixed(2)} ${l.falls.toFixed(2)} · rain ${w.rain.toFixed(2)} wind ${w.wind.toFixed(2)} · music ${this.music.playing} · ${this.scene}`;
   }
 }

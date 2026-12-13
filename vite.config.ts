@@ -14,6 +14,7 @@ const PAGES = {
   bear: root('./dev/bear.html'),
   water: root('./dev/water.html'),
   hud: root('./dev/hud.html'),
+  music: root('./dev/music.html'),
 };
 
 /**

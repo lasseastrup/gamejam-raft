@@ -21,4 +21,6 @@ export const PAGES: PageSpec[] = [
   { name: 'bear', path: 'dev/bear.html', game: false, expect: { what: 'runs the bear and lists its tunables', selector: '#menu .row', count: 20 } },
   { name: 'water', path: 'dev/water.html?paused', game: false, expect: { what: 'builds its sliders', selector: 'label.slider', count: 20 }, parity: true },
   { name: 'hud', path: 'dev/hud.html?state=end-finished', game: false, expect: { what: 'lists the HUD states', selector: '#states a', count: 10 } },
+  // The music rendered offline and its samples read (dev/music.ts): every check passes.
+  { name: 'music', path: 'dev/music.html', game: false, expect: { what: 'renders the music and passes its checks', selector: '#checks tr.pass', count: 17 } },
 ];

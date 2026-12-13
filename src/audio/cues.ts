@@ -6,7 +6,7 @@ import type { BearEvent, BearSnapshot } from '../sim/bear/types.ts';
 import { DT } from '../sim/core/time.ts';
 import type { SimEvent } from '../sim/core/events.ts';
 import type { RiverField } from '../sim/river/field.ts';
-import type { Sim, Snapshot } from '../sim/sim.ts';
+import type { Outcome, Sim, Snapshot } from '../sim/sim.ts';
 import type { AudioEngine, PlayOptions, SoundName } from './engine.ts';
 import type { Ear } from './river.ts';
 
@@ -30,6 +30,8 @@ export class Cues {
   private vy = 0;
   private hp = -1;
   private ear: Ear = { x: 0, z: 0, rightX: 1, rightZ: 0 };
+  /** Whether the music plays a sting for a run ending so (music.ts): then the end's jingle keeps quiet. */
+  musicStings: (outcome: Outcome) => boolean = () => false;
 
   constructor(engine: AudioEngine) {
     this.engine = engine;
@@ -238,11 +240,7 @@ export class Cues {
         this.play('grab', this.at(rx, rz, { gain: 0.6 }));
         return false;
       case 'end':
-        this.play(e.outcome === 'finished' ? 'ui.fanfare' : 'ui.sad', { bus: 'effects', gain: 0.8, exact: true });
-        return false;
-      case 'delivered':
-        // A delivery pays: the coin's ring, brighter for a throw into the basket.
-        this.play('ui.coin', { bus: 'effects', gain: e.how === 'basket' ? 0.85 : 0.65, rate: e.how === 'basket' ? 1.12 : 1, exact: true });
+        if (!this.musicStings(e.outcome as Outcome)) this.play(e.outcome === 'finished' ? 'ui.fanfare' : 'ui.sad', { bus: 'effects', gain: 0.8, exact: true });
         return false;
       default:
         return false;

@@ -31,7 +31,7 @@ the most important document after the architecture. Commands marked with a miles
 | `npm run smoke` | Every page in Chrome, on a desktop viewport and an emulated phone: it loads, draws a frame that is not blank, logs no errors, replays a Node run to the same hash, and five restarts leak nothing. `--dist` checks the build, `--software` uses SwiftShader. |
 | `npm run replay -- <run.json>` | Plays a recorded run (a replay, a `tmp/runs` file or a playtest's `replay.json`) in Node and says where it diverges from its recorded hashes. `--browser`: Chrome must agree. `--headed`: watch it. |
 | `npm run check` | What every agent runs before calling work done: typecheck, checks, tests, `npm run balance -- --quick`, build, smoke on the build. About 50 s. `--software` for SwiftShader, `--no-smoke` without a browser (say so), `--workers 2` for the balance on a busy machine. |
-| `npm run shots [-- --compare]` | The look gallery: 40 fixed shots, one sheet, and before/after diffs against the approved shots ([§6](#6-the-look-gallery)) |
+| `npm run shots [-- --compare]` | The look gallery: 41 fixed shots, one sheet, and before/after diffs against the approved shots ([§6](#6-the-look-gallery)) |
 | `npm run perf` | The budgets: the game and the water lab on `high` at 1080p in a headed Chrome placed off-screen, three samples each, and the draw calls and triangles of `medium` and the emulated phone ([§4](#4-browser-playtests)) |
 | `npm run balance` | The bots on 1,000 generated rivers, spread over worker threads (about 8 minutes on 24 cores), and the river invariants on every one. It reports outcomes and where on the river failures happened, writes `tmp/balance/report.md`, and fails on a broken invariant or a missed done line. `--quick` (24 seeds, the helmsman twice for determinism, idle and chaos, invariants over 200 seeds, about 20 s) is what `npm run check` runs. `--seeds 1-200 --bots helmsman,chaos --scenario barrels` picks; `--workers 4` sets the threads (every core on a machine of up to 8, all but two above). |
 | `node tools/rivers.ts` | The generated rivers' features over seeds 1-300 (`--seeds 1-1000`): lengths, forks, waterfalls, and how many of each feature a river has, in all and by stretch. For GAME-DESIGN §5 after the river's rules change; no bots run. |
@@ -176,13 +176,14 @@ yet built.
   `gallery.png`, every shot on one sheet with its caption. Each shot names a page (the water lab by default), a
   scenario, a tier, a time of day, the weather (a preset's name, as `?weather` takes; left out, the seed's own), a
   camera place from the lab (or an exact position), how many ticks the sim runs first (the last 240 are drawn, so
-  wakes and spray have formed) and a note. The water's clock is frozen at the same moment for every shot, so
-  pictures repeat. 37 shots, morning to night, `phone` and `medium` included (the first 26 took about 70 s on the
-  dev machine's GPU). The six `biome-` shots play the `drift` scenario on a generated river (seeds 1 to 4), one for
-  each biome, in `clear` weather. Seven show the weather (M5): `rain-river`, `fog-bank`, `storm-dusk-flash` (a moment
-  after a strike), `headwind-bank`, `phone-rain`, `phone-storm` and `night-rain` (at 22:00). Two show the new
-  packages (M5, the `menagerie` scenario): `packages-deck` and `chickens-loose`. `--only a,b` renders some;
-  `--headed` shows the window.
+  wakes and spray have formed) and a note. The water's clock is frozen at the same moment for every shot, so pictures
+  repeat. 41 shots, morning to night, `phone` and `medium` included (the first 26 took about 70 s on the dev machine's
+  GPU). The six `biome-` shots play the `drift` scenario on a generated river (seeds 1 to 4), one for each biome, in
+  `clear` weather. Seven show the weather (M5): `rain-river`, `fog-bank`, `storm-dusk-flash` (a moment after a
+  strike), `headwind-bank`, `phone-rain`, `phone-storm` and `night-rain` (at 22:00). Two show the new packages (M5,
+  the `menagerie` scenario): `packages-deck` and `chickens-loose`. Three show the new pieces (M5): `sail-tailwind`,
+  `lantern-night` and `phone-lantern-night`. `splinters-ram` (M6) catches the splinters and the splash six ticks after
+  the raft rams the boulder. `--only a,b` renders some; `--headed` shows the window.
 - **`--compare`** compares each picture with its namesake in `shots/approved/`: the mean difference and the share of
   pixels that changed, against the tolerance in `shots.json` (GPUs are not bit-exact), and a side-by-side sheet in
   `tmp/shots/compare/sheet.png`.
@@ -263,6 +264,12 @@ yet built.
   `?state=end-sunk` picks one, `?clean` hides the list (for pictures), `?seed=` picks the river the strip shows; on an
   end state the card shows 1.1 s after the page, its stamps settle 0.75 s after that, and its postcards' postmarks
   land 1.25 s after it shows, 0.35 s apart. The smoke test opens it.
+- **`dev/music.html`** renders the music (`src/audio/score.ts` played by `src/audio/music.ts`) into an
+  `OfflineAudioContext`, its timer run every 0.1 s of the render by suspending it as the page's runs, and reads the
+  samples: every section heard in every bar and never clipped, busy the brightest and night the darkest, a change of
+  section waiting for the bar's line, silence 3 s after the music is told to stop, each sting on a beat and then
+  silence, two renders alike, and the phone's voice cap. A table of peaks, levels, brightness and notes, and a button
+  to play each render, for whoever has speakers. The smoke test opens it and counts its 17 passed checks (about 3 s).
 - **Scenarios** (`src/sim/scenarios/index.ts`) are named, hand-made starting situations: a place on the river, a
   raft layout (rows of piece letters, bow first: `L` log, `B` barrel, `D` plank deck, `I` iron-banded log, `.` none),
   optional ballast, fittings (a mast may start struck and an anchor dropped) and where the bear stands. Most start at the top of the seed's generated river; `bend` and `narrows` are places on

@@ -24,6 +24,8 @@ export interface Volumes {
   effects: number;
   /** Menu clicks. */
   ui: number;
+  /** The music (src/audio/music.ts). */
+  music: number;
 }
 
 export interface Settings {
@@ -35,6 +37,10 @@ export interface Settings {
   pad: PadBindings;
   /** The line under the river strip that says what the controls do now. */
   hints: boolean;
+  /** The camera's shake and the hit-stop (src/game/juice.ts); a system asking for reduced motion turns them off too. */
+  shake: boolean;
+  /** The rumble on knocks and catches: a gamepad's, or a phone's buzz (src/game/haptics.ts). */
+  vibration: boolean;
 }
 
 export interface Records {
@@ -83,11 +89,13 @@ export function defaultSave(): SaveData {
     version: SAVE_VERSION,
     settings: {
       quality: 'auto',
-      volume: { master: 0.8, water: 0.8, effects: 0.9, ui: 0.7 },
+      volume: { master: 0.8, water: 0.8, effects: 0.9, ui: 0.7, music: 0.5 },
       muted: false,
       keys: copyKeys(DEFAULT_KEYS),
       pad: { ...DEFAULT_PAD },
       hints: true,
+      shake: true,
+      vibration: true,
     },
     records: { bestDistance: 0, bestHaul: 0, runs: 0, finished: 0 },
     stamps: 0,
@@ -137,9 +145,12 @@ export function migrate(raw: unknown): SaveData {
     water: num(v.water, o.volume.water, 0, 1),
     effects: num(v.effects, o.volume.effects, 0, 1),
     ui: num(v.ui, o.volume.ui, 0, 1),
+    music: num(v.music, o.volume.music, 0, 1),
   };
   o.muted = bool(s.muted, o.muted);
   o.hints = bool(s.hints, o.hints);
+  o.shake = bool(s.shake, o.shake);
+  o.vibration = bool(s.vibration, o.vibration);
   if (isObject(s.keys)) {
     const keys = s.keys;
     for (const a of ACTIONS) {
