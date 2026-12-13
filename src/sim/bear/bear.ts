@@ -183,7 +183,7 @@ export class Bear {
   edge: Ledge | null = null;
   climb: { clip: 'Climb_Low' | 'Climb_High'; rise: number; sx: number; sy: number; sz: number } | null = null;
   /** The usable it is stepping to or working, and where it stepped from (in the usable's body's frame). */
-  station: { usable: Usable; fx: number; fy: number; fz: number } | null = null;
+  station: { usable: Usable; fx: number; fy: number; fz: number; acted: boolean } | null = null;
   /** The usable Use reaches now (worked out when Use is pressed). */
   target: Usable | null = null;
   /** In water (swimming or wading): the water at its feet. */
@@ -1117,7 +1117,7 @@ export class Bear {
       const u = this.station.usable;
       const p = usablePoint(u, { x: 0, y: 0, z: 0 });
       const sweep = u.name === 'tiller' ? Math.max(-1, Math.min(1, this.w.raft.tiller.swing / TILLER.swing)) : 0;
-      station = { name: u.name, x: p.x, y: p.y, z: p.z, sweep };
+      station = { name: u.name, x: p.x, y: p.y, z: p.z, sweep, status: u.status?.() ?? null };
     }
     let phase = this.phase;
     if (phase === null) {
@@ -1185,6 +1185,9 @@ export class Bear {
       atTiller: this.atTiller,
       nearTiller: onRaft && Math.sqrt(gx * gx + gz * gz) <= TILLER.reachToUse,
       nearUsable: near ? near.name : null,
+      nearStatus: near?.status?.() ?? null,
+      station: this.state === 'station' && this.station ? this.station.usable.name : null,
+      stationStatus: this.state === 'station' && this.station ? this.station.usable.status?.() ?? null : null,
       carry: this.carry,
       carrying: this.item ? { kind: this.item.ref.kind, id: this.item.ref.id } : null,
       canClimb: this.state === 'swim' && this.climbable !== null,
@@ -1206,6 +1209,7 @@ export class Bear {
     if (this.edge) h.nums([this.edge.x, this.edge.y, this.edge.z, this.edge.yaw]);
     if (this.forced) h.nums([this.forced.x, this.forced.z, this.forced.time]);
     if (this.stunned) h.nums([this.stunned.down ? 1 : 0, this.stunned.airborne ? 1 : 0, this.stunned.t]);
+    if (this.station) h.str(this.station.usable.name).num(this.station.acted ? 1 : 0);
   }
 
   dispose(): void {

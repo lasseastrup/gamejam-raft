@@ -249,6 +249,11 @@ export class Post {
     return this.boons.includes('tar') ? BOON.damage : 1;
   }
 
+  /** Tailwind: how much harder the sails pull. */
+  get sail(): number {
+    return this.boons.includes('tailwind') ? BOON.sail : 1;
+  }
+
   /** Lucky Current: more driftwood ahead (the sim sets it afloat). */
   get lucky(): boolean {
     return this.boons.includes('lucky');
@@ -529,7 +534,10 @@ export class Post {
       const offers = offerContracts(new Rng(this.seed, `post:board:${landing}`), this.docks, this.names, sec.s1, landing + 1,
         this.stretches, count, landing + 1, this.contracts.length);
       this.contracts.push(...offers);
-      const pool = BOONS.filter((b) => !b.needs && (!b.unlock || this.unlocks.has(b.unlock)) && !this.boons.includes(b.id)).map((b) => b.id);
+      // Tailwind only once the raft has a sail for it to fill.
+      const sail = this.host.raft.fittings.some((f) => f.kind === 'mast');
+      const pool = BOONS.filter((b) => (!b.needs || (b.needs === 'sail' && sail)) && (!b.unlock || this.unlocks.has(b.unlock)) && !this.boons.includes(b.id))
+        .map((b) => b.id);
       const boons = new Rng(this.seed, `post:boons:${landing}`).shuffle(pool).slice(0, BOON_CHOICES);
       desk = { landing, contracts: offers.map((c) => c.id), shop: stockShop(new Rng(this.seed, `post:shop:${landing}`), this.unlocks), boons, boonPicked: null };
       this.desks.push(desk);

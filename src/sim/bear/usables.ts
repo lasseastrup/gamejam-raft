@@ -1,6 +1,7 @@
 // Things the bear uses with Use: each has a point in some body's frame (or the world), a reach, and what using it
-// does. A station (the tiller) takes the bear: it steps to the point and works it until Use or Jump lets go. The
-// slipway's lever acts once: it launches the raft. The mooring posts plug in here as they come.
+// does. A station takes the bear: it steps to the point and works it. At the tiller it stays until Use or Jump lets
+// go; at a station with a job (the mast, the anchor: raft/rig.ts) it does the job once it gets there, works at it a
+// moment and steps off by itself. The slipway's lever and the mooring posts act once.
 import type { RigidBody } from '../physics/rapier.ts';
 import type { Raft } from '../raft/raft.ts';
 import { SLIPWAY } from '../rules/build.ts';
@@ -20,10 +21,17 @@ export interface Usable {
   station: boolean;
   /** The yaw the bear faces at a station, in the body's frame. */
   facing?: number;
-  /** For a usable that is not a station: what Use does. */
+  /**
+   * A station with a job: s the bear works at it once it gets to its point, before it steps off by itself. Without
+   * it the station holds the bear until it lets go (the tiller).
+   */
+  work?: number;
+  /** What Use does: at once for a usable that is not a station; for a station with a job, when the bear gets there. */
   act?(): void;
-  /** Whether it can be used now. */
+  /** Whether it can be used now: a station that stops being ready (it broke, or went with its cell) lets go of the bear. */
   ready?(): boolean;
+  /** Its state in a word, for the HUD and bots: a sail 'set' or 'struck', an anchor 'up', 'down' or 'dragging'. */
+  status?(): string;
 }
 
 /** The tiller: the bear steps to its grip and the stick works the oar (raft/tiller.ts), facing the bow. */

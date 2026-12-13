@@ -56,7 +56,7 @@ export const COINS = { start: 20 } as const;
  */
 export const SHOP = {
   slots: 4,
-  prices: { log: 8, barrel: 12, deck: 6, net: 10, bumper: 10, lantern: 8 } as Readonly<Record<string, number>>,
+  prices: { log: 8, barrel: 12, deck: 6, net: 10, bumper: 10, lantern: 8, anchor: 20, mast: 25, iron: 16 } as Readonly<Record<string, number>>,
   pool: [['log', 3], ['deck', 2], ['net', 2]] as readonly (readonly [BuildPiece, number])[],
 } as const;
 
@@ -66,7 +66,7 @@ export interface BoonSpec {
   id: BoonId;
   name: string;
   line: string;
-  /** Offered only once something it works on exists ('sail': no raft has a sail before M5). */
+  /** Offered only once something it works on is aboard ('sail': a mast on the raft). */
   needs?: 'sail';
   /** Offered only with this unlock. */
   unlock?: string;
@@ -102,23 +102,30 @@ export interface UnlockSpec {
 
 /**
  * What stamps buy at the post office (§7, 10–60 stamps each), passed to a run as SimOptions.unlocks. `purse` adds
- * PURSE coins, `pile` adds PILE to the slipway's starter pile, `board` puts one more contract on every board.
+ * PURSE coins, `pile` adds PILE to the slipway's starter pile, `board` puts one more contract on every board; the
+ * workshops add pieces to the landing shops (SHOP_UNLOCKS).
  */
 export const UNLOCKS: readonly UnlockSpec[] = [
   { id: 'purse', name: 'Piggy Bank', line: 'Start every run with 10 more coins.', cost: 10 },
   { id: 'board', name: 'Busy Board', line: 'One more contract on every board.', cost: 15 },
   { id: 'cooper', name: 'Cooper', line: 'Barrels in the landing shops.', cost: 20 },
+  { id: 'chandler', name: 'Chandler', line: 'Anchors in the landing shops.', cost: 25 },
   { id: 'pile', name: 'Big Pile', line: 'Two more logs and a barrel on the starter pile.', cost: 30 },
+  { id: 'sailmaker', name: 'Sailmaker', line: 'Masts and sails in the landing shops.', cost: 35 },
   { id: 'smithy', name: 'Smithy', line: 'Bumpers and lanterns in the landing shops.', cost: 40 },
+  { id: 'ironworks', name: 'Ironworks', line: 'Iron-banded logs in the landing shops.', cost: 50 },
   { id: 'otter', name: 'Otter Lore', line: 'New boons: Double Lash and Lucky Current.', cost: 60 },
 ];
 
 export const PURSE = 10;
 export const PILE: readonly BuildPiece[] = ['log', 'log', 'barrel'];
-/** What the cooper and the smithy add to the shop's pool, by weight. */
+/** What the workshops (the cooper, the chandler, the sailmaker, the smithy, the ironworks) add to the shop's pool, by weight. */
 export const SHOP_UNLOCKS: Readonly<Record<string, readonly (readonly [BuildPiece, number])[]>> = {
   cooper: [['barrel', 2]],
+  chandler: [['anchor', 1]],
+  sailmaker: [['mast', 1]],
   smithy: [['bumper', 1], ['lantern', 1]],
+  ironworks: [['iron', 2]],
 };
 
 /** The bears the post is for, by the docks they live at (drawn per river from the seed). */

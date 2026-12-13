@@ -127,6 +127,8 @@ body.on-title .hud { visibility: hidden; }
   font-size: 14px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 .hud-label .of { opacity: 0.7; font-weight: 600; }
+/* The sail's state or the anchor's beside the speed (ui/hud.ts rigWord), in the wind's soft green. */
+.hud-rig { color: #b6ecc4; font-weight: 600; }
 /* The wind beside the speed (ui/weather.ts): an arrow the way it blows on the screen, green when it helps the raft
    along and amber when it holds it back; hidden in a calm. */
 .hud-wind {
