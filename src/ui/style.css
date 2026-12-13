@@ -168,8 +168,12 @@ body.menu-open .hud-hint { visibility: hidden; }
 .hud-toast.out { opacity: 0; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-6px) scale(0.96); } }
 @media (prefers-reduced-motion: reduce) { .hud-toast { animation: none; transition: none; } }
-/* A narrow screen's hint can sit lower (under the run's ledger) and wrap to three lines: the notes go below that. */
-@media (max-width: 560px) { .hud-toasts { top: calc(216px + var(--safe-t)); } }
+/* A narrow screen's hint can sit lower (under the run's ledger) and wrap to three lines: the notes go below that, and
+   a long one wraps rather than run off a small phone's edges. */
+@media (max-width: 560px) {
+  .hud-toasts { top: calc(216px + var(--safe-t)); left: 12px; right: 12px; transform: none; }
+  .hud-toast { white-space: normal; text-align: center; border-radius: 16px; }
+}
 .hud-debug {
   position: absolute; left: calc(10px + var(--safe-l)); bottom: calc(10px + var(--safe-b)); margin: 0; padding: 8px 10px;
   font: 11px/1.4 ui-monospace, Consolas, monospace; color: var(--cream); background: rgba(0, 0, 0, 0.55); border-radius: 8px;
