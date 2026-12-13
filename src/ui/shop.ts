@@ -2,7 +2,8 @@
 // built into the raft where it does most good (sim/post/shop.ts bestSlot); pressing a row is a pick the sim makes.
 import { CHOICE } from '../sim/input.ts';
 import type { Offers } from '../sim/post/post.ts';
-import { choiceRow, section } from './board.ts';
+import { ICONS, pieceIcon } from './art.ts';
+import { chip, choiceRow, section } from './board.ts';
 
 const PIECE_NOTES: Record<string, string> = {
   log: 'a float cell: more buoyancy, more raft',
@@ -15,16 +16,21 @@ const PIECE_NOTES: Record<string, string> = {
 
 export function renderShop(parent: HTMLElement, offers: Offers, coins: number, choose: (code: number) => void): void {
   if (!offers.shop) return;
-  const box = section(parent, 'Shop', `${coins} coins to spend. What you buy is built into the raft.`);
+  const box = section(parent, 'Shop', `${coins} coins to spend. What you buy is built into the raft.`, ICONS.coin);
   offers.shop.forEach((item, i) => {
     const name = item.piece[0].toUpperCase() + item.piece.slice(1);
-    const row = choiceRow(`shop:${i}`, name, PIECE_NOTES[item.piece] ?? '', item.sold ? '<em>bought</em>' : `<span class="run-pay">${item.price}¢</span>`,
-      () => choose(CHOICE.SHOP + i));
-    if (item.sold || item.price > coins) {
-      row.classList.add('off');
+    const row = choiceRow(`shop:${i}`, name, PIECE_NOTES[item.piece] ?? '', item.sold ? chip('bought') : `<span class="run-pay">${item.price}¢</span>`,
+      () => choose(CHOICE.SHOP + i), pieceIcon(item.piece));
+    // The coin rings once the purchase shows in the snapshot, not on the press: the sim may refuse it (screens.ts answer()).
+    row.dataset.sound = 'none';
+    if (item.sold) {
+      row.classList.add('chosen', 'off');
       row.disabled = true;
+    } else if (item.price > coins) {
+      // Too dear: faded, but pressable, so the sim can say why.
+      row.classList.add('off');
+      row.setAttribute('aria-disabled', 'true');
     }
-    if (item.sold) row.classList.add('chosen');
     box.append(row);
   });
 }

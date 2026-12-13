@@ -12,6 +12,7 @@ import type { Loading } from '../ui/loading.ts';
 import { painted } from '../ui/loading.ts';
 import { MenuNav } from '../ui/nav.ts';
 import { RunScreens } from '../ui/screens.ts';
+import { StampBook } from '../ui/stampbook.ts';
 import { bankRun, ownedUnlocks } from '../ui/stamps.ts';
 import { summaryBlock } from '../ui/summary.ts';
 import { keycap, SettingsScreen } from '../ui/settings.ts';
@@ -24,6 +25,9 @@ import type { Params } from './params.ts';
 import type { SaveData, SaveStore } from './save.ts';
 
 export type Scene = 'loading' | 'title' | 'play' | 'paused' | 'ended';
+
+/** When the run's stamps land on the postcard after it shows (the badge's pop in style.css lands then too). */
+const STAMPS_LAND_MS = 560;
 
 /** How loud the water and the effects are in each scene, against their volumes. */
 const DUCK: Record<Scene, { water: number; effects: number }> = {
@@ -51,6 +55,8 @@ export class App {
   readonly nav: MenuNav;
   readonly title: TitleScreen;
   readonly settings: SettingsScreen;
+  /** The stamps and the unlocks they buy, between runs (off the title and the postcard). */
+  readonly stampBook: StampBook;
   /** The run's boards (contracts, the landing's counter) and the ledger in the corner. */
   readonly runScreens: RunScreens;
   /** A tool used window.__game: the run is not the player's (no records, no pausing when the tab hides). */
@@ -88,11 +94,14 @@ export class App {
       play: (seed) => void this.play(seed),
       rolled: (seed) => void this.rebuild(seed).then(() => this.title.markRolled(seed)),
       settings: () => this.settings.openOn(),
+      stamps: () => this.stampBook.show(),
       install: () => void install(),
     });
     this.settings = new SettingsScreen(o.ui, { save: this.save, nav: this.nav, input: this.input, tiers: o.tiers, installHelp: installHelp() });
+    this.stampBook = new StampBook(o.ui, { save: this.save, nav: this.nav, sound: (s) => this.audio.play(`ui.${s}`) });
     this.runScreens = new RunScreens(o.ui, this.nav);
     this.runScreens.onChoose = (code) => this.game.choose(code);
+    this.runScreens.onSound = (s) => this.audio.play(`ui.${s}`);
 
     this.hud.actions = {
       resume: () => this.resume(),
@@ -107,11 +116,15 @@ export class App {
       mute: () => this.toggleMute(),
     };
     this.hud.endNote = () => this.note;
-    // The run's summary on the postcard; on the player's own run, with the unlocks its stamps may buy.
+    // The run's summary on the postcard; on the player's own run, with its stamps (they land with a coin's ring, after
+    // the end's tune has had its moment) and the way to the stamp book.
     this.hud.endExtra = () => {
       const sim = this.game.sim;
       if (!sim) return null;
-      return summaryBlock(sim.summary(), this.playersRun() ? this.save : null, () => this.audio.play('ui.stamp'));
+      const mine = this.playersRun();
+      const run = sim.summary();
+      if (mine && run.stamps.total > 0) window.setTimeout(() => this.audio.play('ui.coin'), STAMPS_LAND_MS);
+      return summaryBlock(run, mine ? this.save : null, mine ? () => this.stampBook.show() : null);
     };
     this.hud.glyph = (a) => keycap(this.input.device, a, this.input.keys, this.input.pad, this.settings.keyLayout);
     this.input.onPause = () => this.togglePause();
@@ -138,7 +151,11 @@ export class App {
       // A phone call or another app: the run waits on the pause card instead of carrying on unseen.
       if (document.hidden && this.scene === 'play' && this.playersRun()) this.togglePause();
     });
-    this.game.onTick = (sim, snap) => this.cues.tick(sim, snap);
+    this.game.onTick = (sim, snap) => {
+      this.cues.tick(sim, snap);
+      // A press on a board hears what came of it once the sim has had it (the coin only for a purchase made).
+      this.runScreens.answer(this.game.sentChoice, snap.post, sim.events);
+    };
     this.game.onFrame = (dt) => this.frame(dt);
   }
 
@@ -155,6 +172,7 @@ export class App {
     if (this.toolTouched) return;
     this.toolTouched = true;
     if (this.settings.open) this.settings.close();
+    if (this.stampBook.open) this.stampBook.close();
     if (this.title.open) this.title.hide();
     this.game.idle = false;
   }
@@ -182,6 +200,7 @@ export class App {
     this.game.pauseMenu = false;
     this.hud.setPaused(false, false);
     if (this.settings.open) this.settings.close();
+    if (this.stampBook.open) this.stampBook.close();
     await this.rebuild(seed);
     this.go();
   }
@@ -193,6 +212,7 @@ export class App {
     this.game.pauseMenu = false;
     this.hud.setPaused(false, false);
     if (this.settings.open) this.settings.close();
+    if (this.stampBook.open) this.stampBook.close();
     this.game.idle = true;
     await this.rebuild(seed);
     this.title.show(seed, this.recordsLine(), this.seedFixed);
@@ -277,10 +297,9 @@ export class App {
   private recordEnd(sim: Sim): void {
     this.note = { newBest: false };
     if (!this.playersRun()) return;
-    // The records and the run's stamps (ui/stamps.ts), before the postcard shows them.
+    // The records and the run's stamps (ui/stamps.ts), before the postcard shows them (and rings them in).
     const hadRuns = this.save.data.records.runs > 0;
     const best = bankRun(this.save, sim.summary());
-    if (sim.summary().stamps.total > 0) this.audio.play('ui.coin');
     this.note = { newBest: best && hadRuns };
   }
 
@@ -294,6 +313,7 @@ export class App {
     this.input.keys = s.keys;
     this.input.pad = s.pad;
     this.hud.refreshHint();
+    this.title.setStamps(data.stamps);
   }
 
   private toggleMute(): void {

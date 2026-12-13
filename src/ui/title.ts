@@ -1,6 +1,7 @@
 // The title screen (docs/LOOK.md §9): the game's stamp over the river the next run will float down, Play, the
-// river's number (type one, or roll the dice for another), Settings, and Install where the browser offers it. The
-// world behind it is the real run at its first tick, the water moving and the sim paused until Play.
+// river's number (type one, or roll the dice for another), the stamp book and Settings side by side, and Install where
+// the browser offers it. The world behind it is the real run at its first tick, the water moving and the sim paused
+// until Play.
 import { BEAR, ICONS } from './art.ts';
 import { iconButton, textButton } from './hud.ts';
 import type { MenuNav, Screen } from './nav.ts';
@@ -10,6 +11,8 @@ export interface TitleActions {
   /** A new river number was rolled: the world behind may follow it. */
   rolled(seed: number): void;
   settings(): void;
+  /** The stamp book: the stamps and the unlocks they buy. */
+  stamps(): void;
   install(): void;
 }
 
@@ -28,6 +31,7 @@ export class TitleScreen {
   private readonly installButton: HTMLButtonElement;
   private readonly records: HTMLParagraphElement;
   private readonly playButton: HTMLButtonElement;
+  private readonly stampCount: HTMLSpanElement;
   /** The last number the dice or the game put in the field. */
   private rolledSeed = -1;
 
@@ -73,7 +77,15 @@ export class TitleScreen {
     row.append(label, this.seedInput, dice);
     this.installButton = textButton('btn', ICONS.screen, 'Install', () => this.actions.install());
     this.installButton.hidden = true;
-    menu.append(this.playButton, row, textButton('btn', ICONS.gear, 'Settings', () => this.actions.settings()), this.installButton);
+    // The stamp book and Settings share a row, so the menu keeps its height on a phone on its side.
+    const pair = document.createElement('div');
+    pair.className = 'menu-pair';
+    const stamps = textButton('btn', ICONS.stamp, 'Stamps', () => this.actions.stamps());
+    this.stampCount = document.createElement('span');
+    this.stampCount.className = 'count';
+    stamps.append(this.stampCount);
+    pair.append(stamps, textButton('btn', ICONS.gear, 'Settings', () => this.actions.settings()));
+    menu.append(this.playButton, row, pair, this.installButton);
     this.records = document.createElement('p');
     this.records.className = 'records';
     bottom.append(menu, this.records);
@@ -101,6 +113,11 @@ export class TitleScreen {
     this.screen.root.hidden = true;
     document.body.classList.remove('on-title');
     this.nav.close(this.screen);
+  }
+
+  /** The stamps to spend, on the stamp book's button (none shown at nought). */
+  setStamps(n: number): void {
+    this.stampCount.textContent = n > 0 ? String(n) : '';
   }
 
   setSeed(seed: number): void {
