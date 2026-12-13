@@ -15,6 +15,7 @@ import { Sim } from '../sim.ts';
 import { aimAtBasket } from './aim.ts';
 import { inBasket } from './post.ts';
 import type { ShopItem } from './shop.ts';
+import { postcardsFor } from './stamps.ts';
 
 beforeAll(async () => {
   await initPhysics();
@@ -247,6 +248,37 @@ describe('the new packages in the weather', () => {
         expect(c.condition).toBe(1);
       }
     }
+    sim.dispose();
+  });
+});
+
+describe('postcards for the new packages', () => {
+  it('come for a crate with any of its chickens in it and for fish a bit off, as for a stove, but not a sagged parcel', () => {
+    const line = (recipient: string, kind: string, condition: number) =>
+      ({ contract: 0, kind, recipient, how: 'dock' as const, condition, paid: 10, s: 10 });
+    const cards = postcardsFor({
+      deliveries: [
+        // One chicken of four still in its crate: the crate's condition is the share in it.
+        line('Mr Fennel', 'live', 1 / LIVE.chickens),
+        // Fish worth less by now arrives whole: what it lost is pay.
+        line('Mrs Heather', 'perishable', 1),
+        line('Old Burdock', 'heavy', 1),
+        // Sagged in the rain.
+        line('Granny Bramble', 'parcel', 0.8),
+      ],
+    });
+    expect(cards).toEqual(['Mr Fennel', 'Mrs Heather', 'Old Burdock']);
+  });
+
+  it('come for a stove heaved up onto its dock', async () => {
+    const sim = await stoveInPaws('heavy-moor');
+    const dock = sim.observe().post.docks[sim.observe().post.contracts[0].dock];
+    face(sim, dock.x, dock.z);
+    tap(sim, BTN.GRAB);
+    steps(sim, 5);
+    const run = sim.summary();
+    expect(run.deliveries.length).toBe(1);
+    expect(run.postcards).toEqual([run.deliveries[0].recipient]);
     sim.dispose();
   });
 });

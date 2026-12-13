@@ -142,11 +142,14 @@ export const STAMPS = { delivery: 1, basket: 1, stretch: 2, harbour: 5 } as cons
  * Postcards (§7). Each recipient tells a story over a few cards (src/ui/stories.ts), sent one at a time: a run that
  * delivers a recipient a package at least `condition` whole earns that recipient's next card, and no more than
  * `perRecipient` a run however many packages they got. Whole, because a card is a thank-you and careful carrying is
- * the game (today every delivery is whole: a broken or ruined package fails its contract). One a run, so a story
- * unfolds over several visits to that cabin rather than on one lucky river, and a run that reaches many cabins hears
- * from many bears. Stamps are paid even for a failed run; so are cards.
+ * the game: a broken or ruined package fails its contract, and a parcel the rain sagged or letters it half soaked (a
+ * net keeps them dry) pay less and earn no card. A crate of chickens counts as whole with `chickens` of them in it:
+ * its condition is the share still in it, and its recipient is glad of the hens that came. Fish or honey a bit off is
+ * whole too: what it loses is pay, not condition. One a run, so a story unfolds over several visits to that cabin
+ * rather than on one lucky river, and a run that reaches many cabins hears from many bears. Stamps are paid even for a
+ * failed run; so are cards.
  */
-export const POSTCARDS = { condition: 1, perRecipient: 1 } as const;
+export const POSTCARDS = { condition: 1, perRecipient: 1, chickens: 1 } as const;
 
 export interface UnlockSpec {
   id: string;

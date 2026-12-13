@@ -1,6 +1,7 @@
 // What a run comes to (docs/GAME-DESIGN.md §7): its summary, the stamps it pays and the recipients who write back
 // (pure functions of the summary, so the page and the tools count the same) and the unlocks stamps buy, which a run
 // takes as SimOptions.unlocks.
+import { LIVE } from '../rules/cargo.ts';
 import { BOON, POSTCARDS, STAMPS, UNLOCKS } from '../rules/post.ts';
 import type { Section } from './map.ts';
 
@@ -80,14 +81,17 @@ export function stampsFor(
 }
 
 /**
- * The postcards a run earns (POSTCARDS): one for each recipient it delivered a package to at least POSTCARDS.condition
- * whole, up to POSTCARDS.perRecipient a recipient, in the order the summary lists the deliveries.
+ * The postcards a run earns (POSTCARDS): one for each recipient it delivered a package to whole (at least
+ * POSTCARDS.condition, or a crate with POSTCARDS.chickens of its chickens in it), up to POSTCARDS.perRecipient a
+ * recipient, in the order the summary lists the deliveries.
  */
 export function postcardsFor(run: Pick<RunSummary, 'deliveries'>): string[] {
   const out: string[] = [];
   const count = new Map<string, number>();
   for (const d of run.deliveries) {
-    if (d.condition < POSTCARDS.condition) continue;
+    // A crate's condition is the share of its chickens still in it (post.ts shareOf).
+    const whole = d.kind === 'live' ? POSTCARDS.chickens / LIVE.chickens : POSTCARDS.condition;
+    if (d.condition < whole) continue;
     const n = count.get(d.recipient) ?? 0;
     if (n >= POSTCARDS.perRecipient) continue;
     count.set(d.recipient, n + 1);

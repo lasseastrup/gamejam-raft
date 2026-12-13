@@ -532,8 +532,10 @@ teaching her snail to carry letters. A few stories cross, and each reads on its 
 (`POSTCARDS` in `src/sim/rules/post.ts`, reported by the sim as `RunSummary.postcards`): **a run that brings a recipient
 a package whole earns that recipient's next card, one card a recipient a run** however many packages they got, and a
 sunk run keeps its cards as it keeps its stamps. Whole, because a card is a thank-you and careful carrying is the game
-(today a package is whole or broken, and a broken or ruined one fails its contract, so every delivery is whole; the rule
-is ready for packages that arrive part-damaged). One a run, so a story unfolds over several visits to that cabin rather
+(a broken or ruined package fails its contract, and a parcel the rain sagged or letters it half soaked pay less and
+earn no card). A crate of chickens counts as whole with any of its chickens in it (`POSTCARDS.chickens`: its condition
+is the share still in it, and its recipient is glad of the hens that came), and fish or honey a bit off is whole too:
+what it loses is pay, not condition. One a run, so a story unfolds over several visits to that cabin rather
 than on one lucky river, and a run that reaches many cabins hears from many bears: with a few deliveries a run, a story
 is told over the 3 to 5 runs that reach its cabin, and the whole collection over a few dozen runs. The end card shows
 each new card (the words, who wrote it and from where, their stamp with a postmark struck over it, which card of how

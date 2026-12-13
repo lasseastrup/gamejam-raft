@@ -581,17 +581,19 @@ once, so only one still aboard and deliverable keeps a run there, and casting of
 draws each package as what it is (an express one in a red ribbon, a crate with a head for each chicken in it) and
 loose chickens as small white birds that peck, hop and flap; a package is one mesh, its paints texels of a palette
 texture, so cargo costs fewer draw calls (the emulated phone: 140 draws and 210 k triangles with every new package
-aboard). Five scenarios (`heavy-moor`, `perishable`, `chickens`, `express-late`, `menagerie`), 30 tests, two gallery
+aboard). Five scenarios (`heavy-moor`, `perishable`, `chickens`, `express-late`, `menagerie`), 32 tests, two gallery
 shots (37 in all, with the night's and the weather's). The boards, the ledger and the summary name each package as its
 contract does ("A stove for Old Burdock", honey, chickens), with a line icon for each kind (a weight, a fish, a hen);
-the ledger adds a perishable's worth now and an express package's metres left ("due in 340 m"), and a landing's board
-strikes a spoiling perishable's pay through (`src/ui/packages.ts`). Over 100 rivers with every bot (five stretches,
-before the weather was in): the courier reaches the harbour on 81 % (stuck 6, wrecked 12, one timeout), near the
-helmsman's 85 %, with 4.8 deliveries a run (3.5 into the basket), 197 coins and 21 stamps; the idle bot sinks within
-stretch 2 on 99 %; the river invariants hold. The courier stands above its band, as it did on three stretches: the
-300-river balance settles it. With the weather merged in, rain soaks only letters and parcels (a stove, fish, honey
-and a crate of chickens shrug it off, as a test checks), and the wind pushes on a package by its size: a 50 kg stove
-afloat shows it little, and sinks.
+the ledger adds a perishable's worth now and an express package's metres left ("due in 340 m"), a landing's board
+strikes a spoiling perishable's pay through, and the summary says how many chickens a crate brought ("3 of 4
+chickens"; `src/ui/packages.ts`). Over 100 rivers with every bot (five stretches, before the weather was in): the
+courier reaches the harbour on 81 % (stuck 6, wrecked 12, one timeout), near the helmsman's 85 %, with 4.8 deliveries
+a run (3.5 into the basket), 197 coins and 21 stamps; the idle bot sinks within stretch 2 on 99 %; the river
+invariants hold. The courier stands above its band, as it did on three stretches: the 300-river balance settles it.
+With the weather merged in, rain soaks only letters and parcels (a stove, fish, honey and a crate of chickens shrug it
+off, as a test checks), and the wind pushes on a package by its size: a 50 kg stove afloat shows it little, and sinks.
+With the postcards merged in, a crate of chickens delivered with any of them in it earns its recipient's card
+(`POSTCARDS.chickens`; its condition is the share caught), and so does fish a bit off, whose loss is pay.
 
 ### M6: Polish
 

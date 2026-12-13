@@ -3,7 +3,7 @@
 // far they have left. Kept in one place so that the boards (board.ts), the ledger (screens.ts) and the summary
 // (summary.ts) say it the same way.
 import type { Contract } from '../sim/post/contracts.ts';
-import { ITEMS, type PackageKind } from '../sim/rules/cargo.ts';
+import { ITEMS, LIVE, type PackageKind } from '../sim/rules/cargo.ts';
 
 const NOTES: Record<PackageKind, string> = {
   letters: 'ruined if wet',
@@ -44,4 +44,13 @@ export function underWay(c: Pick<Contract, 'kind' | 'worth' | 'express' | 'due'>
     parts.push(left > 0 ? `due in ${left}\u00a0m` : 'late');
   }
   return parts.join(' · ');
+}
+
+/**
+ * How a delivery arrived, for the summary: nothing when whole, "80 % whole" when not, and for a crate of chickens how
+ * many of them were in it (its condition is that share).
+ */
+export function arrivedNote(kind: string, condition: number): string {
+  if (condition >= 1) return '';
+  return kind === 'live' ? `${Math.round(condition * LIVE.chickens)} of ${LIVE.chickens} chickens` : `${Math.round(condition * 100)} % whole`;
 }

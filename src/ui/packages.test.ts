@@ -1,7 +1,7 @@
 // What the screens say of packages: their names from the sim's ITEMS, express and perishable worth.
 import { describe, expect, it } from 'vitest';
 import { ITEMS, type PackageKind } from '../sim/rules/cargo.ts';
-import { packageName, packageNote, payHtml, underWay } from './packages.ts';
+import { arrivedNote, packageName, packageNote, payHtml, underWay } from './packages.ts';
 
 describe('package words', () => {
   it('names every kind and item as its contract does, capitalised', () => {
@@ -26,5 +26,11 @@ describe('package words', () => {
     expect(payHtml({ pay: 25, worth: 25 })).toBe('25¢');
     expect(payHtml({ pay: 25, worth: 19 })).toBe('<s>25¢</s> 19¢');
     expect(underWay({ kind: 'perishable', worth: 19, express: false, due: -1 }, 0)).toBe('19¢');
+  });
+
+  it('says how a delivery arrived: whole says nothing, a crate how many chickens were in it', () => {
+    expect(arrivedNote('parcel', 1)).toBe('');
+    expect(arrivedNote('parcel', 0.8)).toBe('80 % whole');
+    expect(arrivedNote('live', 0.75)).toBe('3 of 4 chickens');
   });
 });

@@ -6,7 +6,7 @@
 import type { SaveStore } from '../game/save.ts';
 import type { RunSummary } from '../sim/post/stamps.ts';
 import { BEAR, ICONS, kindIcon, MARKS } from './art.ts';
-import { packageName } from './packages.ts';
+import { arrivedNote, packageName } from './packages.ts';
 import { type EarnedCard, postcardHtml } from './postcards.ts';
 import { unlockOffers } from './stamps.ts';
 import { storyOf } from './stories.ts';
@@ -141,7 +141,8 @@ function deliveries(run: RunSummary): HTMLDivElement {
   el.className = 'run-lines';
   const rows: string[] = [];
   for (const d of run.deliveries) {
-    const cond = d.condition < 1 ? ` · ${Math.round(d.condition * 100)} % whole` : '';
+    const note = arrivedNote(d.kind, d.condition);
+    const cond = note ? ` · ${note}` : '';
     rows.push(`<div class="run-line">${kindIcon(d.kind)}<span class="run-line-main"><b>${packageName(d.kind, d.item)} to ${d.recipient}</b>` +
       `<small>${d.how === 'basket' ? 'in the basket' : 'on the dock'}${cond}</small></span><span class="run-pay">${d.paid}¢</span></div>`);
   }
