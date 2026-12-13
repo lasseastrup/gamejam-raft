@@ -26,6 +26,8 @@
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
+  /* The widest a card may be: most of the screen, clear of a notch or a rounded corner at either side. */
+  --card-w: calc(94vw - var(--safe-l) - var(--safe-r));
 }
 
 #ui { font-family: var(--font); }
@@ -169,6 +171,11 @@ body.menu-open .hud-hint { visibility: hidden; }
 }
 .hud-btn svg { width: 22px; height: 22px; }
 .hud-btn:active { transform: scale(0.94); }
+/* A thumb's reach round the small round controls: the hit area grows past what is drawn (to 48 px on a phone, where
+   the HUD's buttons draw at 40), so a press just off the edge still counts. */
+.hud-btn, .seed-row .btn.icon { position: relative; }
+.hud-btn::before, .seed-row .btn.icon::before, .toggle::before { content: ''; position: absolute; inset: -4px; border-radius: inherit; }
+.toggle::before { inset: -7px -4px; }
 .hud-debug {
   position: absolute; left: calc(10px + var(--safe-l)); bottom: calc(10px + var(--safe-b)); margin: 0; padding: 8px 10px;
   font: 11px/1.4 ui-monospace, Consolas, monospace; color: var(--cream); background: rgba(0, 0, 0, 0.55); border-radius: 8px;
@@ -273,7 +280,7 @@ body.menu-open .hud-hint { visibility: hidden; }
 /* ---- Settings --------------------------------------------------------------------------------------------------- */
 
 .settings-card {
-  width: min(94vw, 560px); max-height: calc(100dvh - 32px - var(--safe-t) - var(--safe-b)); box-sizing: border-box;
+  width: min(var(--card-w), 560px); max-height: calc(100dvh - 32px - var(--safe-t) - var(--safe-b)); box-sizing: border-box;
   display: flex; flex-direction: column; padding: 18px 18px 16px; text-align: left;
 }
 .settings-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
@@ -292,7 +299,7 @@ body.menu-open .hud-hint { visibility: hidden; }
 .set-label { flex: 1; font-weight: 700; font-size: 16px; }
 .set-label small { display: block; font-weight: 600; font-size: 12.5px; color: var(--ink-soft); margin-top: 2px; }
 .set-value { width: 3ch; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
-.slider { -webkit-appearance: none; appearance: none; width: min(46vw, 220px); height: 30px; background: transparent; cursor: pointer; margin: 0; }
+.slider { -webkit-appearance: none; appearance: none; width: min(46vw, 220px); height: 44px; background: transparent; cursor: pointer; margin: 0; }
 .slider::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--amber) var(--fill, 50%), rgba(29, 92, 94, 0.18) var(--fill, 50%)); }
 .slider::-moz-range-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--amber) var(--fill, 50%), rgba(29, 92, 94, 0.18) var(--fill, 50%)); }
 .slider::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -8px; border-radius: 50%; background: #fffdf7; box-shadow: 0 2px 0 #b89a66, 0 2px 6px rgba(0, 0, 0, 0.25); }
@@ -420,10 +427,10 @@ body.menu-open .touch { visibility: hidden; }
 
 /* A board: a head with what it is, the clock and the coins; a body that scrolls on its own; Done always in reach. */
 .run-card {
-  width: min(94vw, 480px); max-height: calc(100dvh - 32px - var(--safe-t) - var(--safe-b)); box-sizing: border-box;
+  width: min(var(--card-w), 480px); max-height: calc(100dvh - 32px - var(--safe-t) - var(--safe-b)); box-sizing: border-box;
   display: flex; flex-direction: column; padding: 18px 18px 0; text-align: left;
 }
-.run-card.wide { width: min(94vw, 860px); }
+.run-card.wide { width: min(var(--card-w), 860px); }
 .run-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; flex: none; }
 .run-head h1 { margin: 0; font-size: 26px; line-height: 1.1; text-align: left; }
 .run-head-icon {
@@ -675,7 +682,7 @@ body.on-title .run-ledger, body.menu-open .run-ledger, body.on-title .coin-layer
    * one, so they keep to the bottom whatever else the left side holds.
    */
   .end-card:has(> .run-summary) {
-    display: grid; width: min(94vw, 840px); column-gap: 26px;
+    display: grid; width: min(var(--card-w), 840px); column-gap: 26px;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); grid-template-rows: repeat(6, auto) minmax(0, 1fr) auto auto;
   }
   .end-card:has(> .run-summary) > * { grid-column: 1; }
@@ -690,7 +697,7 @@ body.on-title .run-ledger, body.menu-open .run-ledger, body.on-title .coin-layer
 }
 
 /* The stamp book: the stamps to spend, the next unlock, and every unlock to buy. */
-.stamp-card { width: min(94vw, 520px); padding-bottom: 12px; }
+.stamp-card { width: min(var(--card-w), 520px); padding-bottom: 12px; }
 .stamp-card .run-head { margin-bottom: 10px; }
 .stamp-hero { margin: 2px 0 4px; }
 .stamp-hero .run-stamps-head small { font-size: 12.5px; font-weight: 600; }
