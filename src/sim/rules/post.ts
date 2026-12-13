@@ -10,8 +10,24 @@ import type { BuildPiece } from './pieces.ts';
  */
 export const CLOCK = { start: 7, hour: 70, dusk: 18.5, dark: 20 } as const;
 
-/** The packages contracts are for in M4, and how often each comes up. */
-export const CONTRACT_KINDS: readonly (readonly [PackageKind, number])[] = [['letters', 0.4], ['parcel', 0.4], ['fragile', 0.2]];
+/** The packages contracts are for, and how often each comes up (§6). */
+export const CONTRACT_KINDS: readonly (readonly [PackageKind, number])[] = [
+  ['letters', 0.24], ['parcel', 0.24], ['fragile', 0.14], ['heavy', 0.12], ['perishable', 0.13], ['live', 0.13],
+];
+
+/**
+ * Express (§6): any package, offered so on `share` of contracts, pays `pay` times as much and must arrive before the
+ * next landing: a contract taken at the post office or a landing is due by the end of the stretch that follows it,
+ * and fails `late` once the raft passes that. So it is offered only for that stretch's docks.
+ */
+export const EXPRESS = { share: 0.2, pay: 1.5 } as const;
+
+/**
+ * Perishables (§6, fish and honey): what one pays falls by `perMinute` of its pay a minute on the run's clock from
+ * when it is taken (the post office keeps it cold until the launch), and at nothing it has spoiled and the contract
+ * fails. So it is offered only for the docks of the stretch after the board, where it can still be worth it.
+ */
+export const PERISHABLE = { perMinute: 0.2 } as const;
 
 /**
  * Contracts. The post office's board offers `office` and the bear takes up to `take` of them; each landing's board
@@ -60,19 +76,22 @@ export const SHOP = {
   pool: [['log', 3], ['deck', 2], ['net', 2]] as readonly (readonly [BuildPiece, number])[],
 } as const;
 
-export type BoonId = 'sticky' | 'strong' | 'tar' | 'beaver' | 'tailwind' | 'honey' | 'double' | 'lucky';
+export type BoonId =
+  | 'sticky' | 'strong' | 'tar' | 'beaver' | 'tailwind' | 'honey' | 'double' | 'lucky'
+  | 'basket' | 'eagle' | 'icebox' | 'feather' | 'wax' | 'thrifty' | 'knots' | 'oar' | 'pockets' | 'tip' | 'back'
+  | 'hens' | 'lane' | 'postmark';
 
 export interface BoonSpec {
   id: BoonId;
   name: string;
   line: string;
-  /** Offered only once something it works on exists ('sail': no raft has a sail before M5). */
+  /** Offered only once something it works on exists ('sail': no raft has a sail yet). */
   needs?: 'sail';
   /** Offered only with this unlock. */
   unlock?: string;
 }
 
-/** The boons (§7), one of three picked at each landing. The numbers they change are in BOON. */
+/** The boons (§7), one of three picked at each landing, with the line the counter shows. Their numbers are in BOON. */
 export const BOONS: readonly BoonSpec[] = [
   { id: 'sticky', name: 'Sticky Paws', line: 'Reach 60 % further for packages and pieces.' },
   { id: 'strong', name: 'Strong Arm', line: 'Throws fly 40 % further.' },
@@ -82,10 +101,36 @@ export const BOONS: readonly BoonSpec[] = [
   { id: 'honey', name: 'Honey Rush', line: 'The bear runs 15 % faster.' },
   { id: 'double', name: 'Double Lash', line: 'Nets hold three packages.', unlock: 'otter' },
   { id: 'lucky', name: 'Lucky Current', line: 'Half as much driftwood again.', unlock: 'otter' },
+  { id: 'basket', name: 'Big Basket', line: 'Baskets catch 60 % wider.' },
+  { id: 'eagle', name: 'Eagle Eye', line: 'Throws bend into a basket from 75 % further off.' },
+  { id: 'feather', name: 'Feather Touch', line: 'Fragile goods take knocks 75 % harder.' },
+  { id: 'wax', name: 'Wax Seal', line: 'Letters stay dry three times as long.' },
+  { id: 'knots', name: 'Quick Knots', line: 'Tie up at a post from 60 % further off.' },
+  { id: 'oar', name: 'Steady Oar', line: 'The oar pulls 30 % harder.' },
+  { id: 'pockets', name: 'Deep Pockets', line: 'Carry one more contract.' },
+  { id: 'back', name: 'Strong Back', line: 'Carry heavy packages at a normal walk.' },
+  { id: 'icebox', name: 'Ice Box', line: 'Perishables spoil half as fast.', unlock: 'larder' },
+  { id: 'hens', name: 'Hen Whisperer', line: 'Chicken crates sit still and stay shut.', unlock: 'larder' },
+  { id: 'thrifty', name: 'Thrifty', line: 'Shop prices down a quarter.', unlock: 'counting' },
+  { id: 'tip', name: 'Tip Jar', line: 'Every delivery pays 3 coins more.', unlock: 'counting' },
+  { id: 'lane', name: 'Express Lane', line: 'Express contracts pay double.', unlock: 'franking' },
+  { id: 'postmark', name: 'Postmark', line: 'One more stamp for every delivery.', unlock: 'franking' },
 ];
 
-/** What each boon changes: reach and throw range, damage taken, HP back each stretch, run speed, a net's hold, sail. */
-export const BOON = { reach: 1.6, throwRange: 1.4, damage: 0.7, heal: 10, speed: 1.15, netHolds: 3, sail: 1.4 } as const;
+/**
+ * What each boon changes. Sticky Paws: reach ×; Strong Arm: throw range ×; Tar Pot: damage ×; Beaver Pal: HP back
+ * each stretch; Honey Rush: run speed ×; Double Lash: a net's hold; Tailwind: sail ×. Big Basket: the basket's catch
+ * radius ×; Eagle Eye: the aim's snap angle and range slack ×; Feather Touch: fragile goods' break speed ×; Wax Seal:
+ * letters' time wet ×; Quick Knots: mooring's reach ×; Steady Oar: the oar's push ×; Deep Pockets: contracts carried
+ * +; Strong Back: a heavy package's pace (a share of the run's, in place of CARRY.heavySpeed); Ice Box: perishables'
+ * spoiling ×; Thrifty: shop prices ×; Tip Jar: coins + a delivery; Express Lane: express pay (in place of
+ * EXPRESS.pay); Postmark: stamps + a delivery. Hen Whisperer has no number: crates never wobble or open.
+ */
+export const BOON = {
+  reach: 1.6, throwRange: 1.4, damage: 0.7, heal: 10, speed: 1.15, netHolds: 3, sail: 1.4,
+  basket: 1.6, snap: 1.75, jolt: 1.75, dry: 3, knots: 1.6, oar: 1.3, pockets: 1, heavySpeed: 1, spoil: 0.5,
+  prices: 0.75, tip: 3, express: 2, postmark: 1,
+} as const;
 
 /** Boons offered at each landing. */
 export const BOON_CHOICES = 3;
@@ -97,11 +142,14 @@ export const STAMPS = { delivery: 1, basket: 1, stretch: 2, harbour: 5 } as cons
  * Postcards (§7). Each recipient tells a story over a few cards (src/ui/stories.ts), sent one at a time: a run that
  * delivers a recipient a package at least `condition` whole earns that recipient's next card, and no more than
  * `perRecipient` a run however many packages they got. Whole, because a card is a thank-you and careful carrying is
- * the game (today every delivery is whole: a broken or ruined package fails its contract). One a run, so a story
- * unfolds over several visits to that cabin rather than on one lucky river, and a run that reaches many cabins hears
- * from many bears. Stamps are paid even for a failed run; so are cards.
+ * the game: a broken or ruined package fails its contract, and a parcel the rain sagged or letters it half soaked (a
+ * net keeps them dry) pay less and earn no card. A crate of chickens counts as whole with `chickens` of them in it:
+ * its condition is the share still in it, and its recipient is glad of the hens that came. Fish or honey a bit off is
+ * whole too: what it loses is pay, not condition. One a run, so a story unfolds over several visits to that cabin
+ * rather than on one lucky river, and a run that reaches many cabins hears from many bears. Stamps are paid even for a
+ * failed run; so are cards.
  */
-export const POSTCARDS = { condition: 1, perRecipient: 1 } as const;
+export const POSTCARDS = { condition: 1, perRecipient: 1, chickens: 1 } as const;
 
 export interface UnlockSpec {
   id: string;
@@ -112,14 +160,18 @@ export interface UnlockSpec {
 
 /**
  * What stamps buy at the post office (§7, 10–60 stamps each), passed to a run as SimOptions.unlocks. `purse` adds
- * PURSE coins, `pile` adds PILE to the slipway's starter pile, `board` puts one more contract on every board.
+ * PURSE coins, `pile` adds PILE to the slipway's starter pile, `board` puts one more contract on every board; the
+ * cooper and the smithy widen the shops (SHOP_UNLOCKS), and the rest bring boons (BoonSpec.unlock).
  */
 export const UNLOCKS: readonly UnlockSpec[] = [
   { id: 'purse', name: 'Piggy Bank', line: 'Start every run with 10 more coins.', cost: 10 },
   { id: 'board', name: 'Busy Board', line: 'One more contract on every board.', cost: 15 },
   { id: 'cooper', name: 'Cooper', line: 'Barrels in the landing shops.', cost: 20 },
+  { id: 'larder', name: 'Cold Larder', line: 'New boons: Ice Box and Hen Whisperer.', cost: 25 },
   { id: 'pile', name: 'Big Pile', line: 'Two more logs and a barrel on the starter pile.', cost: 30 },
+  { id: 'counting', name: 'Counting House', line: 'New boons: Thrifty and Tip Jar.', cost: 35 },
   { id: 'smithy', name: 'Smithy', line: 'Bumpers and lanterns in the landing shops.', cost: 40 },
+  { id: 'franking', name: 'Franking Machine', line: 'New boons: Express Lane and Postmark.', cost: 50 },
   { id: 'otter', name: 'Otter Lore', line: 'New boons: Double Lash and Lucky Current.', cost: 60 },
 ];
 

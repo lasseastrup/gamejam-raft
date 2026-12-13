@@ -357,6 +357,14 @@ file's own constants:
 - **Raft pieces.** Chunky logs with bark, rope lashings, barrels with iron bands. At half HP they show cracks and
   loose lashings.
 - **Packages.** Taped cardboard with a label showing the destination's icon. They go dark and saggy when wet.
+  - **Built** (`src/render/cargo.ts`): each drawn as what it is, in code, at the sim's size: letters tied with twine,
+    a taped parcel, an open crate of jam jars, a black iron stove or an anvil with a steel face, a blue fish box of ice
+    or a tray of glazed honey pots, a slatted crate with a chicken's head poking out for each bird in it (its top slat
+    knocked askew once it has burst). Express ones wear a red ribbon with a bow and a yellow tag; netted ones the net's
+    cords. Wet ones darken and gloss, ruined ones go grey. Loose chickens are small white birds that peck now and then
+    on their feet and beat their wings in a hop. Every paint is one texel of a small palette texture (colour, and
+    roughness with metalness), so a package is one mesh and one draw call, and the loose chickens two in all.
+    Gallery: `packages-deck`, `chickens-loose`.
 
 ## 6. Effects and sound
 
@@ -584,7 +592,9 @@ who delivers the post. `src/ui/style.css` holds it; `dev/hud.html` shows every s
   on the deck", "Not enough coins for the barrel"). A landing's counter has the next stretch's forecast under its
   head, a cloud and a line on a faint teal band the card's whole width, each part kept whole when it wraps.
 - **The ledger** shows the run's clock (amber from dusk, blue after dark), the coins, "tied up" while moored, and what
-  is owed where (up to five, metres to go). On a desktop it is a glass card in the top-left corner, as wide as the
+  is owed where (up to five, metres to go, and after them what a perishable is worth now or how far an express one
+  has left). Each package kind has its line icon there and on the boards: an envelope for letters, a box for a
+  parcel, a glass for fragile, a weight for heavy, a fish for perishable, a hen for live. On a desktop it is a glass card in the top-left corner, as wide as the
   room left of the strip and its post office mark. On a phone held upright it is one line under the distance and the
   round buttons (the clock, the coins, how many to deliver and how far the next is) and the hint moves below it; on a
   phone on its side it keeps to the corner with its list folded into that line. It hides under menus.

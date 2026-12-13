@@ -9,11 +9,13 @@
 // the deck is held again. Netted packages never break free, but they feel every jolt the raft does. In the water a
 // package floats or sinks by its density and drifts with the current, and the wind pushes on what of it stands out.
 // Water ruins letters after 2 s wet, rain spoils letters and sags parcels that no net covers (rules/weather.ts), and
-// a jolt over 4 m/s breaks fragile goods.
-import { cos, PI } from '../core/dmath.ts';
+// a jolt over 4 m/s breaks fragile goods. A crate of chickens held by its grip wobbles about the deck, and a hard jolt
+// bursts it open: its chickens run loose (cargo/live.ts) until the bear catches them.
+import { atan2, cos, PI, sin } from '../core/dmath.ts';
 import type { EventLog } from '../core/events.ts';
 import { quatOfYaw } from '../core/frames.ts';
 import type { Hasher } from '../core/hash.ts';
+import { Rng } from '../core/rng.ts';
 import { DT, ticksFor } from '../core/time.ts';
 import type { CargoObservation } from '../observe.ts';
 import { type Collider, RAPIER, type RigidBody, type World } from '../physics/rapier.ts';
@@ -21,12 +23,13 @@ import { matrix } from '../physics/water.ts';
 import type { Motion } from '../raft/damage.ts';
 import { cellAt } from '../raft/hull.ts';
 import { GROUPS, type Raft } from '../raft/raft.ts';
-import { CARGO, NET, PACKAGES, type PackageKind, type PackageSpec } from '../rules/cargo.ts';
+import { CARGO, LIVE, NET, PACKAGES, type PackageKind, type PackageSpec } from '../rules/cargo.ts';
 import { BODY, LOOSE } from '../rules/raft.ts';
 import { RAIN_SOAK } from '../rules/weather.ts';
 import { GRAVITY, WATER_DENSITY } from '../rules/world.ts';
 import { emptySample, type RiverField } from '../river/field.ts';
 import { packageWind, type Wind } from '../weather/wind.ts';
+import { Chickens } from './live.ts';
 
 /**
  * Where a package is: on the raft, in the river beside it, in the bear's paws (bear/carry.ts), gone (sunk, drifted
@@ -44,6 +47,11 @@ export interface CargoSnapshot {
   netted: boolean;
   condition: number;
   wet: boolean;
+  /** What it is, of its kind's ITEMS (rules/cargo.ts); express (a ribbon round it); chickens in it, and loose. */
+  item: number;
+  express: boolean;
+  inside: number;
+  loose: number;
 }
 
 /** A package a scenario loads: where it sits on the deck (raft frame), turned how, netted or loose, dropped from how high. */
@@ -55,6 +63,9 @@ export interface Load {
   netted?: boolean;
   /** m above the deck it starts, to drop it. */
   above?: number;
+  /** What it is, of its kind's ITEMS (the first if not given), and whether it goes express. */
+  item?: number;
+  express?: boolean;
 }
 
 type Quat = { x: number; y: number; z: number; w: number };
@@ -65,6 +76,7 @@ const GRIP = (CARGO.friction + BODY.friction) / 2;
 const REST_TICKS = ticksFor(CARGO.restTime);
 /** A resting package lies on one of its faces: one of its axes within CARGO.restTilt degrees of the deck's up. */
 const REST_FLAT = cos((CARGO.restTilt * PI) / 180);
+const WOBBLE_TICKS = ticksFor(LIVE.wobble);
 
 export class Package {
   readonly id: number;
@@ -94,6 +106,13 @@ export class Package {
   /** Let go by the bear (thrown or dropped) and not yet at rest: if it comes down on the deck, it is aboard again. */
   byBear = false;
   segment = 0;
+  /** What it is, of its kind's ITEMS (a stove or an anvil, fish or honey), and whether it goes express (sim/post). */
+  item = 0;
+  express = false;
+  /** A crate of chickens: how many are in it (the rest are loose or lost); 0 for anything else. */
+  inside: number;
+  /** Ticks to a crate's next wobble. */
+  wobbleIn = 0;
 
   constructor(id: number, kind: PackageKind) {
     this.id = id;
@@ -101,6 +120,7 @@ export class Package {
     this.spec = PACKAGES[kind];
     this.half = { x: this.spec.size[0] / 2, y: this.spec.size[1] / 2, z: this.spec.size[2] / 2 };
     this.volume = this.spec.size[0] * this.spec.size[1] * this.spec.size[2];
+    this.inside = kind === 'live' ? LIVE.chickens : 0;
   }
 
   get netted(): boolean {
@@ -123,13 +143,24 @@ export class Cargo {
   readonly packages: Package[] = [];
   /** Packages a net holds: NET.holds, or more with the Double Lash boon (sim/post). */
   netHolds: number = NET.holds;
+  /**
+   * The boons' say over packages (sim/post): how much harder a knock must be to break fragile goods (Feather Touch),
+   * how much longer letters stay dry (Wax Seal), and crates of chickens kept still and shut (Hen Whisperer).
+   */
+  readonly mods = { jolt: 1, dry: 1, calm: false };
+  /** Chickens out of their crates. */
+  readonly chickens: Chickens;
   private readonly world: World;
   private readonly raft: Raft;
+  /** The wobbling of crates, from the run's own stream. */
+  private readonly rng: Rng;
   private nextId = 0;
 
-  constructor(world: World, raft: Raft) {
+  constructor(world: World, raft: Raft, seed = 0) {
     this.world = world;
     this.raft = raft;
+    this.rng = new Rng(seed, 'cargo:wobble');
+    this.chickens = new Chickens(world, raft, new Rng(seed, 'cargo:chickens'));
   }
 
   /**
@@ -139,6 +170,8 @@ export class Cargo {
   load(list: readonly Load[], motion: Motion): void {
     for (const l of list) {
       const p = new Package(this.nextId++, l.kind);
+      p.item = l.item ?? 0;
+      p.express = l.express === true;
       this.packages.push(p);
       const slot = this.raft.slotAt(l.x, l.z);
       const turn = quatOfYaw(l.yaw ?? 0);
@@ -150,11 +183,14 @@ export class Cargo {
   }
 
   /**
-   * The water's lift and drag on every loose package, and the wind on the share of one afloat that stands out of the
-   * water; call before the physics step. (A package flying through the air is left to its throw, whose aim, sim/post,
-   * is worked out without air; on the deck the wind pushes the raft through it: weather/wind.ts.)
+   * The water's lift and drag on every loose package, the wind on the share of one afloat that stands out of the
+   * water, and what crates and chickens get up to; call before the physics step. (A package flying through the air is
+   * left to its throw, whose aim, sim/post, is worked out without air; on the deck the wind pushes the raft through
+   * it: weather/wind.ts.)
    */
   float(river: RiverField, wind: Readonly<Wind> = CALM): void {
+    this.wobble();
+    this.chickens.hop();
     for (const p of this.packages) {
       const b = p.body;
       if (!b) continue;
@@ -255,13 +291,14 @@ export class Cargo {
         jy += GRAVITY * DT;
       }
       const jolt = Math.sqrt(jx * jx + jy * jy + jz * jz);
-      if (p.spec.breakSpeed !== undefined && jolt > p.spec.breakSpeed && p.condition > 0) {
+      if (p.spec.breakSpeed !== undefined && jolt > p.spec.breakSpeed * this.mods.jolt && p.condition > 0) {
         p.condition = 0;
         events.push({ tick, type: 'cargo', what: 'broken', id: p.id, kind: p.kind, jolt: Math.round(jolt * 10) / 10 });
       }
+      if (p.inside > 0 && jolt > LIVE.open && p.where === 'aboard' && !p.netted && !this.mods.calm) this.burst(p, jolt, tick, events);
       if (depth > CARGO.wetDepth) {
         p.wet += DT;
-        if (p.spec.wetLimit !== undefined && p.wet >= p.spec.wetLimit && p.condition > 0) {
+        if (p.spec.wetLimit !== undefined && p.wet >= p.spec.wetLimit * this.mods.dry && p.condition > 0) {
           p.condition = 0;
           events.push({ tick, type: 'cargo', what: 'ruined', id: p.id, kind: p.kind });
         }
@@ -300,10 +337,96 @@ export class Cargo {
           p.where = 'lost';
           this.world.removeRigidBody(p.body);
           p.body = p.collider = null;
+          this.chickens.dropCrate(p.id);
           events.push({ tick, type: 'cargo', what: 'lost', id: p.id, kind: p.kind, why: sank ? 'sank' : 'drifted' });
         }
       }
     }
+    this.chickens.settle(river, tick, events);
+  }
+
+  /**
+   * Grab near a loose chicken, at (x, y, z) in the world: the nearest within LIVE.catch goes back in its crate.
+   * Returns whether one did.
+   */
+  catchChicken(x: number, y: number, z: number, tick: number, events: EventLog): boolean {
+    const crate = this.chickens.catchNear(x, y, z, LIVE.catch);
+    if (crate < 0) return false;
+    const p = this.find(crate);
+    if (p) p.inside++;
+    events.push({ tick, type: 'cargo', what: 'caught', id: crate, inside: p?.inside ?? 0 });
+    return true;
+  }
+
+  /** Whether a crate of chickens has none left to deliver: none inside and none loose to catch. */
+  empty(p: Package): boolean {
+    return p.kind === 'live' && p.inside <= 0 && this.chickens.count(p.id) === 0;
+  }
+
+  /** A crate of chickens jolted `jolt` m/s bursts open: those inside run loose. */
+  private burst(p: Package, jolt: number, tick: number, events: EventLog): void {
+    const c = p.collider!;
+    const at = c.translation(), q = c.rotation();
+    // It moved as that point of the raft did while held, else as its own body does.
+    let v: Vec;
+    if (p.body) v = p.body.linvel();
+    else {
+      const raft = this.raft.body;
+      const rv = raft.linvel(), w = raft.angvel(), com = raft.worldCom();
+      const ax = at.x - com.x, ay = at.y - com.y, az = at.z - com.z;
+      v = { x: rv.x + w.y * az - w.z * ay, y: rv.y + w.z * ax - w.x * az, z: rv.z + w.x * ay - w.y * ax };
+    }
+    const n = p.inside;
+    p.inside = 0;
+    this.chickens.release(p.id, n, at, reachUp(p, q), v);
+    events.push({ tick, type: 'cargo', what: 'opened', id: p.id, kind: p.kind, chickens: n, jolt: Math.round(jolt * 10) / 10 });
+  }
+
+  /**
+   * Crates of chickens held by their grip shuffle about the deck now and then (LIVE): a little one way or another and
+   * a turn, never off the deck nor into another package. A net or Hen Whisperer keeps them still.
+   */
+  private wobble(): void {
+    for (const p of this.packages) {
+      const h = p.held;
+      if (p.kind !== 'live' || !h || h.net || p.inside <= 0 || this.mods.calm) continue;
+      if (p.wobbleIn <= 0) p.wobbleIn = this.nextWobble();
+      if (--p.wobbleIn > 0) continue;
+      p.wobbleIn = this.nextWobble();
+      const x = h.x + this.rng.range(-LIVE.shuffle, LIVE.shuffle);
+      const z = h.z + this.rng.range(-LIVE.shuffle, LIVE.shuffle);
+      const turn = mul(quatOfYaw((this.rng.range(-LIVE.turn, LIVE.turn) * PI) / 180), h.turn);
+      if (!this.roomFor(p, x, z, turn)) continue;
+      this.raft.unstow(p.id);
+      const slip = p.slip;
+      this.hold(p, x, h.y, z, turn, false);
+      p.slip = slip;
+    }
+  }
+
+  private nextWobble(): number {
+    return Math.max(1, Math.round(WOBBLE_TICKS * this.rng.range(0.5, 1.5)));
+  }
+
+  /** Whether package `p`, held at (x, z) on the deck turned `turn`, lies wholly on the deck and clear of every other one held. */
+  private roomFor(p: Package, x: number, z: number, turn: Quat): boolean {
+    // Its footprint's corners: its half extents turned by its yaw on the deck.
+    const yaw = yawOfTurn(turn);
+    const c = cos(yaw), s = sin(yaw);
+    for (const [sx, sz] of CORNERS) {
+      const ox = sx * p.half.x, oz = sz * p.half.z;
+      if (cellAt(this.raft.hull, x + ox * c + oz * s, z - ox * s + oz * c) < 0) return false;
+    }
+    const mine = Math.sqrt(p.half.x * p.half.x + p.half.z * p.half.z);
+    for (const q of this.packages) {
+      if (q === p || !q.held) continue;
+      const theirs = Math.sqrt(q.half.x * q.half.x + q.half.z * q.half.z);
+      const d2 = (q.held.x - x) * (q.held.x - x) + (q.held.z - z) * (q.held.z - z);
+      const was = (q.held.x - p.held!.x) * (q.held.x - p.held!.x) + (q.held.z - p.held!.z) * (q.held.z - p.held!.z);
+      // Within each other's reach, it may only move away.
+      if (d2 < (mine + theirs) * (mine + theirs) && d2 < was) return false;
+    }
+    return true;
   }
 
   /** Sets loose the packages whose cell broke off: each where it was, moving as the raft was (`motion`). */
@@ -404,6 +527,7 @@ export class Cargo {
     if (!p || p.where === 'lost' || p.where === 'delivered') return;
     this.vanish(p);
     p.where = 'lost';
+    this.chickens.dropCrate(p.id);
     events.push({ tick, type: 'cargo', what: 'lost', id: p.id, kind: p.kind, why: 'heron' });
   }
 
@@ -413,6 +537,7 @@ export class Cargo {
     if (!p || p.where === 'lost' || p.where === 'delivered' || p.where === 'carried') return;
     this.vanish(p);
     p.where = 'delivered';
+    this.chickens.dropCrate(p.id);
   }
 
   /**
@@ -423,6 +548,7 @@ export class Cargo {
     const k = this.packages.findIndex((q) => q.id === id);
     if (k < 0 || !this.packages[k].held) return false;
     this.vanish(this.packages[k]);
+    this.chickens.dropCrate(id);
     this.packages.splice(k, 1);
     return true;
   }
@@ -495,12 +621,15 @@ export class Cargo {
     for (const p of this.packages) {
       h.nums([p.id, WHERE.indexOf(p.where), p.held ? (p.held.net ? 2 : 1) : 0]);
       h.nums([p.wet, p.condition, p.still, p.byBear ? 1 : 0]);
+      if (p.kind === 'live') h.nums([p.inside, p.wobbleIn]);
       if (p.held) h.nums([p.held.x, p.held.y, p.held.z, p.held.turn.x, p.held.turn.y, p.held.turn.z, p.held.turn.w, p.slip]);
       if (p.body) {
         const t = p.body.translation(), q = p.body.rotation(), v = p.body.linvel(), w = p.body.angvel();
         h.nums([t.x, t.y, t.z, q.x, q.y, q.z, q.w, v.x, v.y, v.z, w.x, w.y, w.z]);
       }
     }
+    // Only once there has been a chicken loose, so runs without one hash as they always did.
+    if (this.chickens.list.length > 0) this.chickens.hash(h);
   }
 
   /** For the renderer: every package not lost, where it is in the world. */
@@ -519,6 +648,10 @@ export class Cargo {
         netted: p.netted,
         condition: p.condition,
         wet: p.wet > 0,
+        item: p.item,
+        express: p.express,
+        inside: p.inside,
+        loose: p.kind === 'live' ? this.chickens.count(p.id) : 0,
       });
     }
     return out;
@@ -540,7 +673,10 @@ export class Cargo {
           deck = { x: r[0] * dx + r[3] * dy + r[6] * dz, z: r[2] * dx + r[5] * dy + r[8] * dz };
         }
       }
-      return { id: p.id, kind: p.kind, where: p.where, netted: p.netted, x, z, deck, condition: p.condition, wet: p.wet };
+      return {
+        id: p.id, kind: p.kind, where: p.where, netted: p.netted, x, z, deck, condition: p.condition, wet: p.wet,
+        express: p.express, item: p.item, inside: p.inside,
+      };
     });
   }
 
@@ -668,6 +804,16 @@ function mul(a: Quat, b: Quat): Quat {
 export function reachUp(p: Package, q: Quat): number {
   const ux = 2 * (q.x * q.y + q.w * q.z), uy = 1 - 2 * (q.x * q.x + q.z * q.z), uz = 2 * (q.y * q.z - q.w * q.x);
   return Math.abs(ux) * p.half.x + Math.abs(uy) * p.half.y + Math.abs(uz) * p.half.z;
+}
+
+/** Its footprint's four corners, as signs of its half extents. */
+const CORNERS: readonly (readonly [number, number])[] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+
+/** The yaw of a turn on the deck, for a package lying flat (its own up along the deck's). */
+function yawOfTurn(q: Quat): number {
+  // The turned +x axis, flattened: (1 - 2(y² + z²), 2(xz - wy)) gives cos and -sin of the yaw.
+  const ax = 1 - 2 * (q.y * q.y + q.z * q.z), az = 2 * (q.x * q.z - q.w * q.y);
+  return atan2(-az, ax);
 }
 
 /** The vector (x, y, z) turned by `q`. */

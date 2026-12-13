@@ -1,6 +1,7 @@
 // What a bot (or an agent) sees: plain numbers about the bear, the raft and the river ahead. Bots decide from this
 // alone and answer with an InputFrame, exactly as a person would.
 import type { BearObservation } from './bear/types.ts';
+import type { ChickenObservation } from './cargo/live.ts';
 import type { PostObservation } from './post/post.ts';
 import type { Slot } from './raft/build.ts';
 import type { RiverField } from './river/field.ts';
@@ -97,6 +98,10 @@ export interface CargoObservation {
   condition: number;
   /** s it has been wet. */
   wet: number;
+  /** Due before the next landing (sim/post); what it is, of its kind's ITEMS; chickens in it, for a crate of them. */
+  express: boolean;
+  item: number;
+  inside: number;
 }
 
 /**
@@ -123,6 +128,8 @@ export interface Observation {
   afloat: AfloatObservation[];
   /** Every package the run started with. */
   cargo: CargoObservation[];
+  /** Chickens out of their crates (cargo/live.ts). */
+  chickens: ChickenObservation[];
   /** The view's yaw: the stick's "up" points this way. */
   viewYaw: number;
   /** The river, for looking ahead (read-only). */

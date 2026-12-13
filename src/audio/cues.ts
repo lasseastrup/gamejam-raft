@@ -106,6 +106,9 @@ export class Cues {
       case 'pickedUp':
         this.play('grab', here({ gain: 0.8 }));
         break;
+      case 'caughtChicken':
+        this.play('grab', here({ gain: 0.6, rate: 1.3 }));
+        break;
       case 'putDown':
         this.play('place', here({ gain: 0.8 }));
         break;

@@ -65,6 +65,10 @@ export const ICONS = {
   letters: line('<rect x="3.5" y="6" width="17" height="12" rx="2"/><path d="m4.2 7 7.8 6 7.8-6"/>'),
   parcel: line('<path d="M12 3.5 20 7.5v9L12 20.5 4 16.5v-9z"/><path d="m4 7.5 8 4 8-4M12 11.5v9"/>'),
   fragile: line('<path d="M7.5 3.5h9l-.6 5a3.9 3.9 0 0 1-7.8 0z"/><path d="M12 12.5v6M8.5 20.5h7"/>'),
+  // The M5 kinds: a weight for heavy, a fish for perishable, a hen for live.
+  heavy: line('<circle cx="12" cy="6.2" r="2.6"/><path d="M7.2 9.8h9.6l2.6 10.2H4.6z"/>'),
+  perishable: line('<path d="M3 12q5.5-6.6 12.6-1.6L20 7v10l-4.4-3.4Q8.5 18.6 3 12z"/><circle cx="7.6" cy="11.2" r=".9" fill="currentColor" stroke="none"/>'),
+  live: line('<circle cx="15.2" cy="7.2" r="2.4"/><path d="M17.5 6.6l2.3.9-2.3.9"/><path d="M13.2 9.2Q13 12.4 9 12.2L4.6 10.6Q4.4 18.6 11.6 18.6q6 0 5.6-9.4"/><path d="M10.4 18.6v2.2M13.2 18.6v2.2"/>'),
   coin: line('<circle cx="12" cy="12" r="8.2"/><path d="M14.6 9.3a3.4 3.4 0 1 0 0 5.4M12 6.9v10.2"/>'),
   clock: line('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
   stamp: line('<path d="M5 4h14v16H5z" stroke-dasharray="2.2 1.8"/><rect x="8" y="7.5" width="8" height="6.5" rx=".8"/><path d="M8.5 17h7"/>'),
@@ -137,7 +141,10 @@ export function postmarkSvg(place: string, big: string, small: string): string {
 
 /** A package kind's icon (sim/rules/cargo.ts PackageKind); a parcel for any other. */
 export function kindIcon(kind: string): string {
-  return kind === 'letters' ? ICONS.letters : kind === 'fragile' ? ICONS.fragile : ICONS.parcel;
+  const icons: Record<string, string> = {
+    letters: ICONS.letters, fragile: ICONS.fragile, heavy: ICONS.heavy, perishable: ICONS.perishable, live: ICONS.live,
+  };
+  return icons[kind] ?? ICONS.parcel;
 }
 
 /** A raft piece's icon in the shop (sim BuildPiece). */
