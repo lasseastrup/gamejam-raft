@@ -229,7 +229,6 @@ export class View {
   /** Draws the world `alpha` of the way from `prev` to `next`. `time` is seconds of game time, for the water's motion. */
   render(prev: Snapshot, next: Snapshot, alpha: number, dt: number, time: number): void {
     const started = performance.now();
-    this.renderer.info.reset();
     const a = MathUtils.clamp(alpha, 0, 1);
     this.weather.read(prev, next, a);
     const pa = prev.raft.p, pb = next.raft.p;
@@ -385,6 +384,9 @@ export class View {
       spray?.update(sky.sunDir, sky.sunLight, sky.skyLight, copy, size);
     });
     this.lastInfo = { calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles };
+    // Counted from the end of one frame to the end of the next, not from the start of render: a sky bake asked for in
+    // between (Game.frame moves the sky to the run's clock just before it renders) holds up this frame, so it counts.
+    this.renderer.info.reset();
   }
 
   resize(): void {

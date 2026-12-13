@@ -352,11 +352,12 @@ yet built.
     mooring) and `state().summary` the run's summary once it has ended;
   - `camera('follow' | 'wide' | 'top' | 'deck')`; `tune(key, value)` and `look()` for the look numbers in
     `src/render/look.ts` (the rules are tuned in the debug menu, below);
-  - `metrics()`: fps, frame-time percentiles, render CPU time, sim milliseconds per tick, draw calls, triangles, live
-    geometries and textures, tier and GPU; with `timing(true)`, the GPU's milliseconds per pass (`gpuMs`: opaque,
-    ao, copy, water, bloom, composite, aa, total) and per frame (`gpuFrameMs`) where
-    `EXT_disjoint_timer_query_webgl2` exists (desktop Chrome; most phones lack it); `resetMetrics()` starts the
-    percentiles afresh;
+  - `metrics()`: fps, frame-time percentiles, render CPU time, sim milliseconds per tick, draw calls and triangles
+    (the last frame's, with any sky bake since the frame before: a `step(n)` across one of the clock's five-minute
+    steps re-bakes, so `step(0)` draws again for a steady count), live geometries and textures, tier and GPU; with
+    `timing(true)`, the GPU's milliseconds per pass (`gpuMs`: opaque, ao, copy, water, bloom, composite, aa, total)
+    and per frame (`gpuFrameMs`) where `EXT_disjoint_timer_query_webgl2` exists (desktop Chrome; most phones lack it);
+    `resetMetrics()` starts the percentiles afresh;
   - `hash()`, `record()`, `play(replay or run file)`, `errors()` and `warnings()`, `scenarios()`, `bots()`;
   - `internals`: the live game and view objects, for `rp eval` only; not JSON and not a stable API.
 - **Pausing from a tool shows no pause card** (`?paused`, `pause()`): the scene stays in view for screenshots. The
