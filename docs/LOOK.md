@@ -452,6 +452,29 @@ machine, with main before it (6e8853c):
   work: quiet samples took 2.6–3.9 ms a frame on main and 3.1–3.5 ms with the camera, and both 11–14 ms while another
   agent loaded the GPU.
 
+**What M5's weather measured** (2026-12-12, counts only: this machine renders through SwiftShader, so no frame times).
+The helmsman's whole run on seed 7, a sample every 10 s of game time, on the emulated phone (585×1266, `phone`), each
+weather held from the start, before m5's five stretches and props in chunks were merged:
+
+| Weather | Draw calls, mean | at most | Triangles, mean | at most |
+|---|---|---|---|---|
+| clear | 101 | 155 | 223 k | 249 k |
+| rain, the sun's shadow map still drawn | 103 | 156 | 226 k | 252 k |
+| rain | 82 | 133 | 152 k | 184 k |
+| storm | 81 | 132 | 152 k | 185 k |
+
+- The rain's streaks are one draw call, its rings are in the ripple field's own step, and the fog banks are worked
+  out in the composite, so the weather adds one call of its own. Under a closed deck the sun's shadow map is not drawn,
+  which takes about 15 calls and 70 k triangles off each frame, so rain and the storm stay inside the phone's 150
+  calls and clear weather does not: the game peaks at 155 at seed 7's second landing, with no weather in it.
+- A frame that re-bakes the sky draws about 55 calls more (the sky's cube map and its PMREM); a squall coming on
+  re-bakes a few times as its sky steps.
+- In the lab, desktop `high` at 960×540: clear 153 calls and 833 k triangles, rain 127 and 433 k, the storm 129 and
+  439 k; the phone at noon 66 and 214 k clear, 55 and 141 k in rain. At 22:00 after m5's merge the phone draws 74 calls
+  and 120 k triangles in rain or the storm.
+- To watch on a real phone: the composite's fog loop runs over up to 24 puffs for every pixel (sky included) while a
+  bank is near, and the rain's streaks are drawn over the whole view; neither can be timed here.
+
 ## 8. How we know it looks great
 
 - **The owner approves the look** at three gates: M1 (water), M4 (first playable) and M6, from the look gallery and
