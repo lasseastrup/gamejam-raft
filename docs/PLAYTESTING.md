@@ -30,8 +30,8 @@ the most important document after the architecture. Commands marked with a miles
 | `npm run session` + `npm run rp -- <cmd>` | An interactive session an agent drives ([§5](#5-sessions-an-agent-plays)) |
 | `npm run smoke` | Every page in Chrome, on a desktop viewport and an emulated phone: it loads, draws a frame that is not blank, logs no errors, replays a Node run to the same hash, and five restarts leak nothing. `--dist` checks the build, `--software` uses SwiftShader. |
 | `npm run replay -- <run.json>` | Plays a recorded run (a replay, a `tmp/runs` file or a playtest's `replay.json`) in Node and says where it diverges from its recorded hashes. `--browser`: Chrome must agree. `--headed`: watch it. |
-| `npm run check` | What every agent runs before calling work done: typecheck, checks, tests, `npm run balance -- --quick`, build, smoke on the build. About 50 s. `--software` for SwiftShader, `--no-smoke` without a browser (say so). |
-| `npm run shots [-- --compare]` | The look gallery: 30 fixed shots in about 70 s, one sheet, and before/after diffs against the approved shots ([§6](#6-the-look-gallery)) |
+| `npm run check` | What every agent runs before calling work done: typecheck, checks, tests, `npm run balance -- --quick`, build, smoke on the build. About 50 s. `--software` for SwiftShader, `--no-smoke` without a browser (say so), `--workers 2` for the balance on a busy machine. |
+| `npm run shots [-- --compare]` | The look gallery: 37 fixed shots, one sheet, and before/after diffs against the approved shots ([§6](#6-the-look-gallery)) |
 | `npm run perf` | The budgets: the game and the water lab on `high` at 1080p in a headed Chrome placed off-screen, three samples each, and the draw calls and triangles of `medium` and the emulated phone ([§4](#4-browser-playtests)) |
 | `npm run balance` | The bots on 1,000 generated rivers, spread over worker threads (about 8 minutes on 24 cores), and the river invariants on every one. It reports outcomes and where on the river failures happened, writes `tmp/balance/report.md`, and fails on a broken invariant or a missed done line. `--quick` (24 seeds, the helmsman twice for determinism, idle and chaos, invariants over 200 seeds, about 20 s) is what `npm run check` runs. `--seeds 1-200 --bots helmsman,chaos --scenario barrels` picks; `--workers 4` sets the threads (every core on a machine of up to 8, all but two above). |
 | `node tools/rivers.ts` | The generated rivers' features over seeds 1-300 (`--seeds 1-1000`): lengths, forks, waterfalls, and how many of each feature a river has, in all and by stretch. For GAME-DESIGN §5 after the river's rules change; no bots run. |
@@ -95,7 +95,8 @@ the most important document after the architecture. Commands marked with a miles
 
 `npm run playtest -- --seed 7 --bot helmsman` launches the installed Chrome through playwright-core, headless.
 Options: `--scenario narrows`, `--every 5` (seconds of game time between shots, default 10), `--phone`,
-`--quality medium`, `--dist` (the build), `--software` (SwiftShader), `--headed`.
+`--quality medium`, `--weather storm` (a preset for the whole run: §8), `--dist` (the build), `--software`
+(SwiftShader), `--headed`.
 
 On the dev machine headless Chrome gets the RTX 3080 through ANGLE and Direct3D 11, with no extra flags (checked
 2026-12-11 with playwright-core 1.66), so playtests run headless on the GPU. A machine without a GPU falls back to
@@ -171,11 +172,15 @@ yet built.
 
 - **`npm run shots`** renders the shot list in `shots/shots.json` to `tmp/shots/current/<name>.png`, plus
   `gallery.png`, every shot on one sheet with its caption. Each shot names a page (the water lab by default), a
-  scenario, a tier, a time of day, a camera place from the lab (or an exact position), how many ticks the sim runs
-  first (the last 240 are drawn, so wakes and spray have formed) and a note. The water's clock is frozen at the
-  same moment for every shot, so pictures repeat. 30 shots, four times of day (night too), `phone` and `medium`
-  included, take about 70 s. The six `biome-` shots play the `drift` scenario on a generated river (seeds 1 to 4), one for each
-  biome. `--only a,b` renders some; `--headed` shows the window.
+  scenario, a tier, a time of day, the weather (a preset's name, as `?weather` takes; left out, the seed's own), a
+  camera place from the lab (or an exact position), how many ticks the sim runs first (the last 240 are drawn, so
+  wakes and spray have formed) and a note. The water's clock is frozen at the same moment for every shot, so
+  pictures repeat. 37 shots, morning to night, `phone` and `medium` included (the first 26 took about 70 s on the
+  dev machine's GPU). The six `biome-` shots play the `drift` scenario on a generated river (seeds 1 to 4), one for
+  each biome, in `clear` weather. Seven show the weather (M5): `rain-river`, `fog-bank`, `storm-dusk-flash` (a moment
+  after a strike), `headwind-bank`, `phone-rain`, `phone-storm` and `night-rain` (at 22:00). Two show the new
+  packages (M5, the `menagerie` scenario): `packages-deck` and `chickens-loose`. `--only a,b` renders some;
+  `--headed` shows the window.
 - **`--compare`** compares each picture with its namesake in `shots/approved/`: the mean difference and the share of
   pixels that changed, against the tolerance in `shots.json` (GPUs are not bit-exact), and a side-by-side sheet in
   `tmp/shots/compare/sheet.png`.
@@ -204,14 +209,16 @@ yet built.
     pool, dock, island, bank, aerial, overhead and more; orbit with the mouse in between), the water's debug views
     (flow, thickness, foam, reflection, normals, caustics, ripples, waves) and the parity check.
   - The panel shows frame times, draw calls, triangles and the GPU's milliseconds per pass.
+  - A weather row: the seed's own, or a preset (clear, overcast, rain, fog, headwind, tailwind, storm), which
+    restarts the river with it.
   - URL parameters: `?scenario` (default `lab`; `fork`, `falls`, `drift&seed=1` and the rest work too), `?seed`,
-    `?quality`, `?time`, `?camera`, `?ticks` (how far the sim runs first, default 150), `?bot`, `?paused`,
-    `?freeze=<s>` (holds the water's clock), `?panel=0` (no panel, for pictures).
+    `?quality`, `?time`, `?weather`, `?camera`, `?ticks` (how far the sim runs first, default 150), `?bot`,
+    `?paused`, `?freeze=<s>` (holds the water's clock), `?panel=0` (no panel, for pictures).
   - **`window.__lab`** drives it (types in `dev/water.ts`): `setCamera(name)`, `place(pos, target, fov)`,
-    `cameras()`, `setTime(h)`, `tune(key, v)`, `look()`, `debug(mode)`, `step(n, draw)`, `pause()`, `resume()`,
-    `freeze(t)`, `draw(frames)`, `metrics()`, `resetMetrics()`, `timing(on)`, `parity()`, `errors()`, and
-    `river()` and `at(s, d, h)` (the river's falls, forks and docks, and a world point at s, d across and h above
-    the surface) for placing a camera.
+    `cameras()`, `setTime(h)`, `setWeather(name | null)`, `tune(key, v)`, `look()`, `debug(mode)`, `step(n, draw)`,
+    `pause()`, `resume()`, `freeze(t)`, `draw(frames)`, `metrics()`, `resetMetrics()`, `timing(on)`, `parity()`,
+    `errors()`, and `river()` and `at(s, d, h)` (the river's falls, forks and docks, and a world point at s, d
+    across and h above the surface) for placing a camera.
 
   The pages below arrive with their milestones.
 - **`dev/bear.html`** (M2, on the real controller since M3b) is the bear's playground: the real controller
@@ -240,13 +247,14 @@ yet built.
     The controller cannot catch a thrown package except in a dive, so there is no catch film.
 - **`dev/raft.html`** is a pool with a raft, cargo and the builder.
 - **`dev/hud.html`** shows every state of the interface over a painted backdrop, with the game's own classes and a
-  made-up run: the HUD (on foot, at the tiller, with gamepad glyphs, on touch, swimming), the pause card, the end card
-  for each ending with its summary, the run's boards (`board-office`: the post office's contracts, one taken, a stove,
-  fish and an express parcel among them; `board-landing`: a landing's counter with a boon, the shop and new contracts,
-  chickens, honey and an anvil; `board-refused`: the same counter with the barrel pressed though it costs more than
-  the coins, the sim's refusal stood in for, again every 3 s so its line stays up), the title, the stamp book
-  (`stamps`) and each Settings tab. Its save holds 24 stamps, one unlock and some records. On a touch screen (an
-  emulated phone) it takes the touch look, as the game does: no keyboard focus ring.
+  made-up run in a 5 m/s headwind under a grey sky: the HUD (on foot, at the tiller, with gamepad glyphs, on touch,
+  swimming), the pause card, the end card for each ending with its summary, the run's boards (`board-office`: the
+  post office's contracts, one taken, a stove, fish and an express parcel among them; `board-landing`: a landing's
+  counter with the next stretch's forecast, a boon, the shop and new contracts, chickens, honey and an anvil;
+  `board-refused`: the same counter with the barrel pressed though it costs more than the coins, the sim's refusal
+  stood in for, again every 3 s so its line stays up), the title, the stamp book (`stamps`) and each Settings tab.
+  Its save holds 24 stamps, one unlock and some records. On a touch screen (an emulated phone) it takes the touch
+  look, as the game does: no keyboard focus ring.
   `?state=end-sunk` picks one, `?clean` hides the list (for pictures), `?seed=` picks the river the strip shows; on an
   end state the postcard shows 1.1 s after the page and its stamps settle 0.75 s after that. The smoke test opens it.
 - **Scenarios** (`src/sim/scenarios/index.ts`) are named, hand-made starting situations: a place on the river, a
@@ -269,6 +277,7 @@ yet built.
   | `laden` | The starter raft with a working load at the top of the river: a parcel and jam jars under a net amidships; letters, a stove, fish and chickens loose. On calm water none of it moves; on 1,000 seeds the helmsman arrives with 5.6 of the 6 whole on average, all six on 81 % of runs |
   | `knock` | The laden raft moving with 3.5 m/s water at the rock river's boulder: the netted jam jars take the jolt (4.6 m/s) and break, the loose cargo slides toward the bow and the chickens go over it; as the pin wears the cells away, the netted packages go with their cell |
   | `soaked` | Letters beside the bear at a plank raft's stern corner: the corner goes 10 cm under, and the letters float off and are ruined after 2 s wet |
+  | `rained` | Letters under the net amidships and letters loose by the stern on the starter raft at rest, in the `rain` preset (M5): the loose ones go to pulp over about two and a half minutes, the netted ones stay dry |
   | `drop` | Jam jars dropped on the deck from 1.5 m break (a 6 m/s jolt); jam jars from 0.4 m and a parcel from 1.5 m land whole |
   | `falls` | The starter raft moving with the water toward the falls river's 3 m waterfall: it tips over the lip nose first (about 50°), falls at up to 4.8 m/s, lands in the pool and floats on, whole |
   | `plunge` | The laden raft over the same waterfall: the chickens and the fish go overboard, the letters and the stove slide toward the bow, and the netted packages hold and get wet |
@@ -339,18 +348,23 @@ yet built.
   - `pause()`, `resume()`, `step(n, input?)`, `advance(seconds)`, `speed(x)`, and `hold(input, ticks)` for scripted
     input on game time;
   - `reset({ seed, scenario, bot, unlocks })`, `setTime(hours)` (which also stops the sky following the run's
-    clock); `setWeather()` comes with weather (M5);
+    clock), `setWeather(name | null)`: restarts the river (the same seed, scenario and bot) in one of the presets in
+    `src/sim/rules/weather.ts` (`clear`, `overcast`, `rain`, `fog`, `headwind` or `wind`, `tailwind`, `storm`) for
+    the whole run, or in the seed's own weather for null, and `reset` keeps it for the runs after.
+    `state().weather` is the weather at the raft (sky, rain, storm, wind, fog banks near, the last strike, the
+    forecast) and the preset's name;
   - `choose(code)`: a pick on the open board (`CHOICE` in `src/sim/input.ts`: `CONTRACT + i`, `SHOP + i`,
     `BOON + i`, `DONE`) sent with the next tick; `step(n, { choice })` sends one with a scripted input.
     `state().post` is the run's loop (phase, clock, coins, the open board and its offers, contracts, boons,
     mooring) and `state().summary` the run's summary once it has ended;
   - `camera('follow' | 'wide' | 'top' | 'deck')`; `tune(key, value)` and `look()` for the look numbers in
     `src/render/look.ts` (the rules are tuned in the debug menu, below);
-  - `metrics()`: fps, frame-time percentiles, render CPU time, sim milliseconds per tick, draw calls, triangles, live
-    geometries and textures, tier and GPU; with `timing(true)`, the GPU's milliseconds per pass (`gpuMs`: opaque,
-    ao, copy, water, bloom, composite, aa, total) and per frame (`gpuFrameMs`) where
-    `EXT_disjoint_timer_query_webgl2` exists (desktop Chrome; most phones lack it); `resetMetrics()` starts the
-    percentiles afresh;
+  - `metrics()`: fps, frame-time percentiles, render CPU time, sim milliseconds per tick, draw calls and triangles
+    (the last frame's, with any sky bake since the frame before: a `step(n)` across one of the clock's five-minute
+    steps re-bakes, so `step(0)` draws again for a steady count), live geometries and textures, tier and GPU; with
+    `timing(true)`, the GPU's milliseconds per pass (`gpuMs`: opaque, ao, copy, water, bloom, composite, aa, total)
+    and per frame (`gpuFrameMs`) where `EXT_disjoint_timer_query_webgl2` exists (desktop Chrome; most phones lack it);
+    `resetMetrics()` starts the percentiles afresh;
   - `hash()`, `record()`, `play(replay or run file)`, `errors()` and `warnings()`, `scenarios()`, `bots()`;
   - `internals`: the live game and view objects, for `rp eval` only; not JSON and not a stable API.
 - **Pausing from a tool shows no pause card** (`?paused`, `pause()`): the scene stays in view for screenshots. The
@@ -365,7 +379,8 @@ yet built.
   (hours, e.g. `18.5`), `?touch=1` (touch controls on a desktop), `?debug` (a metrics panel), `?record` (offers the
   run as a file at the end), `?replay=<url>` (a replay or a `tmp/runs` file; on the dev server
   `?replay=/tmp/runs/7-helmsman-drift.json` works), `?ghost=log` (dev: the build ghost of that piece, as from the
-  bear standing at the bow row's right edge looking out). `?weather` comes with weather (M5).
+  bear standing at the bow row's right edge looking out), `?weather=<preset>` (every run in that weather; a replay
+  keeps its own).
 - **The debug menu** (`src/ui/debugMenu.ts`, backquote) uses Shred Planet's tuning-registry pattern:
   - sliders for every value in `src/sim/rules` (found by `import.meta.glob`, so a new rules file shows up by itself),
     the look and the bear's animation numbers, with a filter box;
@@ -381,10 +396,10 @@ yet built.
 - **`?debug=render`** adds the GPU's milliseconds per pass to the `?debug` panel (frame times, draw calls,
   triangles, geometries, textures, the hash and how the raft floats), where the timer query exists: the first place
   to look when a frame goes over budget.
-- **Sound** wakes on the first touch, click or key, never by itself, so tools run silent unless they press
-  something. `?debug` adds a line for it (the context's state, voices, the river's four layer levels, the scene);
-  `__game.internals.app.audio.synthMs` gives what making the sounds cost. `localStorage['rapid-post.save']` holds
-  the settings and records; clear it for a first visit.
+- **Sound** wakes on the first touch, click or key, never by itself, so tools run silent unless they press something.
+  `?debug` adds a line for it (the context's state, voices, the river's four layer levels, the rain's and the wind's,
+  the scene); `__game.internals.app.audio.synthMs` gives what making the sounds cost.
+  `localStorage['rapid-post.save']` holds the settings and records; clear it for a first visit.
 - **Test servers** run Vite with hot reload and the file watcher off. Another agent saving a file must not reload a
   page mid-run.
 

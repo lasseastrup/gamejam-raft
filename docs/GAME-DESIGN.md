@@ -428,6 +428,43 @@ its speed for four reaches downstream: an eddy to moor in. Recipients, throwing 
 - events: a stranded otter wanting a lift (it pays), a rival courier bear racing you, a toll bridge, a floating
   treasure crate, a trader bear's raft that swaps pieces mid-river.
 
+**The weather, as built (M5, 2026-12-12).** Planned from the seed when the run starts, stretch by stretch, with
+more of everything further down the river; every number is in `src/sim/rules/weather.ts`:
+
+- **Sky.** A stretch is overcast (0.65–1 grey, against a fair 0–0.3) at odds of 15 % on the first stretch, then 35,
+  50, 60 and 70 %.
+- **Wind** along the river: steady at 2 m/s up to 4.5 m/s on the first stretch (5.5, 6.5, 7 and 7 further down), up
+  or down the river at even odds, gusting 25–60 % above that in three swells laid over each other (5–8, 11–17 and
+  23–37 s), so it never repeats. Each stretch's sky and wind give way to the next's across the landing between. The
+  wind pushes on whatever stands above the water, as the current drags on what is below it: the hull's sides above
+  the waterline, packages on the deck, the bear, and floating packages. A raft stacked at one end turns in it.
+  Drifting for a minute down the lab river, a 7 m/s headwind costs the starter raft 19 m of 148 (13 %) and a
+  tailwind gains it 5 m: a raft already moves with the air in a tailwind, so it feels a headwind far more.
+- **Rain squalls**, at odds of 5 % on the first stretch, then 30, 45, 55 and 65 %: over 140–340 m of river, or
+  passing over for 45–110 s from 15–120 s after the raft enters the stretch; 0.55–1 hard, coming on over 40 m or
+  12 s, with gustier wind (35 % more). Rain soaks the packages no net covers: letters lose their condition over
+  2 minutes of hard rain and are ruined; a parcel's cardboard sags to half its condition over 3 minutes and no
+  further.
+- **Fog banks**, at odds of 8 % on the first stretch, then 30, 40, 50 and 55 %: 80–200 m of river, 0.65–1 thick,
+  at least 40 m inside the stretch. They are for the eye only, and thin round the raft so the bear, the deck and
+  the water just ahead always read.
+- **The dusk storm** starts between 18:21 and 18:51 (dusk is 18:30), builds over 36 game minutes and blows 6.5 m/s
+  along the river (up it at 60 % odds), gusting toward 10 m/s, with full rain and a dark sky. Once it is nearly half
+  on, lightning strikes every 15 s at first and every 4 s at its height, 250 m to 3.2 km off and nearer as it deepens;
+  the thunder comes at the speed of sound. The clock starts at 07:00 at the launch and runs 70 s a game hour, so the
+  storm catches only a run still on the river 13 to 14 minutes after its launch: a reason not to dawdle.
+- **The forecast**: the sim gives the next stretch's sky, wind, squall and fog, and warns of the storm from 2 game
+  hours before it starts (`Snapshot.weather.ahead`). The trading post's counter says it under its head ("Next
+  stretch: grey skies · headwind 6 m/s · rain squalls · the dusk storm"), so the boon, the pieces and the contracts
+  can be picked for it. On the river the HUD shows the wind beside the speed: an arrow the way it blows on the
+  screen, its speed, amber against the raft and green behind it.
+- **How often**, on today's three-stretch rivers (200 seeds): 0.8 squalls and 0.8 fog banks a run; 67 % of runs
+  meet a squall and 61 % a fog bank; a third of the stretches are overcast and half the winds are headwinds.
+- A hand-made river (the lab, the test scenarios) is calm unless a preset says otherwise. The presets (`?weather=`,
+  `__game.setWeather`, a shot's `weather`; PLAYTESTING §8) hold one weather for the whole run: `clear`, `overcast`
+  (2.5 m/s), `rain` (0.8 hard, 3.5 m/s), `fog` (a bank of 170 m every 380 m from 30 m ahead), `headwind` (or
+  `wind`) and `tailwind` (7 m/s), and `storm` (at its height from the start).
+
 **Options for M5**, from the first plan: a fishing rod piece (cast in calm eddies) and fish bears on the banks who pay
 for fish, as a reason to leave the tiller in quiet water.
 

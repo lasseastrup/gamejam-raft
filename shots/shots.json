@@ -201,6 +201,7 @@
       "tier": "high",
       "scenario": "drift",
       "seed": 4,
+      "weather": "clear",
       "hours": 10,
       "place": { "pos": [7.1, 6.8, -32.3], "target": [2.2, 0.1, -70.7], "fov": 55 },
       "ticks": 60,
@@ -211,6 +212,7 @@
       "tier": "high",
       "scenario": "drift",
       "seed": 1,
+      "weather": "clear",
       "hours": 10.5,
       "place": { "pos": [1, 6.8, -41.9], "target": [-9.7, 0.1, -78.9], "fov": 55 },
       "ticks": 60,
@@ -221,6 +223,7 @@
       "tier": "high",
       "scenario": "drift",
       "seed": 1,
+      "weather": "clear",
       "hours": 15,
       "place": { "pos": [27.7, 5.3, -390.8], "target": [19.5, -1.4, -428.2], "fov": 55 },
       "ticks": 60,
@@ -231,6 +234,7 @@
       "tier": "high",
       "scenario": "drift",
       "seed": 2,
+      "weather": "clear",
       "hours": 11,
       "place": { "pos": [-197.2, -0.3, -577.8], "target": [-228.9, -6.9, -598.4], "fov": 55 },
       "ticks": 60,
@@ -241,6 +245,7 @@
       "tier": "high",
       "scenario": "drift",
       "seed": 3,
+      "weather": "clear",
       "hours": 13,
       "place": { "pos": [-25.7, 1.9, -1162.3], "target": [-38.1, -4.7, -1198.5], "fov": 55 },
       "ticks": 60,
@@ -251,6 +256,7 @@
       "tier": "high",
       "scenario": "drift",
       "seed": 1,
+      "weather": "clear",
       "hours": 16,
       "place": { "pos": [200.1, 2.1, -1076.9], "target": [200.2, -4.5, -1115.3], "fov": 55 },
       "ticks": 60,
@@ -260,6 +266,7 @@
       "name": "packages-deck",
       "tier": "high",
       "scenario": "menagerie",
+      "weather": "clear",
       "hours": 10.5,
       "place": { "pos": [2.2, 3.6, -2.6], "target": [-0.2, 0.1, 0.3], "fov": 45 },
       "ticks": 400,
@@ -269,10 +276,76 @@
       "name": "chickens-loose",
       "tier": "high",
       "scenario": "menagerie",
+      "weather": "clear",
       "hours": 10.5,
       "place": { "pos": [-3.3, 1.35, 3.1], "target": [-0.5, 0.25, 1.2], "fov": 45 },
       "ticks": 400,
       "note": "chickens loose on the deck by their burst crate, pecking and hopping about the packages"
+    },
+    {
+      "name": "rain-river",
+      "tier": "high",
+      "weather": "rain",
+      "hours": 12.5,
+      "camera": "follow",
+      "ticks": 400,
+      "note": "a downpour on the river: streaks, rings on the water, the land soaked under a grey deck"
+    },
+    {
+      "name": "fog-bank",
+      "tier": "high",
+      "weather": "fog",
+      "hours": 9.5,
+      "place": { "pos": [-3, 4.4, 5], "target": [2.2, 1.6, -69.8], "fov": 55 },
+      "ticks": 500,
+      "note": "a fog bank lying on the river ahead, the near water clear"
+    },
+    {
+      "name": "storm-dusk-flash",
+      "tier": "high",
+      "weather": "storm",
+      "hours": 19.4,
+      "place": { "pos": [-4, 4.4, -13], "target": [-18.7, 1.6, -87.6], "fov": 55 },
+      "ticks": 798,
+      "note": "the dusk storm a moment after a strike 550 m off: the deck lit toward it, rain on a headwind"
+    },
+    {
+      "name": "headwind-bank",
+      "tier": "high",
+      "weather": "headwind",
+      "hours": 12.0,
+      "camera": "bank",
+      "ticks": 400,
+      "note": "7 m/s up the river: trees and reeds bent upstream"
+    },
+    {
+      "name": "phone-rain",
+      "tier": "phone",
+      "device": "phone",
+      "weather": "rain",
+      "hours": 12.5,
+      "camera": "follow",
+      "ticks": 400,
+      "note": "phone tier in a downpour (1800 drops)"
+    },
+    {
+      "name": "phone-storm",
+      "tier": "phone",
+      "device": "phone",
+      "weather": "storm",
+      "hours": 19.3,
+      "camera": "follow",
+      "ticks": 798,
+      "note": "phone tier in the dusk storm, a moment after a strike"
+    },
+    {
+      "name": "night-rain",
+      "tier": "high",
+      "weather": "rain",
+      "hours": 22,
+      "camera": "follow",
+      "ticks": 400,
+      "note": "rain at night: the moon and the stars behind the deck, rings on the water, the raft still clear"
     }
   ]
 }

@@ -7,9 +7,10 @@
 // the grip holds (a knock, a drop, a steep tilt, a wash), the package breaks free and slides as a body of its own, with
 // the motion it had. A loose body slides, tumbles and goes over the side as the engine says; one that comes to rest on
 // the deck is held again. Netted packages never break free, but they feel every jolt the raft does. In the water a
-// package floats or sinks by its density and drifts with the current. Water ruins letters after 2 s wet, and a jolt
-// over 4 m/s breaks fragile goods. A crate of chickens held by its grip wobbles about the deck, and a hard jolt bursts
-// it open: its chickens run loose (cargo/live.ts) until the bear catches them.
+// package floats or sinks by its density and drifts with the current, and the wind pushes on what of it stands out.
+// Water ruins letters after 2 s wet, rain spoils letters and sags parcels that no net covers (rules/weather.ts), and
+// a jolt over 4 m/s breaks fragile goods. A crate of chickens held by its grip wobbles about the deck, and a hard jolt
+// bursts it open: its chickens run loose (cargo/live.ts) until the bear catches them.
 import { atan2, cos, PI, sin } from '../core/dmath.ts';
 import type { EventLog } from '../core/events.ts';
 import { quatOfYaw } from '../core/frames.ts';
@@ -24,8 +25,10 @@ import { cellAt } from '../raft/hull.ts';
 import { GROUPS, type Raft } from '../raft/raft.ts';
 import { CARGO, LIVE, NET, PACKAGES, type PackageKind, type PackageSpec } from '../rules/cargo.ts';
 import { BODY, LOOSE } from '../rules/raft.ts';
+import { RAIN_SOAK } from '../rules/weather.ts';
 import { GRAVITY, WATER_DENSITY } from '../rules/world.ts';
 import { emptySample, type RiverField } from '../river/field.ts';
+import { packageWind, type Wind } from '../weather/wind.ts';
 import { Chickens } from './live.ts';
 
 /**
@@ -127,6 +130,8 @@ export class Package {
 
 const sample = emptySample();
 const force = { x: 0, y: 0, z: 0 };
+const air = { x: 0, z: 0 };
+const CALM: Wind = { x: 0, z: 0 };
 const WHERE: readonly CargoWhere[] = ['aboard', 'overboard', 'lost', 'carried', 'delivered'];
 /**
  * Marks a package's own body (its `userData`), so the bear's character controller can tell it apart from inside its
@@ -177,8 +182,13 @@ export class Cargo {
     }
   }
 
-  /** The water's lift and drag on every loose package, and what crates and chickens get up to; before the physics step. */
-  float(river: RiverField): void {
+  /**
+   * The water's lift and drag on every loose package, the wind on the share of one afloat that stands out of the
+   * water, and what crates and chickens get up to; call before the physics step. (A package flying through the air is
+   * left to its throw, whose aim, sim/post, is worked out without air; on the deck the wind pushes the raft through
+   * it: weather/wind.ts.)
+   */
+  float(river: RiverField, wind: Readonly<Wind> = CALM): void {
     this.wobble();
     this.chickens.hop();
     for (const p of this.packages) {
@@ -197,9 +207,10 @@ export class Cargo {
       b.setAngularDamping(CARGO.spinDamping + CARGO.spinDrag * share);
       if (share === 0) continue;
       const m = p.spec.mass, k = CARGO.drag * share;
-      force.x = m * k * (sample.flowX - v.x);
+      packageWind(p, v, wind, 1 - share, air);
+      force.x = m * k * (sample.flowX - v.x) + air.x;
       force.y = WATER_DENSITY * GRAVITY * p.volume * share - m * k * v.y;
-      force.z = m * k * (sample.flowZ - v.z);
+      force.z = m * k * (sample.flowZ - v.z) + air.z;
       b.addForce(force, true);
     }
   }
@@ -427,6 +438,21 @@ export class Cargo {
       p.held = null;
       p.collider = null;
       this.loosen(p, h.x, h.y, h.z, h.turn, motion);
+    }
+  }
+
+  /**
+   * Rain (0..1) on the packages aboard or in the bear's paws that no net covers: letters and paper goods lose
+   * condition while it falls on them (RAIN_SOAK in rules/weather.ts). Letters it spoils altogether are ruined.
+   */
+  rainOn(rain: number, tick: number, events: EventLog): void {
+    if (rain <= 0) return;
+    for (const p of this.packages) {
+      const soak = RAIN_SOAK[p.kind];
+      if (!soak || p.netted || p.condition <= soak.floor) continue;
+      if (p.where !== 'aboard' && p.where !== 'carried') continue;
+      p.condition = Math.max(soak.floor, p.condition - soak.rate * rain * DT);
+      if (p.condition <= 0) events.push({ tick, type: 'cargo', what: 'ruined', id: p.id, kind: p.kind, why: 'rain' });
     }
   }
 

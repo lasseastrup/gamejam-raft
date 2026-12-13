@@ -7,7 +7,7 @@
 import type { Volumes } from '../game/save.ts';
 import {
   branch, breakup, bump, climb, cluck, creak, crunch, drip, glass, grab, heron, jump, knock, land, noiseLoop, type NoiseColour,
-  place, pound, type Samples, splash, step, ui, type UiSound, whistle, whoosh,
+  place, pound, type Samples, splash, step, thunder, ui, type UiSound, whistle, whoosh,
 } from './synth.ts';
 
 export type Bus = 'water' | 'effects' | 'ui';
@@ -45,6 +45,8 @@ const BANK = {
   heron: { variants: 1, make: (sr, k) => heron(sr, 2100 + k), gap: 1 },
   glass: { variants: 2, make: (sr, k) => glass(sr, 2200 + k), gap: 0.1 },
   cluck: { variants: 2, make: (sr, k) => cluck(sr, 2300 + k), gap: 0.3 },
+  'thunder.near': { variants: 2, make: (sr, k) => thunder(sr, true, 2400 + k), gap: 0.8 },
+  'thunder.far': { variants: 2, make: (sr, k) => thunder(sr, false, 2500 + k), gap: 0.8 },
 } satisfies Record<string, BankEntry>;
 const ENTRIES: Record<string, BankEntry> = BANK;
 const UI_SOUNDS: readonly UiSound[] = ['move', 'select', 'back', 'toggle', 'adjust', 'start', 'coin', 'stamp', 'fanfare', 'sad'];

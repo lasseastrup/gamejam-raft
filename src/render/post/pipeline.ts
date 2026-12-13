@@ -6,14 +6,14 @@
 //      phones);
 //   4. the water, then spray and mist, into the same HDR target, depth-tested against the opaque world;
 //   5. bloom from the HDR colour;
-//   6. the composite: occlusion, the air, exposure, bloom, tone mapping, the grade;
+//   6. the composite: occlusion, the air (fog banks too), exposure, bloom, tone mapping, the grade;
 //   7. anti-aliasing (SMAA on high, FXAA elsewhere) onto the screen.
 //
 // The copy is what lets the water bend, tint and fade what lies under it without drawing the scene twice.
 import {
   Color, DepthTexture, FloatType, HalfFloatType, LinearFilter, NoBlending, type PerspectiveCamera,
-  type Scene, ShaderMaterial, type Texture, UnsignedByteType, UnsignedIntType, Vector2, Vector3, type WebGLRenderer,
-  WebGLRenderTarget,
+  type Scene, ShaderMaterial, type Texture, UnsignedByteType, UnsignedIntType, Vector2, Vector3, type Vector4,
+  type WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
@@ -45,6 +45,12 @@ export interface PostFrame {
   mistBase: number;
   sunGlow: number;
   grade: Grade;
+  /** Fog banks on the river: the first `fogCount` blobs (src/render/weather/fog.ts) and the light a thick one shows. */
+  fogBlobs: readonly Vector4[];
+  fogCount: number;
+  fogBankColor: Color;
+  /** Whether the sun casts shadows this frame: none under a closed grey sky, so its shadow map is not drawn. */
+  shadows: boolean;
 }
 
 const quadVertex = /* glsl */ `
@@ -172,7 +178,7 @@ export class Pipeline {
     t.poll();
 
     t.begin('opaque');
-    r.shadowMap.needsUpdate = true;
+    r.shadowMap.needsUpdate = post.shadows;
     camera.layers.set(LAYER_WORLD);
     r.setRenderTarget(this.sceneRT);
     r.setClearColor(this.clear, 1);
@@ -242,6 +248,10 @@ export class Pipeline {
     u.uMistHeight.value = post.mistHeight;
     u.uMistBase.value = post.mistBase;
     u.uSunGlow.value = post.sunGlow;
+    const blobs = u.uFogBlobs.value as Vector4[];
+    for (let i = 0; i < post.fogCount; i++) blobs[i].copy(post.fogBlobs[i]);
+    u.uFogCount.value = post.fogCount;
+    (u.uFogBankColor.value as Color).copy(post.fogBankColor);
     u.uFrame.value = this.frame % 64;
     this.quad.material = this.composite;
     const aa = this.smaa !== null || this.fxaa !== null;
