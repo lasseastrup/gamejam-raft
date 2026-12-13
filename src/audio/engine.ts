@@ -1,16 +1,19 @@
 // The sound engine (docs/ARCHITECTURE.md §7): one AudioContext, made on the player's first touch, key or click
-// (browsers, phones above all, keep sound locked until then). Three buses, the water, the effects and the menus,
-// each with its own volume, two of them ducked while the game is paused, into a master volume and a compressor.
+// (browsers, phones above all, keep sound locked until then). Four buses, the water, the effects, the menus and the
+// music, each with its own volume, three of them ducked while the game is paused, into a master volume and a
+// compressor.
 // One-shots are buffers synthesized at unlock (synth.ts), played with a little random pitch, a cap on how many sound
 // at once and a minimum gap per sound, so a burst of events never piles up. The sim never makes a sound: the page
 // turns what the sim did into sounds (cues.ts, river.ts).
 import type { Volumes } from '../game/save.ts';
+import { PLUCK_BASES, pluckOf } from './music.ts';
 import {
   branch, breakup, bump, climb, cluck, creak, crunch, drip, glass, grab, heron, jump, knock, land, noiseLoop, type NoiseColour,
   place, pound, type Samples, splash, step, thunder, ui, type UiSound, whistle, whoosh,
 } from './synth.ts';
 
-export type Bus = 'water' | 'effects' | 'ui';
+export type Bus = 'water' | 'effects' | 'ui' | 'music';
+const BUSES: readonly Bus[] = ['water', 'effects', 'ui', 'music'];
 
 interface BankEntry {
   variants: number;
@@ -84,13 +87,15 @@ export class AudioEngine {
   private readonly ducks = new Map<Bus, GainNode>();
   private readonly bank = new Map<string, AudioBuffer[]>();
   private readonly noises = new Map<NoiseColour, AudioBuffer>();
+  /** The music's strings (music.ts), made with the rest. */
+  private readonly instruments = new Map<string, AudioBuffer>();
   private readonly lastPlayed = new Map<string, number>();
   private readonly lastVariant = new Map<string, number>();
   private voices = 0;
   private readonly maxVoices: number;
   private volumes: Volumes = { master: 0.8, water: 0.8, effects: 0.9, ui: 0.7, music: 0.5 };
   private muted = false;
-  private duck = { water: 1, effects: 1 };
+  private duck = { water: 1, effects: 1, music: 1 };
   /** What making the sounds cost on this device, in ms: the menus' (in the unlocking press), all, the longest job. */
   readonly synthMs = { ui: 0, total: 0, longest: 0, longestName: '', done: false };
 
@@ -134,7 +139,7 @@ export class AudioEngine {
     compressor.connect(ctx.destination);
     this.master = ctx.createGain();
     this.master.connect(compressor);
-    for (const bus of ['water', 'effects', 'ui'] as const) {
+    for (const bus of BUSES) {
       const gain = ctx.createGain();
       const duck = ctx.createGain();
       gain.connect(duck).connect(this.master);
@@ -158,6 +163,10 @@ export class AudioEngine {
     }
     for (const colour of ['white', 'pink', 'brown'] as const) {
       jobs.push([`noise.${colour}`, () => this.noises.set(colour, this.toBuffer(noiseLoop(SYNTH_RATE, this.light ? 3 : 4.5, colour, colour.length * 31)))]);
+    }
+    // The music's strings next, so the title's tune can start soon after the first press.
+    for (let k = 0; k < PLUCK_BASES.length; k++) {
+      jobs.push([`pluck.${k}`, () => this.instruments.set(`pluck.${k}`, this.toBuffer(pluckOf(SYNTH_RATE, k)))]);
     }
     for (const [name, spec] of Object.entries(ENTRIES)) {
       // A sound plays as soon as its first variant exists; the rest join it.
@@ -199,6 +208,11 @@ export class AudioEngine {
     return this.noises.get(colour) ?? null;
   }
 
+  /** One of the music's strings, `pluck.k` (null until it is made). */
+  instrument(name: string): AudioBuffer | null {
+    return this.instruments.get(name) ?? null;
+  }
+
   bus(bus: Bus): GainNode | null {
     return this.buses.get(bus) ?? null;
   }
@@ -209,10 +223,10 @@ export class AudioEngine {
     this.applyLevels(false);
   }
 
-  /** How loud the water and the effects are against their volumes: 1 in play, less while paused. */
-  setDuck(water: number, effects: number): void {
-    if (water === this.duck.water && effects === this.duck.effects) return;
-    this.duck = { water, effects };
+  /** How loud the water, the effects and the music are against their volumes: 1 in play, less while paused. */
+  setDuck(water: number, effects: number, music: number): void {
+    if (water === this.duck.water && effects === this.duck.effects && music === this.duck.music) return;
+    this.duck = { water, effects, music };
     this.applyLevels(false);
   }
 
@@ -224,9 +238,10 @@ export class AudioEngine {
       else param.setTargetAtTime(value, ctx.currentTime, tau);
     };
     set(this.master.gain, this.muted ? 0 : slider(this.volumes.master), 0.04);
-    for (const bus of ['water', 'effects', 'ui'] as const) set(this.buses.get(bus)!.gain, slider(this.volumes[bus]), 0.04);
+    for (const bus of BUSES) set(this.buses.get(bus)!.gain, slider(this.volumes[bus]), 0.04);
     set(this.ducks.get('water')!.gain, this.duck.water, 0.25);
     set(this.ducks.get('effects')!.gain, this.duck.effects, 0.12);
+    set(this.ducks.get('music')!.gain, this.duck.music, 0.4);
   }
 
   /** Whether anything on this bus would be heard, so callers can skip work. */

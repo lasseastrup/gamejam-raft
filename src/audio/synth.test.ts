@@ -1,7 +1,7 @@
 // The made sounds: each is audible, never clips, ends quietly, and comes out the same every time.
 import { describe, expect, it } from 'vitest';
 import {
-  branch, breakup, bump, climb, cluck, creak, crunch, drip, glass, grab, heron, jump, knock, land, noiseLoop, place, pound,
+  branch, breakup, bump, climb, cluck, creak, crunch, drip, glass, grab, heron, jump, knock, land, noiseLoop, place, pluck, pound,
   type Samples, splash, step, thunder, ui, type UiSound, whistle, whoosh,
 } from './synth.ts';
 
@@ -91,6 +91,49 @@ describe('synthesized sounds', () => {
   it('a big splash is longer and lower than a small one', () => {
     const small = splash(SR, 0.2, 1), big = splash(SR, 1, 1);
     expect(big.length).toBeGreaterThan(small.length * 2);
+  });
+
+  for (const f of [110, 220, 440, 880]) {
+    it(`a ${f} Hz pluck is in tune, rings and dies away, and ends quietly`, () => {
+      const s = pluck(SR, f, 2, 1.6, 7);
+      expect(s.length).toBe(SR * 2);
+      for (const v of s) expect(Number.isFinite(v)).toBe(true);
+      expect(peak(s)).toBeGreaterThan(0.8);
+      expect(peak(s)).toBeLessThanOrEqual(0.9 + 1e-6);
+      expect(Math.abs(s[s.length - 1])).toBeLessThan(0.01);
+      // The period, by where the waveform best matches itself a period on, a little after the pluck: within 0.5%.
+      const from = Math.round(SR * 0.1), span = Math.round(SR * 0.1);
+      const guess = SR / f;
+      let best = 0, bestLag = 0;
+      for (let lag = Math.floor(guess * 0.9); lag <= Math.ceil(guess * 1.1); lag++) {
+        let c = 0;
+        for (let i = from; i < from + span; i++) c += s[i] * s[i + lag];
+        if (c > best) {
+          best = c;
+          bestLag = lag;
+        }
+      }
+      // Between whole lags, the peak of a parabola through the best one and its neighbours.
+      const corr = (lag: number) => {
+        let c = 0;
+        for (let i = from; i < from + span; i++) c += s[i] * s[i + lag];
+        return c;
+      };
+      const a = corr(bestLag - 1), b = corr(bestLag), c = corr(bestLag + 1);
+      const lag = bestLag + (0.5 * (a - c)) / (a - 2 * b + c);
+      expect(Math.abs(SR / lag - f) / f).toBeLessThan(0.005);
+      // It rings, then dies: the second second is much quieter than the first tenth.
+      expect(rms(s, 0, Math.round(SR * 0.1))).toBeGreaterThan(rms(s, SR, SR * 2) * 4);
+    });
+  }
+
+  it('a brighter pluck has more highs', () => {
+    const edge = (s: Samples) => {
+      let d = 0;
+      for (let i = 1; i < SR * 0.3; i++) d += (s[i] - s[i - 1]) ** 2;
+      return d / rms(s, 0, Math.round(SR * 0.3)) ** 2;
+    };
+    expect(edge(pluck(SR, 220, 1, 1.5, 3, 0.9))).toBeGreaterThan(edge(pluck(SR, 220, 1, 1.5, 3, 0.1)));
   });
 
   for (const colour of ['white', 'pink', 'brown'] as const) {

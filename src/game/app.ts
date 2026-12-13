@@ -4,6 +4,7 @@
 // window.__game takes the page over: the title and menus close and the run keeps no records.
 import { AudioEngine } from '../audio/engine.ts';
 import { Cues } from '../audio/cues.ts';
+import { MusicSound } from '../audio/music.ts';
 import { RiverSound } from '../audio/river.ts';
 import { WeatherSound } from '../audio/weather.ts';
 import type { QualityTier } from '../render/quality.ts';
@@ -32,13 +33,13 @@ export type Scene = 'loading' | 'title' | 'play' | 'paused' | 'ended';
 /** When the run's stamps land on the postcard after it shows (the badge's pop in style.css lands then too). */
 const STAMPS_LAND_MS = 560;
 
-/** How loud the water and the effects are in each scene, against their volumes. */
-const DUCK: Record<Scene, { water: number; effects: number }> = {
-  loading: { water: 0, effects: 0 },
-  title: { water: 0.6, effects: 0 },
-  play: { water: 1, effects: 1 },
-  paused: { water: 0.35, effects: 0.25 },
-  ended: { water: 0.7, effects: 1 },
+/** How loud the water, the effects and the music are in each scene, against their volumes. */
+const DUCK: Record<Scene, { water: number; effects: number; music: number }> = {
+  loading: { water: 0, effects: 0, music: 0 },
+  title: { water: 0.6, effects: 0, music: 1 },
+  play: { water: 1, effects: 1, music: 1 },
+  paused: { water: 0.35, effects: 0.25, music: 0.5 },
+  ended: { water: 0.7, effects: 1, music: 1 },
 };
 
 export interface AppOptions {
@@ -76,6 +77,7 @@ export class App {
   private readonly river: RiverSound;
   private readonly weatherSound: WeatherSound;
   private readonly cues: Cues;
+  private readonly music: MusicSound;
   private readonly haptics = new Haptics();
   /** The next run keeps this river (the address set it, or the player typed it) rather than rolling a new one. */
   private seedFixed: boolean;
@@ -95,6 +97,9 @@ export class App {
     this.river = new RiverSound(this.audio);
     this.weatherSound = new WeatherSound(this.audio);
     this.cues = new Cues(this.audio);
+    this.music = new MusicSound(this.audio);
+    // The music's sting stands in for the end's jingle, where the music is on.
+    this.cues.musicStings = (outcome) => this.music.stings(outcome);
     this.nav = new MenuNav(this.input);
     this.nav.onSound = (s) => this.audio.play(`ui.${s}`);
     this.hud.nav = this.nav;
@@ -292,7 +297,8 @@ export class App {
     if (!sim || !game.next) return;
     this.scene = this.busy ? 'loading' : this.title.open ? 'title' : sim.outcome ? 'ended' : game.loop.paused ? 'paused' : 'play';
     const duck = DUCK[this.scene];
-    this.audio.setDuck(duck.water, duck.effects);
+    this.audio.setDuck(duck.water, duck.effects, duck.music);
+    this.music.update(this.scene === 'title' ? 'title' : this.scene === 'loading' ? null : 'run', sim, game.next, dt);
     if (this.audio.ctx) {
       const m = game.view.rig.camera.matrixWorld.elements;
       const len = Math.hypot(m[0], m[2]) || 1;
@@ -375,6 +381,6 @@ export class App {
     const ctx = this.audio.ctx;
     if (!ctx) return 'sound: waiting for the first input';
     const l = this.river.levels, w = this.weatherSound.levels;
-    return `sound ${ctx.state} · ${this.audio.playing} voices · river ${l.calm.toFixed(2)} ${l.current.toFixed(2)} ${l.rapids.toFixed(2)} ${l.falls.toFixed(2)} · rain ${w.rain.toFixed(2)} wind ${w.wind.toFixed(2)} · ${this.scene}`;
+    return `sound ${ctx.state} · ${this.audio.playing} voices · river ${l.calm.toFixed(2)} ${l.current.toFixed(2)} ${l.rapids.toFixed(2)} ${l.falls.toFixed(2)} · rain ${w.rain.toFixed(2)} wind ${w.wind.toFixed(2)} · music ${this.music.playing} · ${this.scene}`;
   }
 }
