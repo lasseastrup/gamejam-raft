@@ -6,6 +6,9 @@ import type { Section } from './map.ts';
 export interface DeliveryLine {
   contract: number;
   kind: string;
+  /** What it was, of its kind's ITEMS (rules/cargo.ts; the first if not given), and whether it went express. */
+  item?: number;
+  express?: boolean;
   recipient: string;
   how: 'basket' | 'dock';
   /** The package's condition when it arrived, and the coins it paid. */
@@ -32,7 +35,7 @@ export interface RunSummary {
   reachedHarbour: boolean;
   deliveries: DeliveryLine[];
   /** Contracts that failed (the package lost, broken or ruined), and taken ones never delivered. */
-  failed: { contract: number; kind: string; recipient: string; why: string }[];
+  failed: { contract: number; kind: string; item?: number; express?: boolean; recipient: string; why: string }[];
   undelivered: number;
   /** Coins paid by deliveries, coins left at the end, and coins spent at the shops. */
   pay: number;

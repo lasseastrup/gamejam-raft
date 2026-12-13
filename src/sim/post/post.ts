@@ -411,10 +411,12 @@ export class Post {
   summary(meta: { seed: number; scenario: string; outcome: string | null; seconds: number; distance: number; finish: number }): RunSummary {
     const taken = this.contracts.filter((c) => c.state !== 'offered');
     const deliveries = taken.filter((c) => c.state === 'delivered').map((c) => ({
-      contract: c.id, kind: c.kind, recipient: c.recipient, how: c.how ?? 'dock', condition: c.condition, paid: c.paid,
-      s: this.docks[c.dock].s,
+      contract: c.id, kind: c.kind, item: c.item, express: c.express, recipient: c.recipient, how: c.how ?? 'dock',
+      condition: c.condition, paid: c.paid, s: this.docks[c.dock].s,
     }));
-    const failed = taken.filter((c) => c.state === 'failed').map((c) => ({ contract: c.id, kind: c.kind, recipient: c.recipient, why: c.why ?? 'lost' }));
+    const failed = taken.filter((c) => c.state === 'failed').map((c) => ({
+      contract: c.id, kind: c.kind, item: c.item, express: c.express, recipient: c.recipient, why: c.why ?? 'lost',
+    }));
     const run = {
       seed: meta.seed, scenario: meta.scenario, outcome: meta.outcome, seconds: meta.seconds, hour: this.hour,
       distance: meta.distance, length: this.host.river.length, finish: meta.finish, stretches: this.stretches,

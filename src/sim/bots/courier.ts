@@ -2,17 +2,21 @@
 // each board, steers like the helmsman (bots/helm.ts), and on the way in to a recipient's dock draws its line toward
 // the dock's tip, leaves the tiller, fetches the package (round whatever is in the way, bots/deck.ts), walks to the
 // deck's edge nearest the basket and throws it in: the throw's aim snaps onto a basket in reach (sim/post/aim.ts). A
-// fragile package, which a missed throw would break, it delivers moored, as it does the harbour's. At each landing it
-// moors at the trading post, picks a boon, buys nets for its packages and pieces for its raft, takes more contracts,
-// nets what lies loose, and casts off. At a post office with a slipway it builds as every bot does (bots/office.ts),
-// then takes its contracts on the board and pulls the lever. Everything it does is an InputFrame.
+// fragile package, which a missed throw would break, and a crate of chickens, which one would burst, it delivers
+// moored, as it does the harbour's; a stove or an anvil, which will not throw, it carries to the deck's edge by the
+// dock and heaves up onto it. Tied up, it catches any chickens loose from their crate first. At each landing it moors
+// at the trading post, picks a boon, buys nets for its packages and pieces for its raft, takes more contracts, nets
+// what lies loose (chickens' crates first) and casts off; owing fish, honey or an express package, it does not stop
+// to tidy. At a post office with a slipway it builds as every bot does (bots/office.ts), then takes its contracts on
+// the board and pulls the lever. Everything it does is an InputFrame.
 import { atan2, cos, PI, sin, wrapAngle } from '../core/dmath.ts';
 import { worldToStick } from '../core/frames.ts';
 import { BTN, CHOICE, type InputFrame, NEUTRAL } from '../input.ts';
+import type { ChickenObservation } from '../cargo/live.ts';
 import type { CargoObservation, Observation } from '../observe.ts';
 import type { DockView } from '../post/post.ts';
 import { CARRY, THROW } from '../rules/bear.ts';
-import { PACKAGES, type PackageKind } from '../rules/cargo.ts';
+import { LIVE, PACKAGES, type PackageKind } from '../rules/cargo.ts';
 import { BOON, type BoonId, MOORING } from '../rules/post.ts';
 import { DeckMap, type Spot } from './deck.ts';
 import { makeHelm, type Prefer, toTiller, walkTo } from './helm.ts';
@@ -38,14 +42,24 @@ import { postOffice } from './office.ts';
  * boons it likes best come first in `boons`; it keeps `spare` coins before buying what it can do without. The bear
  * turns only as it moves, so one pushing against a package cannot turn toward it: after `stall` ticks of that the
  * courier steps back for `back` ticks and turns with room. Holding something `stowTicks` ticks without finding where
- * to put it, it puts it down wherever it faces on the deck.
+ * to put it, it puts it down wherever it faces on the deck. Tied up, it spends at most `catchTicks` ticks catching
+ * loose chickens, Grabbing once one is within `catchIn` of LIVE.catch; it heaves a heavy package onto a dock whose
+ * deck is within `heaveIn` of CARRY.putUpReach. On the boards it weighs a perishable's pay by `spoilWeight` (it loses
+ * some on the way).
  */
 const COURIER = {
   gap: 1, mooringGap: 0.2, approach: 45, pull: 0.4, finalIn: 15, leave: 18, leavePost: 5, pass: 7, passMoor: 3,
   near: 2.2, far: 7.5, farMoored: 9, deckIn: 0.8, facing: 10, nudge: 0.12, wind: 4, follow: 20, settle: 100,
   grabMargin: 0.1, coneMargin: 15, wrongGrabs: 8, mooredTicks: 1500, postTicks: 100, edgeStick: 0.3, squeeze: 0.42, aimDown: 15, tidyTries: 6, tidyTicks: 750, spare: 20, stall: 6, back: 12, stowTicks: 400,
-  boons: ['tar', 'beaver', 'strong', 'sticky', 'honey', 'double', 'lucky'] as readonly BoonId[],
+  catchTicks: 750, catchIn: 0.7, heaveIn: 0.85, spoilWeight: 0.6,
+  boons: [
+    'tar', 'beaver', 'oar', 'strong', 'basket', 'eagle', 'sticky', 'honey', 'double', 'hens', 'feather', 'back',
+    'pockets', 'lucky', 'icebox', 'tip', 'lane', 'postmark', 'thrifty', 'knots', 'wax',
+  ] as readonly BoonId[],
 } as const;
+
+/** Packages it delivers moored: what a missed throw would break or burst, and what will not throw at all. */
+const MOORED_KINDS: ReadonlySet<string> = new Set(['fragile', 'live', 'heavy']);
 
 interface Target {
   dock: DockView;
@@ -85,6 +99,8 @@ export function courier(): Bot {
   /** The tick the mooring's board closed (or it tied up without one), and ticks stood by a post out of its reach. */
   let freeSince = -1;
   let byPost = 0;
+  /** Docks too far off the moored raft to heave a heavy package onto. */
+  const noHeave = new Set<number>();
   /** What it is trying to put down (package id or -2), and since when. */
   let stowFor = -1;
   let stowTick = -1;
@@ -142,7 +158,8 @@ export function courier(): Bot {
       else unmoored.add(d.id);
       return carryOn(obs, null);
     }
-    const fromTiller = Math.sqrt((bear.wx - d.postX) * (bear.wx - d.postX) + (bear.wz - d.postZ) * (bear.wz - d.postZ)) <= MOORING.reach - 0.2;
+    const knots = obs.post.boons.some((b) => b.id === 'knots') ? BOON.knots : 1;
+    const fromTiller = Math.sqrt((bear.wx - d.postX) * (bear.wx - d.postX) + (bear.wz - d.postZ) * (bear.wz - d.postZ)) <= MOORING.reach * knots - 0.2;
     if (near > COURIER.leavePost && !fromTiller) return carryOn(obs, t);
     if (bear.steering) return tap(obs, BTN.USE);
     if (bear.carrying) return stow(obs);
@@ -184,8 +201,16 @@ export function courier(): Bot {
     // Long enough here, whatever is still to do: on down the river.
     const late = obs.tick - freeSince > COURIER.mooredTicks;
     if (wrongGrabs > COURIER.wrongGrabs || late) givenUp.add(dock.id);
+    // Chickens loose from a crate still owed: back in it first, while the raft is held still.
+    const loose = obs.tick - freeSince < COURIER.catchTicks ? chickensOwed(obs) : [];
+    if (loose.length) {
+      if (obs.bear.carrying) return stow(obs);
+      return catchChicken(obs, loose);
+    }
     if (!givenUp.has(dock.id) && (packagesFor(obs, dock.id).length || isCarryingFor(obs, dock.id))) return deliver(obs, dock, true);
-    const tidy = late ? null : tidyUp(obs);
+    // Owing what spoils or is due soon, it does not stop to tidy but for crates of chickens.
+    const hurry = obs.post.contracts.some((c) => c.state === 'taken' && (c.kind === 'perishable' || c.express));
+    const tidy = late ? null : tidyUp(obs, hurry);
     if (tidy) return tidy;
     // A throw still in the air may land yet: give it a moment before casting off.
     if (thrown >= 0 && obs.tick - thrown < COURIER.settle) return { ...NEUTRAL };
@@ -217,8 +242,9 @@ export function courier(): Bot {
   }
 
   /**
-   * The next thing to do down the river: a dock with a package for it (moored if one is fragile), a trading post not
-   * yet visited, or the harbour if anything is owed there.
+   * The next thing to do down the river: a dock with a package for it (moored if one is fragile, live or heavy), a
+   * trading post not yet visited, or the harbour if anything is owed there. A dock it meant to tie up at and drifted
+   * past is still worth a throw for what will throw.
    */
   function target(obs: Observation): Target | null {
     const s = obs.raft.s;
@@ -230,9 +256,12 @@ export function courier(): Bot {
         const mine = packagesFor(obs, d.id);
         const carried = isCarryingFor(obs, d.id);
         if (!mine.length && !carried) continue;
-        moor ||= mine.some((p) => p.kind === 'fragile') || (carried && obs.bear.carrying?.kind === 'package' &&
-          obs.cargo.some((p) => p.id === obs.bear.carrying!.id && p.kind === 'fragile'));
-        if (unmoored.has(d.id)) moor = false;
+        moor ||= mine.some((p) => MOORED_KINDS.has(p.kind)) || (carried && obs.bear.carrying?.kind === 'package' &&
+          obs.cargo.some((p) => p.id === obs.bear.carrying!.id && MOORED_KINDS.has(p.kind)));
+        if (unmoored.has(d.id)) {
+          moor = false;
+          if (!mine.some((p) => p.kind !== 'heavy') && !carried) continue;
+        }
       }
       if (!best || d.s < best.dock.s) best = { dock: d, moor };
     }
@@ -249,9 +278,15 @@ export function courier(): Bot {
     // Let go of Throw: the package leaves THROW.release s later; stand still and face the basket till it has.
     if (thrown >= 0 && obs.tick - thrown < COURIER.follow) return face(obs, dock.basketX, dock.basketZ, 0);
     const carrying = bear.carrying ? (bear.carrying.kind === 'package' ? bear.carrying.id : -2) : -1;
-    const mine = packagesFor(obs, dock.id);
+    // A heavy package goes only from a raft tied up alongside the dock, near enough to heave it up.
+    const heaves = still && !noHeave.has(dock.id);
+    const mine = packagesFor(obs, dock.id).filter((p) => p.kind !== 'heavy' || heaves);
+    const inPaws = obs.cargo.find((p) => p.id === carrying);
     // Holding the wrong thing (off the top of a pile, say): put it by, away from the one wanted.
-    if (carrying !== -1 && !isCarryingFor(obs, dock.id)) return stow(obs, mine.length ? nearestOf(obs, mine).deck : null);
+    if (carrying !== -1 && (!isCarryingFor(obs, dock.id) || (inPaws?.kind === 'heavy' && !heaves))) {
+      return stow(obs, mine.length ? nearestOf(obs, mine).deck : null);
+    }
+    if (inPaws?.kind === 'heavy') return heave(obs, dock);
     if (carrying < 0) {
       held = 0;
       if (!mine.length) {
@@ -380,20 +415,60 @@ export function courier(): Bot {
     return walkTo(obs, spot.x, spot.z, 0.4);
   }
 
-  /** Moored with time to spare: what lies loose goes under a net with room, a few tries and seconds at most. */
-  function tidyUp(obs: Observation): InputFrame | null {
+  /**
+   * Moored with time to spare: what lies loose goes under a net with room (a crate of chickens first, as a net keeps
+   * it shut), a few tries and seconds at most. In a hurry, only the chickens.
+   */
+  function tidyUp(obs: Observation, hurry: boolean): InputFrame | null {
     const bear = obs.bear;
     const room = obs.post.deck.nets.some((n) => n.room > 0);
     if (tidyUntil < 0) tidyUntil = obs.tick + COURIER.tidyTicks;
     if (bear.carrying) return room ? stow(obs) : null;
     if (!room || tidied >= COURIER.tidyTries || obs.tick > tidyUntil) return null;
-    const loose = obs.cargo.filter((p) => p.where === 'aboard' && !p.netted && p.deck && owedAnywhere(obs, p.id));
+    const loose = obs.cargo.filter((p) => p.where === 'aboard' && !p.netted && p.deck && owedAnywhere(obs, p.id) &&
+      p.kind !== 'heavy' && (!hurry || p.kind === 'live'));
     if (!loose.length) return null;
-    const p = loose.sort((a, b) => dist(a.deck!, bear) - dist(b.deck!, bear))[0];
+    const first = (p: CargoObservation) => (p.kind === 'live' ? 0 : 1);
+    const p = loose.sort((a, b) => first(a) - first(b) || dist(a.deck!, bear) - dist(b.deck!, bear))[0];
     const g = bear.grabbables;
     const would = g.find((x) => x.inReach && x.ahead) ?? g.find((x) => x.inReach);
     if (would?.kind === 'package' && would.id === p.id) tidied++;
     return collect(obs, p);
+  }
+
+  /**
+   * Moored with a heavy package for `dock` in its paws: to the free spot on the deck nearest the dock's deck, facing
+   * straight across to it, and Grab, which heaves it up onto the dock. A dock lying too far off for that is given up
+   * on for heavy packages (noHeave) and the package put by.
+   */
+  function heave(obs: Observation, dock: DockView): InputFrame {
+    const bear = obs.bear;
+    const map = deckOf(obs);
+    const near = deckPoint(dock, obs.raft.x, obs.raft.z, 0.3);
+    const [tx, tz] = toRaft(obs, near.x, near.z);
+    const spot = map.freeNearest(tx, tz);
+    if (spot && dist(spot, bear) > 0.2) {
+      const go = goTo(obs, spot, 0.2, map);
+      if (go) return go;
+    }
+    const across = deckPoint(dock, bear.wx, bear.wz, 0);
+    const gap = Math.sqrt((across.x - bear.wx) * (across.x - bear.wx) + (across.z - bear.wz) * (across.z - bear.wz));
+    if (gap > CARRY.putUpReach * COURIER.heaveIn) {
+      noHeave.add(dock.id);
+      return stow(obs);
+    }
+    const aim = deckPoint(dock, bear.wx, bear.wz, 0.3);
+    if (facingOff(obs, aim.x, aim.z) > COURIER.facing) return face(obs, aim.x, aim.z, 0);
+    return tap(obs, BTN.GRAB);
+  }
+
+  /** Tied up with chickens loose: to the nearest, and Grab once it is in reach. */
+  function catchChicken(obs: Observation, loose: ChickenObservation[]): InputFrame {
+    const bear = obs.bear;
+    const c = loose.slice().sort((a, b) => dist(a.deck!, bear) - dist(b.deck!, bear))[0];
+    const reach = Math.sqrt((c.x - bear.wx) * (c.x - bear.wx) + (c.z - bear.wz) * (c.z - bear.wz));
+    if (reach < LIVE.catch * COURIER.catchIn) return tap(obs, BTN.GRAB);
+    return goTo(obs, c.deck!, LIVE.catch * COURIER.catchIn * 0.7) ?? walkTo(obs, c.deck!.x, c.deck!.z, 0.4);
   }
 
   /** Walks the deck toward `spot` round what is in the way; null once within `within` m of it. */
@@ -446,7 +521,9 @@ export function courier(): Bot {
     }
     const dx = wx - bear.wx, dz = wz - bear.wz;
     const len = Math.sqrt(dx * dx + dz * dz) || 1;
-    const stick = worldToStick((dx / len) * COURIER.nudge, (dz / len) * COURIER.nudge, obs.viewYaw);
+    // The bear turns only once it moves fast enough: under a heavy load the same nudge moves it slower.
+    const nudge = COURIER.nudge / (bear.carry === 'heavy' ? (obs.post.boons.some((b) => b.id === 'back') ? BOON.heavySpeed : CARRY.heavySpeed) : 1);
+    const stick = worldToStick((dx / len) * nudge, (dz / len) * nudge, obs.viewYaw);
     return { mx: stick.mx, my: stick.my, buttons, aim: 0 };
   }
 }
@@ -476,6 +553,11 @@ function packagesFor(obs: Observation, id: number): CargoObservation[] {
 function isCarryingFor(obs: Observation, id: number): boolean {
   const c = obs.bear.carrying;
   return c?.kind === 'package' && obs.post.contracts.some((k) => k.state === 'taken' && k.dock === id && k.pkg === c.id);
+}
+
+/** Chickens loose on the deck whose crate is still owed somewhere. */
+function chickensOwed(obs: Observation): ChickenObservation[] {
+  return obs.chickens.filter((c) => c.deck && owedAnywhere(obs, c.crate));
 }
 
 /** Whether package `id` still has a recipient waiting down the river. */
@@ -616,8 +698,10 @@ function pick(obs: Observation, tried: Set<string>): number {
     }
   }
   if (offers.take > 0) {
+    // By what each will pay on arrival, a perishable's less what it loses on the way.
+    const value = (c: { kind: string; worth: number }) => c.worth * (c.kind === 'perishable' ? COURIER.spoilWeight : 1);
     const order = offers.contracts.map((c, i) => ({ c, i })).filter((x) => x.c.state === 'offered')
-      .sort((a, b) => b.c.pay - a.c.pay || a.c.dock - b.c.dock);
+      .sort((a, b) => value(b.c) - value(a.c) || a.c.dock - b.c.dock);
     for (const { i } of order) if (fresh('contract', i)) return CHOICE.CONTRACT + i;
   }
   return CHOICE.DONE;

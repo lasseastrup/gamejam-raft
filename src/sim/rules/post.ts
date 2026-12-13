@@ -154,12 +154,12 @@ export const UNLOCKS: readonly UnlockSpec[] = [
   { id: 'purse', name: 'Piggy Bank', line: 'Start every run with 10 more coins.', cost: 10 },
   { id: 'board', name: 'Busy Board', line: 'One more contract on every board.', cost: 15 },
   { id: 'cooper', name: 'Cooper', line: 'Barrels in the landing shops.', cost: 20 },
-  { id: 'pile', name: 'Big Pile', line: 'Two more logs and a barrel on the starter pile.', cost: 30 },
-  { id: 'smithy', name: 'Smithy', line: 'Bumpers and lanterns in the landing shops.', cost: 40 },
-  { id: 'otter', name: 'Otter Lore', line: 'New boons: Double Lash and Lucky Current.', cost: 60 },
   { id: 'larder', name: 'Cold Larder', line: 'New boons: Ice Box and Hen Whisperer.', cost: 25 },
+  { id: 'pile', name: 'Big Pile', line: 'Two more logs and a barrel on the starter pile.', cost: 30 },
   { id: 'counting', name: 'Counting House', line: 'New boons: Thrifty and Tip Jar.', cost: 35 },
+  { id: 'smithy', name: 'Smithy', line: 'Bumpers and lanterns in the landing shops.', cost: 40 },
   { id: 'franking', name: 'Franking Machine', line: 'New boons: Express Lane and Postmark.', cost: 50 },
+  { id: 'otter', name: 'Otter Lore', line: 'New boons: Double Lash and Lucky Current.', cost: 60 },
 ];
 
 export const PURSE = 10;
