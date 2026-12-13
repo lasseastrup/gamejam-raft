@@ -17,7 +17,11 @@ export class Cues {
   private readonly engine: AudioEngine;
   private prev: Snapshot | null = null;
   private sim: Sim | null = null;
-  private lastEventTick = 0;
+  /**
+   * How many of the sim's events have been heard. By count, not by tick: the sim logs some events (a pick on a board,
+   * a scripted build) before its tick advances, so they carry the tick already read.
+   */
+  private heard = 0;
   private burst = 0;
   private stride = 0;
   private stroke = 0;
@@ -42,13 +46,13 @@ export class Cues {
     if (sim !== this.sim) {
       this.sim = sim;
       this.prev = null;
-      this.lastEventTick = sim.tick;
+      this.heard = sim.events.all.length;
       this.hp = -1;
     }
     const prev = this.prev;
     this.prev = snap;
-    const events = sim.events.since(this.lastEventTick + 1);
-    this.lastEventTick = sim.tick;
+    const events = sim.events.all.slice(this.heard);
+    this.heard = sim.events.all.length;
     if (!prev || !this.engine.audible('effects') || ++this.burst > BURST) return;
     let hit = false;
     for (const e of events) hit = this.simEvent(e, snap, sim.river) || hit;
