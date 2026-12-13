@@ -7,8 +7,8 @@
 // dock and heaves up onto it. Tied up, it catches any chickens loose from their crate first. At each landing it moors
 // at the trading post, picks a boon, buys nets for its packages and pieces for its raft, takes more contracts, nets
 // what lies loose (chickens' crates first) and casts off; owing fish, honey or an express package, it does not stop
-// to tidy. At a post office with a slipway it builds as every bot does (bots/office.ts), then takes its contracts on
-// the board and pulls the lever. Everything it does is an InputFrame.
+// to tidy. At a post office with a slipway it builds as every bot does (bots/office.ts), then by the lever takes its
+// contracts on the board and pulls it. Everything it does is an InputFrame.
 import { atan2, cos, PI, sin, wrapAngle } from '../core/dmath.ts';
 import { worldToStick } from '../core/frames.ts';
 import { BTN, CHOICE, type InputFrame, NEUTRAL } from '../input.ts';
@@ -123,11 +123,13 @@ export function courier(): Bot {
   return {
     name: 'courier',
     next(obs) {
-      // In the slipway the post office's routine builds and launches. It takes its contracts once the pile is built in,
-      // so their packages lie on the finished raft and not in its way, and leaves the board open for the lever to close.
+      // In the slipway the post office's routine builds and launches. It takes its contracts once the pile is built in
+      // and it stands by the lever, so their packages land on the finished raft clear of it and not across its way
+      // there (a crate and a stove across the deck held it from the lever for minutes), and leaves the board open
+      // for the lever to close.
       const atOffice = office.next(obs);
       const frame = atOffice ?? act(obs);
-      let choice = atOffice && office.building ? 0 : pick(obs, tried);
+      let choice = atOffice && (office.building || obs.bear.nearUsable !== 'lever') ? 0 : pick(obs, tried);
       if (choice === CHOICE.DONE && atOffice) choice = 0;
       return choice ? { ...frame, choice } : frame;
     },
