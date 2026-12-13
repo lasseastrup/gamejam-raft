@@ -11,7 +11,7 @@ milestone starts or ends.
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
 | M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main; then the rigged bear in the game, every run starting at the post office with the raft built by hand, the debug menu in the game, and the playground on the real controller; the river camera and the view's yaw built, and streaming chunks measured and not needed yet (see below). Still to do: the done-when playtests with all of it together |
 | M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass; contracts, deliveries, mooring, the landing's counter (boons, shop, contracts), the summary, stamps and unlocks, and the courier bot, whose harbour rate (83 %) is above its band; the run's boards, the ledger and the postcard restyled, with the stamp book (see below) |
-| M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes, merged into main; the weather (sky, wind, squalls, fog banks and the dusk storm), on screen and in the sound (see below) |
+| M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes; five stretches, common forks and the night; the weather (sky, wind, squalls, fog banks and the dusk storm), on screen and in the sound, merged into main; the courier reaches the harbour on 61 %, a point above its band (see below) |
 | M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play, the stamp book, a pause on the run's boards for touch (see below); a real phone still to check |
 
 After M0, M1, M2 and M3a can run at the same time, each in its own branch, because each owns its own folders:
@@ -508,7 +508,25 @@ reaches stretch 3 on 95 % (the harbour on 93 %); the invariants hold. Six galler
 and four tests. SIM_VERSION 17, with M4's deliveries merged in. Still to come for M5: weather, five stretches and common forks, events, otters,
 boons, pieces and packages, postcards and the daily seed, and the balance over 300 rivers.
 
-**Progress (2026-12-12): weather.** Every run has weather, planned from its seed stretch by stretch (GAME-DESIGN §7):
+**Progress (2026-12-13): five stretches, common forks, props in chunks, and the night.** A run's river now has five
+stretches, 1.7–2.1 km in all, the first stretch's biome from the first tier, the next two from the second and the
+last two from the third. A fork may run 120 m past its stretch's end, so a third of rivers fork, most often in the
+third stretch. Each stretch weights the chain its own way (`STRETCHES.ramp`): the first two wind, the third forks,
+and the last two run to rocks, rapids, narrows and falls; the first two bend at least twice
+(`STRETCHES.bends`), so the idle bot still founders early (with one bend it got through stretch 2 on 6 %). A
+whirlpool now also leaves the line into a boulder field below it open: the new river put one at the foot of a
+tight bend above a rock garden (seed 500). Props are spread per metre, so a long river keeps its forests, cut into
+300 m chunks and drawn within each kind's reach; a phone draws 60 % of that reach and lean props (one rock and one
+boulder shape, shadows from trees only, casters near the raft), and peaks at 140 draw calls (LOOK §7). A run now
+often ends after dark, so the night is lit: a moon takes over the light, a dome adds the night sky's blue, the
+stars and the moon's disc, and the grade cools and fades with the night (LOOK §3). Over 200 rivers the idle bot
+sinks within stretch 2 on 99 %, the helmsman reaches stretch 3 on 90 % (the harbour on 83 %), and the courier
+reaches the harbour on 61 %, a point above its band (83 % on three stretches; the balance over 300 rivers settles
+it once the weather, the events and the new packages are in: the new packages' courier hangs less, the wind and the
+loads slow it); the river invariants hold over 1,000. Two night shots (28 in all), three biome shots moved.
+SIM_VERSION 21.
+
+**Progress (2026-12-13): weather.** Every run has weather, planned from its seed stretch by stretch (GAME-DESIGN §7):
 a fair or grey sky, a steady wind up or down the river with gusts, rain squalls and fog banks, more of each further
 down, and the dusk storm with its lightning for a run still on the river after about 18:20. The wind pushes on the
 hull above the water, on what stands on the deck and on the bear: a minute's drift in a 7 m/s headwind costs the
@@ -525,9 +543,9 @@ the sun's shadow map is skipped, so rain peaks there at 117 calls and 217 k tria
 the storm at 121 and 218 k; a frame that re-bakes the sky draws about 55 more (LOOK §7). Six sim tests, two for
 thunder, four for the weather view and two for the page's weather. The quick balance passes on m5's five stretches:
 the helmsman finishes 19 of 24 rivers and fails on the same five as m5's without weather, the idle bot sinks within
-stretch 2 on all of them, and the courier finishes 9 of 12; the 200-river balance runs once m5 is on main. Still to
-come for M5: events, otters, boons, pieces and packages, postcards and the daily seed, and the balance over 300
-rivers.
+stretch 2 on all of them, and the courier finishes 9 of 12. Still to come for M5: events, otters, boons, pieces and
+packages, postcards and the daily seed, and the balance over 300 rivers with every bot, which settles the bands with
+the weather in. SIM_VERSION 23.
 
 ### M6: Polish
 

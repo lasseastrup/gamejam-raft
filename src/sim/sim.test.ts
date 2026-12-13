@@ -8,10 +8,10 @@ import { SCENARIOS } from './scenarios/index.ts';
 import { Sim } from './sim.ts';
 
 /**
- * ms a whole run's test may take: five stretches with the weather's wind are well over a minute of simulation while
- * the other test files share a busy machine (vitest.config.ts gives every other test 60 s).
+ * ms a whole run's test may take: five stretches are some 45,000 ticks, which take over a minute on a machine busy with
+ * other runs (the test still counts ticks; this only bounds how long it waits for them).
  */
-const WHOLE_RUN_MS = 240000;
+const WHOLE_RUN = 300_000;
 
 describe('Sim', () => {
   it('is deterministic: the same seed and inputs give the same hash, every 50 ticks', async () => {
@@ -46,7 +46,7 @@ describe('Sim', () => {
     expect(run.outcome).toBe('finished');
     expect(run.distance).toBeGreaterThan(g.harbour);
     expect(run.distance).toBeLessThan(g.river.length - 30);
-  }, WHOLE_RUN_MS);
+  }, WHOLE_RUN);
 
   it('is carried by the current: an idle raft drifts downstream', async () => {
     const sim = await Sim.create({ seed: 1, scenario: 'drift' });
@@ -173,7 +173,7 @@ describe('Sim', () => {
   it('the helmsman gets the raft down the whole river', async () => {
     const run = await runHeadless({ seed: 5, bot: 'helmsman' });
     expect(run.outcome).toBe('finished');
-  }, WHOLE_RUN_MS);
+  }, WHOLE_RUN);
 
   it('survives restarts: 30 sims created and disposed in a row', async () => {
     for (let i = 0; i < 30; i++) {

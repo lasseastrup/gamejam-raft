@@ -487,7 +487,9 @@ weather held from the start. A sample is the frame drawn again where it stands, 
 - A frame that re-bakes the sky draws about 55 calls more (the sky's cube map and its PMREM): a few dozen frames in a
   biome crossing, one each five minutes of the run's clock, and a few as a squall's sky steps. The walk's first
   frame after each 10 s jump re-bakes in a crossing and catches the ripples up (about 7 calls; in play they take a
-  step a frame): at seed 7's first landing it drew 172 calls clear, 148 in rain and 154 in the storm.
+  step a frame): at seed 7's first landing it drew 172 calls clear, 148 in rain and 154 in the storm. `metrics()`
+  now counts every bake in the frame it holds up; when these were measured it missed the clock's, which are asked
+  for just before a frame's count began.
 - Before m5's merge (three stretches, every prop shape and shadow) clear peaked at 155 calls at seed 7's second
   landing, rain at 133 and the storm at 132; with the sun's shadow map still drawn, rain peaked at 156.
 - The gallery's weather shots in the lab: on `high` at 1600×900 156–164 calls and 0.41–0.45 M triangles in rain,

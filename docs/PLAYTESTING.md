@@ -30,7 +30,7 @@ the most important document after the architecture. Commands marked with a miles
 | `npm run session` + `npm run rp -- <cmd>` | An interactive session an agent drives ([§5](#5-sessions-an-agent-plays)) |
 | `npm run smoke` | Every page in Chrome, on a desktop viewport and an emulated phone: it loads, draws a frame that is not blank, logs no errors, replays a Node run to the same hash, and five restarts leak nothing. `--dist` checks the build, `--software` uses SwiftShader. |
 | `npm run replay -- <run.json>` | Plays a recorded run (a replay, a `tmp/runs` file or a playtest's `replay.json`) in Node and says where it diverges from its recorded hashes. `--browser`: Chrome must agree. `--headed`: watch it. |
-| `npm run check` | What every agent runs before calling work done: typecheck, checks, tests, `npm run balance -- --quick`, build, smoke on the build. About 50 s. `--software` for SwiftShader, `--no-smoke` without a browser (say so). |
+| `npm run check` | What every agent runs before calling work done: typecheck, checks, tests, `npm run balance -- --quick`, build, smoke on the build. About 50 s. `--software` for SwiftShader, `--no-smoke` without a browser (say so), `--workers 2` for the balance on a busy machine. |
 | `npm run shots [-- --compare]` | The look gallery: 35 fixed shots, one sheet, and before/after diffs against the approved shots ([§6](#6-the-look-gallery)) |
 | `npm run perf` | The budgets: the game and the water lab on `high` at 1080p in a headed Chrome placed off-screen, three samples each, and the draw calls and triangles of `medium` and the emulated phone ([§4](#4-browser-playtests)) |
 | `npm run balance` | The bots on 1,000 generated rivers, spread over worker threads (about 8 minutes on 24 cores), and the river invariants on every one. It reports outcomes and where on the river failures happened, writes `tmp/balance/report.md`, and fails on a broken invariant or a missed done line. `--quick` (24 seeds, the helmsman twice for determinism, idle and chaos, invariants over 200 seeds, about 20 s) is what `npm run check` runs. `--seeds 1-200 --bots helmsman,chaos --scenario barrels` picks; `--workers 4` sets the threads (every core on a machine of up to 8, all but two above). |
@@ -352,11 +352,12 @@ yet built.
     mooring) and `state().summary` the run's summary once it has ended;
   - `camera('follow' | 'wide' | 'top' | 'deck')`; `tune(key, value)` and `look()` for the look numbers in
     `src/render/look.ts` (the rules are tuned in the debug menu, below);
-  - `metrics()`: fps, frame-time percentiles, render CPU time, sim milliseconds per tick, draw calls, triangles, live
-    geometries and textures, tier and GPU; with `timing(true)`, the GPU's milliseconds per pass (`gpuMs`: opaque,
-    ao, copy, water, bloom, composite, aa, total) and per frame (`gpuFrameMs`) where
-    `EXT_disjoint_timer_query_webgl2` exists (desktop Chrome; most phones lack it); `resetMetrics()` starts the
-    percentiles afresh;
+  - `metrics()`: fps, frame-time percentiles, render CPU time, sim milliseconds per tick, draw calls and triangles
+    (the last frame's, with any sky bake since the frame before: a `step(n)` across one of the clock's five-minute
+    steps re-bakes, so `step(0)` draws again for a steady count), live geometries and textures, tier and GPU; with
+    `timing(true)`, the GPU's milliseconds per pass (`gpuMs`: opaque, ao, copy, water, bloom, composite, aa, total)
+    and per frame (`gpuFrameMs`) where `EXT_disjoint_timer_query_webgl2` exists (desktop Chrome; most phones lack it);
+    `resetMetrics()` starts the percentiles afresh;
   - `hash()`, `record()`, `play(replay or run file)`, `errors()` and `warnings()`, `scenarios()`, `bots()`;
   - `internals`: the live game and view objects, for `rp eval` only; not JSON and not a stable API.
 - **Pausing from a tool shows no pause card** (`?paused`, `pause()`): the scene stays in view for screenshots. The

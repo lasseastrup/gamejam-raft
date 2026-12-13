@@ -519,8 +519,9 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
 
   Like `BiomeLooks`, it reads `LOOK` (the `Weather` group) at use time and never writes it.
 - **Debug and measurement:** `View.setTiming(true)` turns the GPU timer on; `View.metrics()` gives per-pass and
-  per-frame GPU milliseconds, the render's CPU time per frame, draw calls and triangles; `View.parity()` runs the
-  parity check; the game's `?debug=render` and the water lab show them.
+  per-frame GPU milliseconds, the render's CPU time per frame, draw calls and triangles (counted from the end of one
+  frame to the end of the next, so a sky bake asked for between frames counts in the frame it holds up);
+  `View.parity()` runs the parity check; the game's `?debug=render` and the water lab show them.
 
 ## 7. Save data, UI and audio
 
