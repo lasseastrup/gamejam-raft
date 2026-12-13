@@ -163,7 +163,7 @@ export class View {
     this.water.setDebug(this.waterDebug);
     this.terrain = new TerrainView(river, this.quality.terrainStep, this.quality.tier === 'phone' ? 128 : 256);
     const q = this.quality;
-    this.props = new PropsView(river, this.terrain.ground, { trees: q.trees, rocks: q.rocks, grass: q.grass }, this.terrain.textures);
+    this.props = new PropsView(river, this.terrain.ground, { trees: q.trees, rocks: q.rocks, grass: q.grass, reach: q.propReach }, this.terrain.textures);
     this.rig.setWorld(river, this.terrain.ground);
     this.spray = new SprayView(river, this.quality.spray, this.quality.spray / 900, this.waterTextures.foam);
     this.scene.add(this.water.group, this.terrain.group, this.props.group, this.spray.mesh);
@@ -352,6 +352,7 @@ export class View {
     this.props?.update(time, sway.strength, sway.x, sway.z);
     this.props?.setFade(this.freeFocus ? 0 : this.rig.fadeDistance);
     this.props?.setSight(this.freeFocus ? null : this.rig.sight);
+    this.props?.cull(camera.position.x, camera.position.z);
     const post = this.post;
     post.exposure = this.sky.exposure;
     post.toneMap = LOOK.toneMap;
@@ -368,9 +369,11 @@ export class View {
     post.mistHeight = LOOK.mistHeight;
     post.mistBase = surface;
     post.sunGlow = LOOK.sunGlow;
-    post.grade.saturation = LOOK.saturation;
+    // At night the eye loses colour and leans blue (night.ts): the grade follows how far into the night it is.
+    const night = this.sky.night;
+    post.grade.saturation = LOOK.saturation * (1 + (LOOK.nightSaturation - 1) * night);
     post.grade.contrast = LOOK.contrast;
-    post.grade.warmth = LOOK.warmth;
+    post.grade.warmth = LOOK.warmth + LOOK.nightWarmth * night;
     post.grade.shadowTint = LOOK.shadowTint;
     this.weather.dress(camera, this.sky, this.river, this.rig.focus, post, this.size.y, time);
     post.shadows = this.sky.shadows > 0;

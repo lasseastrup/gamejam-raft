@@ -8,7 +8,8 @@
 //
 // The weather (src/render/weather/sky.ts) lays over the clear sky at use time: more cloud, a grey deck and its grey
 // light, the sun dimmed behind it. It is part of what the bake shows, so it comes in quantized steps; lightning only
-// lights the sky, the haze and the hemisphere light for a moment, and is never baked.
+// lights the sky, the haze and the hemisphere light for a moment, and is never baked. At night the moon takes over the
+// light and a dome of our own the sky (night.ts); the weather covers them as it does the sun and its sky.
 import {
   CircleGeometry, Color, CubeCamera, DirectionalLight, HalfFloatType, HemisphereLight, LinearMipmapLinearFilter,
   MathUtils, Mesh, MeshBasicMaterial, PMREMGenerator, Scene, Vector3, WebGLCubeRenderTarget, type WebGLRenderer,
@@ -17,6 +18,7 @@ import {
 import { SunLight } from 'three/examples/jsm/lights/SunLight.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { LOOK } from './look.ts';
+import { MOON_COLOR, moonDirection, NightSky, nightOf } from './night.ts';
 import type { Quality } from './quality.ts';
 import { horizonRadiance, type SkyParams, skyIrradiance } from './skyModel.ts';
 import { CLEAR_SKY, patchSky, type SkyWeather, weatherLight } from './weather/sky.ts';
@@ -30,6 +32,12 @@ export function sunDirection(hours: number, out = new Vector3()): Vector3 {
   return out.set(-Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(azimuth) * Math.cos(elevation));
 }
 
+/**
+ * The night sky's light on a level surface (its radiance, night.ts, over the hemisphere) and the colour the haze
+ * takes at night, at LOOK.night 1, in Sky.js's units: a deep blue that the night's open exposure makes readable.
+ */
+const NIGHT_SKY: [number, number, number] = [0.32, 0.46, 0.92];
+const NIGHT_HAZE: [number, number, number] = [0.13, 0.18, 0.34];
 /** A rough albedo of the land around the river (grass, trees, shade), for the light it bounces. */
 const LAND_ALBEDO: [number, number, number] = [0.07, 0.1, 0.05];
 /** m: how far from the camera the cascades reach; beyond it the haze carries the distance. */
@@ -50,7 +58,14 @@ export class SkyRig {
   readonly hemi: HemisphereLight;
   /** The sky as a cube map, for the water. */
   readonly envCube: WebGLCubeRenderTarget;
+  /** Where the light comes from: the sun by day, the moon once the sun is down (night.ts). */
   readonly sunDir = new Vector3();
+  /** Where the sun itself is, below the horizon at night: Sky.js and the sky model need it. */
+  readonly solarDir = new Vector3();
+  /** How far into the night it is: 0 by day, 1 once the sun is well down. */
+  night = 0;
+  private readonly nightSky = new NightSky();
+  private readonly moonDir = new Vector3();
   private readonly lightRight = new Vector3();
   private readonly lightUp = new Vector3();
   private readonly snapped = new Vector3();
@@ -91,6 +106,8 @@ export class SkyRig {
     this.sky.scale.setScalar(10000);
     this.sky.renderOrder = -1;
     scene.add(this.sky);
+    this.nightSky.scale.setScalar(10000);
+    scene.add(this.nightSky);
 
     const size = quality.shadowMapSize;
     if (quality.shadows === 'cascades') {
@@ -142,9 +159,9 @@ export class SkyRig {
   /** Moves the sun to a time of day (hours) and re-bakes the light; also picks up changes to LOOK. */
   setTime(hours: number): void {
     this.hours = hours;
-    sunDirection(hours, this.sunDir);
+    sunDirection(hours, this.solarDir);
     const u = this.sky.material.uniforms;
-    u.sunPosition.value.copy(this.sunDir);
+    u.sunPosition.value.copy(this.solarDir);
     u.turbidity.value = LOOK.turbidity;
     u.rayleigh.value = LOOK.rayleigh;
     u.mieCoefficient.value = LOOK.mie;
@@ -156,29 +173,43 @@ export class SkyRig {
     u.cloudDensity.value = 0.5 + 0.45 * cloud;
     u.cloudScale.value = 0.00025;
 
-    // Warmer and dimmer toward the horizon, gone below it.
+    // Warmer and dimmer toward the horizon, gone below it; then the moon takes over the light. Both are dark where
+    // they hand over (the sun just under the horizon), so the light's turn to the moon shows no jump.
+    this.night = nightOf(this.solarDir.y);
+    moonDirection(hours, this.moonDir);
+    if (this.solarDir.y > -0.02) {
+      this.sunDir.copy(this.solarDir);
+      const warm = MathUtils.smoothstep(this.sunDir.y, 0.02, 0.55);
+      const up = MathUtils.smoothstep(this.sunDir.y, -0.02, 0.12);
+      this.sun.color.setRGB(1, 0.6 + 0.37 * warm, 0.38 + 0.52 * warm);
+      this.sun.intensity = LOOK.sun * up;
+    } else {
+      this.sunDir.copy(this.moonDir);
+      this.sun.color.copy(MOON_COLOR);
+      this.sun.intensity = LOOK.moon * this.night;
+    }
     const el = Math.max(0, this.sunDir.y);
-    const warm = MathUtils.smoothstep(el, 0.02, 0.55);
-    const up = MathUtils.smoothstep(this.sunDir.y, -0.02, 0.12);
-    this.sun.color.setRGB(1, 0.6 + 0.37 * warm, 0.38 + 0.52 * warm);
-    this.sun.intensity = LOOK.sun * up;
     this.sunLight.copy(this.sun.color).multiplyScalar(this.sun.intensity);
     if (this.sun instanceof DirectionalLight) this.sun.shadow.radius = LOOK.shadowSoft;
     else this.sun.shadow.radius = LOOK.shadowSoft;
 
-    const sky = skyIrradiance(this.sunDir, this.params());
-    this.skyLight.setRGB(sky[0], sky[1], sky[2]).multiplyScalar(LOOK.env);
-    const horizon = horizonRadiance(this.sunDir, this.params());
-    this.fogColor.setRGB(horizon[0], horizon[1], horizon[2]);
+    // The sky's light and the haze's colour from the sun's sky, and from the night's once the sun is down: the night
+    // sky's radiance (night.ts) seen over a hemisphere, and its horizon.
+    const sky = skyIrradiance(this.solarDir, this.params());
+    const n = this.night * LOOK.night;
+    this.skyLight.setRGB(sky[0] + NIGHT_SKY[0] * n, sky[1] + NIGHT_SKY[1] * n, sky[2] + NIGHT_SKY[2] * n).multiplyScalar(LOOK.env);
+    const horizon = horizonRadiance(this.solarDir, this.params());
+    this.fogColor.setRGB(horizon[0] + NIGHT_HAZE[0] * n, horizon[1] + NIGHT_HAZE[1] * n, horizon[2] + NIGHT_HAZE[2] * n);
     let share = 1;
     if (w.grey > 0 || w.storm > 0) {
-      // The grey deck's light, worked out from the clear day's on level ground, and the sun behind it.
+      // The grey deck's light, worked out from the clear sky's on level ground (the night's too), and the sun or the
+      // moon behind it.
       const clear = this.sunLight.clone().multiplyScalar(el).add(this.skyLight);
       share = weatherLight(w, clear, this.skyLight, this.fogColor, this.deck);
       this.sun.intensity *= share;
       this.sunLight.copy(this.sun.color).multiplyScalar(this.sun.intensity);
     }
-    // Under a closed deck the sun's shadows fade out with it, and once they are gone their map is not drawn at all:
+    // Under a closed deck the light's shadows fade out with it, and once they are gone their map is not drawn at all:
     // that pays for the rain's own draw call on a phone, and more.
     this.shadows = MathUtils.smoothstep(share, SHADOWLESS[0], SHADOWLESS[1]);
     this.sun.shadow.intensity = this.shadows;
@@ -186,8 +217,11 @@ export class SkyRig {
     u.uStorm.value = w.storm;
     (u.uDeckZenith.value as Color).copy(this.deck.zenith);
     (u.uDeckHorizon.value as Color).copy(this.deck.horizon);
-    // The sun's disc goes behind the deck long before it is closed: a sliver of it is still blinding.
-    u.showSunDisc.value = Math.max(0, 1 - 3 * w.grey);
+    // The sun's disc goes behind the deck long before it is closed: a sliver of it is still blinding. So does the
+    // moon's; the night sky's blue gives way to the deck as it closes, and its stars go with any cloud.
+    const behind = Math.max(0, 1 - 3 * w.grey);
+    u.showSunDisc.value = behind;
+    this.nightSky.set(this.night, this.moonDir, LOOK.night, LOOK.stars * (1 - cloud), 1 - w.grey, behind);
     this.baseSkyLight.copy(this.skyLight);
     this.baseFog.copy(this.fogColor);
     // Mist lies in the valley at dawn and burns off by mid-morning; a little gathers again at dusk.
@@ -197,7 +231,9 @@ export class SkyRig {
     // The land's brightness: its albedo under the sun and the sky (what it bounces back up).
     const level = this.sunLight.clone().multiplyScalar(el).add(this.baseSkyLight);
     const luminance = 0.2126 * level.r + 0.7152 * level.g + 0.0722 * level.b;
-    this.exposure = LOOK.exposure * Math.pow(LOOK.exposureRef / Math.max(0.5, luminance), LOOK.exposureAdapt);
+    // The eye opens up as the light fades, but not all the way at night, so the night still looks dark.
+    this.exposure = LOOK.exposure * Math.pow(LOOK.exposureRef / Math.max(0.5, luminance), LOOK.exposureAdapt) *
+      (1 + (LOOK.nightExposure - 1) * this.night);
     const land = new Color(LAND_ALBEDO[0] * level.r, LAND_ALBEDO[1] * level.g, LAND_ALBEDO[2] * level.b).multiplyScalar(1 / Math.PI);
     this.ground.material.color.copy(land);
     this.hemi.groundColor.copy(land).multiplyScalar(LOOK.bounce);
@@ -205,7 +241,7 @@ export class SkyRig {
     // The bake costs a few milliseconds: only when what it shows has changed.
     const key = [
       hours, LOOK.turbidity, LOOK.rayleigh, LOOK.mie, LOOK.mieG, LOOK.cloudCoverage, LOOK.sun, LOOK.env, LOOK.bounce,
-      w.cover, w.grey, w.storm, LOOK.overcastSun, LOOK.overcastLight, LOOK.stormLight,
+      LOOK.moon, LOOK.night, LOOK.stars, w.cover, w.grey, w.storm, LOOK.overcastSun, LOOK.overcastLight, LOOK.stormLight,
     ].join(',');
     if (key !== this.bakedKey) {
       this.bakedKey = key;
@@ -256,12 +292,12 @@ export class SkyRig {
     // Nor a flash of lightning: it lasts a moment, and the bake until the next.
     const flash = (u.uFlash.value as Color).clone();
     (u.uFlash.value as Color).setRGB(0, 0, 0);
-    this.skyScene.add(this.sky);
+    this.skyScene.add(this.sky, this.nightSky);
     this.cubeCamera.update(this.renderer, this.skyScene);
     this.env?.dispose();
     this.env = this.pmrem.fromCubemap(this.envCube.texture);
     this.scene.environment = this.env.texture;
-    this.scene.add(this.sky);
+    this.scene.add(this.sky, this.nightSky);
     u.showSunDisc.value = disc;
     (u.uFlash.value as Color).copy(flash);
   }
@@ -294,6 +330,8 @@ export class SkyRig {
     this.pmrem.dispose();
     this.sky.geometry.dispose();
     this.sky.material.dispose();
+    this.nightSky.geometry.dispose();
+    this.nightSky.material.dispose();
     this.ground.geometry.dispose();
     this.ground.material.dispose();
     this.sun.dispose();

@@ -6,9 +6,10 @@ import { createBot } from './bots/index.ts';
 import { NEUTRAL } from './input.ts';
 import { emptySample } from './river/field.ts';
 import { generateRiver } from './river/generate.ts';
+import { riverProblems } from './river/invariants.ts';
 import { PolylineRiver } from './river/polyline.ts';
 import { WHIRLPOOL_RIVER, whirlpoolRiver } from './river/sample.ts';
-import { WHIRLPOOL_ABOVE } from './rules/river.ts';
+import { STRETCHES, WHIRLPOOL_ABOVE } from './rules/river.ts';
 import { Sim } from './sim.ts';
 
 /** How far the river runs along its centreline at (s, d) in this river: the flow's part along the tangent. */
@@ -87,7 +88,7 @@ describe('a whirlpool', () => {
 
 describe('the generator', () => {
   it('sets whirlpools turning below fast water, more often further down the river', () => {
-    const byStretch = [0, 0, 0];
+    const byStretch = new Array<number>(STRETCHES.count).fill(0);
     for (let seed = 1; seed <= 60; seed++) {
       const g = generateRiver(seed);
       for (const w of g.river.whirlpools) {
@@ -98,7 +99,13 @@ describe('the generator', () => {
         byStretch[w.stretch]++;
       }
     }
-    expect(byStretch[0] + byStretch[1] + byStretch[2]).toBeGreaterThan(30);
-    expect(byStretch[0]).toBeLessThan(byStretch[2]);
+    expect(byStretch.reduce((a, b) => a + b, 0)).toBeGreaterThan(30);
+    expect(byStretch[0]).toBeLessThan(byStretch[STRETCHES.count - 1]);
+  });
+
+  it('leaves the line into a rock garden below a whirlpool open', () => {
+    // Seed 500's last stretch: narrows, a tight bend, then a rock garden. A whirlpool at the bend's foot once closed
+    // every way of crossing to the field's line in time.
+    expect(riverProblems(generateRiver(500))).toEqual([]);
   });
 });

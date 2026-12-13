@@ -207,7 +207,18 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
 - **GPU timings** per pass (`post/timer.ts`, `EXT_disjoint_timer_query_webgl2`), in the lab's panel, the game's
   `?debug=render` and `metrics().gpuMs`. On high at 1080p: opaque about 0.6 ms, ambient occlusion 0.8, the water
   0.6–1.0, everything else together 0.3 (see §7).
-- **Not built:** the moon and night, light shafts and dynamic resolution (the budgets hold without it). Weather,
+- **The night** (M5, `render/night.ts`, 2026-12-12). A five-stretch run often ends after dark, and Sky.js shows
+  black once the sun is down. Now the moon takes over the light as the sun goes (both are dark where they hand over,
+  so nothing jumps): a cool white (0.62, 0.74, 1) at a strength of 3 against the sun's 32 (`moon`), low in the
+  east-south-east at sunset and climbing to the south-south-east by midnight, so it lies ahead of a raft going down
+  the river and lays a glitter path on the water as the sun does by day. A dome of our own drawn over Sky.js adds the
+  night sky (a deep blue, lighter toward the horizon), stars and the moon's disc with a halo; the sky's light and the
+  haze take the night's blue, and the bake reflects it. Night is the sun's height: it starts as the sun passes 1°
+  under the horizon and is full by 9° (about 20:00 to 21:00). The exposure opens as the light fades but keeps to 70 %
+  of what the adapting curve asks at full night (`nightExposure`), and the grade loses 45 % of its saturation and
+  cools (`nightSaturation`, `nightWarmth`), so the night looks dark and blue while the water, the raft and the banks
+  still read. Lanterns' light comes with the lantern piece.
+- **Not built:** light shafts, lanterns' light and dynamic resolution (the budgets hold without it). Weather,
   skipped in M1, came with M5 (below).
 
 **What M5's weather built** (`src/render/weather/`, 2026-12-12). All of it is read from `Snapshot.weather` between
