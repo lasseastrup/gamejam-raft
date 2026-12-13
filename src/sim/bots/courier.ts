@@ -46,7 +46,8 @@ import { postOffice } from './office.ts';
  * loose chickens, Grabbing once one is within `catchIn` of LIVE.catch; it heaves a heavy package onto a dock whose
  * deck is within `heaveIn` of CARRY.putUpReach. On the boards it weighs a perishable's pay by `spoilWeight` (it loses
  * some on the way). On its way back to the tiller it goes round the packages till it is within `tillerIn` m of the
- * grip; walled in by them, so that it has not moved for `walled` ticks, it hops over them, every `hopEvery` ticks.
+ * grip; walled in by them on the way there or to a post, so that it has not moved for `walled` ticks, it hops over
+ * them, every `hopEvery` ticks, and on its way to throw it throws from where it stands.
  */
 const COURIER = {
   gap: 1, mooringGap: 0.2, approach: 45, pull: 0.4, finalIn: 15, leave: 18, leavePost: 5, pass: 7, passMoor: 3,
@@ -102,7 +103,7 @@ export function courier(): Bot {
   let byPost = 0;
   /** Docks too far off the moored raft to heave a heavy package onto. */
   const noHeave = new Set<number>();
-  /** On its way back to the tiller: where it last made headway, the tick it did, and the last tick it was on its way. */
+  /** Walking the deck (to the tiller, a post, where it throws): where and when it last made headway, and walked. */
   let headway = { x: 0, z: 0 };
   let headwayTick = -1;
   let backTick = -1;
@@ -185,7 +186,7 @@ export function courier(): Bot {
   /** To within reach of a dock's post: to the deck nearest it, then edging toward it. */
   function towardPost(obs: Observation, d: DockView): InputFrame {
     const go = goTo(obs, postSpot(obs, d, deckOf(obs)), 0.25);
-    if (go) return go;
+    if (go) return hopping(obs, go);
     const dx = d.postX - obs.bear.wx, dz = d.postZ - obs.bear.wz;
     const len = Math.sqrt(dx * dx + dz * dz) || 1;
     const stick = worldToStick((dx / len) * COURIER.edgeStick, (dz / len) * COURIER.edgeStick, obs.viewYaw);
@@ -202,6 +203,8 @@ export function courier(): Bot {
       freeSince = -1;
     }
     if (obs.post.board !== null) return { ...NEUTRAL };
+    // At the grip, the stick works the oar and the bear walks nowhere: off the tiller first (Use there leaves it).
+    if (obs.bear.steering) return tap(obs, BTN.USE);
     if (freeSince < 0) freeSince = obs.tick;
     // Long enough here, whatever is still to do: on down the river.
     const late = obs.tick - freeSince > COURIER.mooredTicks;
@@ -212,7 +215,9 @@ export function courier(): Bot {
       if (obs.bear.carrying) return stow(obs);
       return catchChicken(obs, loose);
     }
-    if (!givenUp.has(dock.id) && (packagesFor(obs, dock.id).length || isCarryingFor(obs, dock.id))) return deliver(obs, dock, true);
+    // A heavy package for a dock lying too far off to heave it onto is not delivered here, so not waited on.
+    const owedHere = packagesFor(obs, dock.id).filter((p) => p.kind !== 'heavy' || !noHeave.has(dock.id));
+    if (!givenUp.has(dock.id) && (owedHere.length || isCarryingFor(obs, dock.id))) return deliver(obs, dock, true);
     // Owing what spoils or is due soon, it does not stop to tidy but for crates of chickens.
     const hurry = obs.post.contracts.some((c) => c.state === 'taken' && (c.kind === 'perishable' || c.express));
     const tidy = late ? null : tidyUp(obs, hurry);
@@ -306,7 +311,8 @@ export function courier(): Bot {
     const spot = map.freeNearest(bx, bz);
     if (spot && held === 0 && dist(spot, bear) > 0.2) {
       const go = goTo(obs, spot, 0.3, map);
-      if (go) return go;
+      // Walled in on the way (the packages about it, or a way between them too tight to pass): it throws from here.
+      if (go && stalled(obs) <= COURIER.walled) return go;
     }
     // At the basket if it is in range; once it will not be (the dock is going by, or the raft is held too far off),
     // onto the dock's deck. Not winding yet, it waits for one or the other and faces it. (Letting go of Throw
@@ -322,6 +328,13 @@ export function courier(): Bot {
       else if (still || dock.s < obs.raft.s) {
         const onDeck = deckPoint(dock, bear.wx, bear.wz, COURIER.deckIn);
         if (inRange(onDeck.x, onDeck.z)) aimAt = onDeck;
+        else {
+          // A big pier close alongside: its near side is nearer than a throw can be, so further in, toward its middle.
+          const dx = dock.x - bear.wx, dz = dock.z - bear.wz, len = Math.sqrt(dx * dx + dz * dz) || 1;
+          const r = COURIER.near + 0.2;
+          const inner = { x: bear.wx + (dx / len) * r, z: bear.wz + (dz / len) * r };
+          if (dist(deckPoint(dock, inner.x, inner.z, COURIER.deckIn), inner) < 1e-6) aimAt = inner;
+        }
       }
       if (!aimAt) return face(obs, dock.basketX, dock.basketZ, 0);
       if (facingOff(obs, aimAt.x, aimAt.z) > COURIER.facing) return face(obs, aimAt.x, aimAt.z, 0);
@@ -482,20 +495,40 @@ export function courier(): Bot {
    */
   function backToTiller(obs: Observation): InputFrame {
     const bear = obs.bear;
+    // Use works what the bear faces first, and a dock's post is in reach from 3 m: by one, a bear in reach of the grip
+    // but facing the post would tie up, the next Use cast off again, and so on for ever. It turns to the grip first.
+    if (bear.onRaft && bear.state === 'ground' && bear.nearTiller && bear.nearUsable !== 'tiller') {
+      headwayTick = -1;
+      const [gx, gz] = toWorld(obs, obs.tiller.x, obs.tiller.z);
+      if (facingOff(obs, gx, gz) > COURIER.facing) return face(obs, gx, gz, 0);
+      return walkTo(obs, obs.tiller.x, obs.tiller.z, 0.4);
+    }
     if (!bear.onRaft || bear.state !== 'ground' || bear.nearTiller) {
       headwayTick = -1;
       return toTiller(obs);
     }
-    // A new trip back starts its count afresh.
+    return hopping(obs, goTo(obs, obs.tiller, COURIER.tillerIn) ?? toTiller(obs));
+  }
+
+  /**
+   * Walking `go` about the deck: once it has made no headway for `walled` ticks (packages wall it in, or the way it
+   * finds between them is too tight to pass), a hop over them every `hopEvery` ticks.
+   */
+  function hopping(obs: Observation, go: InputFrame): InputFrame {
+    const still = stalled(obs);
+    if (still > COURIER.walled && still % COURIER.hopEvery === 0) return { ...go, buttons: go.buttons | BTN.JUMP };
+    return go;
+  }
+
+  /** Ticks the bear has been walking without headway: a walk resumed after a break starts its count afresh. */
+  function stalled(obs: Observation): number {
+    const bear = obs.bear;
     if (headwayTick < 0 || obs.tick - backTick > 1 || dist(headway, bear) > 0.15) {
       headway = { x: bear.x, z: bear.z };
       headwayTick = obs.tick;
     }
     backTick = obs.tick;
-    const go = goTo(obs, obs.tiller, COURIER.tillerIn) ?? toTiller(obs);
-    const still = obs.tick - headwayTick;
-    if (still > COURIER.walled && still % COURIER.hopEvery === 0) return { ...go, buttons: go.buttons | BTN.JUMP };
-    return go;
+    return obs.tick - headwayTick;
   }
 
   /** Walks the deck toward `spot` round what is in the way; null once within `within` m of it. */
