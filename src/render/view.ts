@@ -18,7 +18,7 @@ import { Pipeline, type PostFrame } from './post/pipeline.ts';
 import { PropsView } from './props.ts';
 import type { Quality } from './quality.ts';
 import { RaftView } from './raft.ts';
-import { SkyRig } from './sky.ts';
+import { SINGLE_CASTERS, SINGLE_HALF, SkyRig } from './sky.ts';
 import { TerrainView } from './terrain.ts';
 import { WaterTextures, WaterView } from './water/index.ts';
 import type { WaterDebug } from './water/material.ts';
@@ -163,7 +163,7 @@ export class View {
     this.water.setDebug(this.waterDebug);
     this.terrain = new TerrainView(river, this.quality.terrainStep, this.quality.tier === 'phone' ? 128 : 256);
     const q = this.quality;
-    this.props = new PropsView(river, this.terrain.ground, { trees: q.trees, rocks: q.rocks, grass: q.grass, reach: q.propReach }, this.terrain.textures);
+    this.props = new PropsView(river, this.terrain.ground, { trees: q.trees, rocks: q.rocks, grass: q.grass, reach: q.propReach, lean: q.leanProps }, this.terrain.textures);
     this.rig.setWorld(river, this.terrain.ground);
     this.spray = new SprayView(river, this.quality.spray, this.quality.spray / 900, this.waterTextures.foam);
     this.scene.add(this.water.group, this.terrain.group, this.props.group, this.spray.mesh);
@@ -353,6 +353,8 @@ export class View {
     this.props?.setFade(this.freeFocus ? 0 : this.rig.fadeDistance);
     this.props?.setSight(this.freeFocus ? null : this.rig.sight);
     this.props?.cull(camera.position.x, camera.position.z);
+    // The phone's one shadow map lies round the focus: only props near it can shade it.
+    if (this.quality.shadows === 'single') this.props?.castNear(this.rig.focus.x, this.rig.focus.z, SINGLE_HALF * Math.SQRT2 + SINGLE_CASTERS);
     const post = this.post;
     post.exposure = this.sky.exposure;
     post.toneMap = LOOK.toneMap;

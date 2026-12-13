@@ -300,8 +300,8 @@ file's own constants:
   then grass; bare rock along water faster than about 4 m/s and round each fall (all rock within 4 m of the lip,
   none beyond 14 m). Islands get grass, a shore and trees.
 - **Props.** Pines in five drooping tiers, birches with banded trunks, bushes, grass tufts, and reeds in slow
-  shallows, all instanced and swaying in the wind (stiffer near the ground). Rocks in three shapes (icospheres with
-  cuts, noise and baked occlusion) with a triplanar rock layer, moss on top and a wet band at the water; the sim's
+  shallows, all instanced and swaying in the wind (stiffer near the ground). Rocks in three shapes (one on phones,
+  §7; icospheres with cuts, noise and baked occlusion) with a triplanar rock layer, moss on top and a wet band at the water; the sim's
   boulders with a splash band; broken rock heaped at both ends of each fall's lip and along its pool. Counts on high,
   medium and phones: 1100, 700 and 380 pines (with a quarter as many birches and 40 % bushes), 320, 200 and 110 rocks,
   5000, 2500 and 700 tufts. Forest clumps by a slow noise.
@@ -451,6 +451,22 @@ machine, with main before it (6e8853c):
   with main at 7ba6e4e on the same machine at the same time) it makes no difference beyond the noise of other agents'
   work: quiet samples took 2.6–3.9 ms a frame on main and 3.1–3.5 ms with the camera, and both 11–14 ms while another
   agent loaded the GPU.
+
+**What M5 measured** (2026-12-13): the helmsman's whole runs on seeds 1, 3 and 7 of the five-stretch river (1.7–2.1
+km), sampled every 30 s of game time on the emulated phone. Props come in 300 m chunks drawn within 60 % of each
+kind's reach (ARCHITECTURE §6), and the phone's are lean: one rock and one boulder shape, shadows from trees only,
+and only the chunks near the raft drawn into its shadow map.
+
+| Where | Draw calls, mean per run | at most | Triangles, mean per run | at most |
+|---|---|---|---|---|
+| `phone`, lean props | 93–104 | 140 | 173–184 k | 268 k |
+| `phone`, every rock shape and prop shadow (seeds 1 and 7) | 108–119 | 163 | 196–207 k | 294 k |
+
+- The highest frames are where the follow camera rides high over a canyon's or a landing's bank and sees far
+  down the river (seed 7 at 360 s: 45 calls of terrain, 40 of props, 13 of water). Before the lean props, the shadow
+  map alone drew 29 calls of props there: three tests casters by bounding sphere, and a 300 m chunk's sphere reaches
+  an 80 m map from far off.
+- `high` and `medium` are unchanged: every shape, every shadow.
 
 **What M5's weather measured** (2026-12-12, counts only: this machine renders through SwiftShader, so no frame times).
 The helmsman's whole run on seed 7, a sample every 10 s of game time, on the emulated phone (585×1266, `phone`), each
