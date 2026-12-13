@@ -10,6 +10,8 @@ describe('the HUD notes for the encounters', () => {
     expect(noteFor({ tick: 1, type: 'otter', what: 'paid', coins: 9 })?.tone).toBe('good');
     expect(noteFor({ tick: 1, type: 'otter', what: 'left', why: 'broken' })?.tone).toBe('bad');
     expect(noteFor({ tick: 1, type: 'otters', what: 'stole', pkg: 3, kind: 'letters' })?.text).toBe('Otters stole a bundle of letters');
+    expect(noteFor({ tick: 1, type: 'otters', what: 'stole', pkg: 4, kind: 'perishable', item: 1 })?.text).toBe('Otters stole the honey');
+    expect(noteFor({ tick: 1, type: 'otters', what: 'stole', pkg: 5, kind: 'fragile' })?.text).toBe('Otters stole the jam jars');
     expect(noteFor({ tick: 1, type: 'race', landing: 0, winner: 'rival' })?.text).toBe('The rival got to the landing first');
     expect(noteFor({ tick: 1, type: 'raceBonus', landing: -1, coins: 5 })?.text).toBe('Beat the rival to the harbour: +5 coins');
   });

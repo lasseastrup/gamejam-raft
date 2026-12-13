@@ -5,6 +5,7 @@
 // board closes. Plain DOM; it never touches the sim.
 import type { SimEvent } from '../sim/core/events.ts';
 import { DT } from '../sim/core/time.ts';
+import { ITEMS, type PackageKind } from '../sim/rules/cargo.ts';
 
 export type NoteTone = 'good' | 'bad' | 'plain';
 
@@ -15,8 +16,14 @@ const FADE_S = 0.4;
 /** Notes up at once: a new one pushes the oldest out. */
 const MOST = 3;
 
-/** A package's kind as a theft's note names it. */
-const STOLEN: Record<string, string> = { letters: 'bundle of letters', parcel: 'parcel', fragile: 'fragile parcel' };
+/** A package as a theft's note names it: these by their kind, the rest as their contract does ("the fish"). */
+const STOLEN: Record<string, string> = { letters: 'a bundle of letters', parcel: 'a parcel' };
+
+function stolen(kind: string, item: number): string {
+  const name = STOLEN[kind] ?? ITEMS[kind as PackageKind]?.[item];
+  if (!name) return 'a package';
+  return STOLEN[kind] ? name : `the ${name.replace(/^(a|an) /, '')}`;
+}
 
 /** The note for one of the run's events, or null for one that needs none. */
 export function noteFor(e: SimEvent): { text: string; tone: NoteTone } | null {
@@ -35,7 +42,7 @@ export function noteFor(e: SimEvent): { text: string; tone: NoteTone } | null {
       return null;
     case 'otters':
       if (e.what === 'coming') return { text: 'An otter is after the parcels!', tone: 'bad' };
-      if (e.what === 'stole') return { text: `Otters stole a ${STOLEN[String(e.kind)] ?? 'package'}`, tone: 'bad' };
+      if (e.what === 'stole') return { text: `Otters stole ${stolen(String(e.kind), Number(e.item ?? 0))}`, tone: 'bad' };
       if (e.what === 'scared') return { text: 'Scared the otter off', tone: 'good' };
       return null;
     case 'race':

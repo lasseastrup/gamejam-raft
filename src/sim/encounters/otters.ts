@@ -386,7 +386,7 @@ export class Thieves {
       if (p) {
         this.parcel = p.kind;
         w.cargo.take(p.id, tick, w.events, 'otter');
-        w.events.push({ tick, type: 'otters', what: 'stole', pkg: p.id, kind: p.kind });
+        w.events.push({ tick, type: 'otters', what: 'stole', pkg: p.id, kind: p.kind, item: p.item });
       } else w.events.push({ tick, type: 'otters', what: 'emptyPawed' });
       this.flee();
       return;
