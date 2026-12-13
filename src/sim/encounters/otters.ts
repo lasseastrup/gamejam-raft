@@ -166,7 +166,7 @@ export class Rider {
       this.look -= DT;
       if (this.look <= 0) {
         this.look = RIDER.look;
-        if (this.crowded(w, cell.x, cell.z)) {
+        if (this.crowded(w, cell)) {
           const other = this.freeCell(w);
           if (other) this.hopTo(other);
         }
@@ -231,14 +231,14 @@ export class Rider {
     this.state = 'hopping';
   }
 
-  /** The free cell nearest it: no package or bear on it, and not the tiller's. */
+  /** The free cell nearest it: no package or bear on it, and not the tiller's, a mast's or an anchor's. */
   private freeCell(w: OtterWorld): { i: number; j: number; x: number; z: number } | null {
     const raft = w.raft;
     const here = worldToDeck(raft, this.x, this.y, this.z);
     let best: { i: number; j: number; x: number; z: number } | null = null, bestD = Infinity;
     for (const c of raft.hull.cells) {
       if (this.cell && c.i === this.cell.i && c.j === this.cell.j) continue;
-      if (this.crowded(w, c.x, c.z)) continue;
+      if (this.crowded(w, c)) continue;
       const d = (c.x - here.x) * (c.x - here.x) + (c.z - here.z) * (c.z - here.z);
       if (d < bestD) {
         bestD = d;
@@ -248,8 +248,13 @@ export class Rider {
     return best;
   }
 
-  /** Whether a package or the bear is on the cell at (x, z), or the tiller's oar is worked there. */
-  private crowded(w: OtterWorld, x: number, z: number): boolean {
+  /**
+   * Whether a package or the bear is on the cell, the tiller's oar is worked there, or a mast or an anchor stands on
+   * it: the bear's stations, kept clear as the packages are kept off them (post/contracts.ts deckSpot).
+   */
+  private crowded(w: OtterWorld, cell: { i: number; j: number; x: number; z: number }): boolean {
+    if (w.raft.fittings.some((f) => (f.kind === 'mast' || f.kind === 'anchor') && f.i === cell.i && f.j === cell.j)) return true;
+    const { x, z } = cell;
     const r = RIDER.crowd;
     const bear = w.bearOnDeck();
     if (bear && (bear.x - x) * (bear.x - x) + (bear.z - z) * (bear.z - z) < 4 * r * r) return true;

@@ -598,10 +598,10 @@ and the bots see is `Snapshot.encounters` and `Observation.encounters`):
   like any piece in reach; it opens at once and pays 5–15 coins (event `crate`). Lucky Current draws the crates a
   second time and keeps every other one: half as many again.
 - **A stranded otter** waits on a rock 0.6 m out from a bank. When a cell of the raft passes within 5 m, it hops
-  aboard onto a free cell (no package and no bear within 0.55 m of its middle, and not the tiller's) and rides
-  there, moving when a package or the bear crowds it. Tied up at the next trading post or the harbour, it hops onto
-  the jetty and pays its fare: 6–12 coins, and a stamp on the summary ("otters given a lift"). If its cell breaks
-  off, or the run ends anywhere but at the harbour, it swims off unpaid.
+  aboard onto a free cell (no package and no bear within 0.55 m of its middle, and not the tiller's, a mast's or an
+  anchor's) and rides there, moving when a package or the bear crowds it. Tied up at the next trading post or the
+  harbour, it hops onto the jetty and pays its fare: 6–12 coins, and a stamp on the summary ("otters given a lift").
+  If its cell breaks off, or the run ends anywhere but at the harbour, it swims off unpaid.
 - **Thieving otters.** A family of three sits on a log at the water's edge. When a raft with a package lying loose
   aboard that an otter can carry (12 kg at most: letters, a parcel, jam jars, fish or honey; never a stove, an anvil
   or a crate of chickens) passes within 20 m, in water slower than 2.5 m/s there and at the raft, one swims out at

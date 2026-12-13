@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createBot } from '../bots/index.ts';
 import { ticksFor } from '../core/time.ts';
 import { BTN, CHOICE, type InputFrame, NEUTRAL } from '../input.ts';
+import { matrix } from '../physics/water.ts';
 import { Player } from '../replay.ts';
 import { generatedRiver } from '../river/generate.ts';
 import { CONTRACTS } from '../rules/post.ts';
@@ -173,6 +174,25 @@ describe('encounters: in play', () => {
     expect(paid).toHaveLength(1);
     expect(run.summary.otters).toBe(1);
     expect(run.summary.stamps.lines.find((l) => l.what === 'otters given a lift')?.stamps).toBe(1);
+  });
+
+  it('a riding otter keeps off a mast\'s or an anchor\'s cell, as the packages do', async () => {
+    const base = SCENARIOS['otter-lift'];
+    for (const piece of ['mast', 'anchor'] as const) {
+      // On the cell it takes with neither aboard: the nearest free one as it hops on.
+      const fitted: Scenario = { ...base, name: `otter-lift-${piece}`, start: { ...base.start, fittings: [{ piece, at: [0, 0] }] } };
+      const sim = await Sim.create({ seed: 3, scenario: fitted });
+      stepUntil(sim, 15, () => false);
+      expect(events(sim, 'otter', 'aboard')).toHaveLength(1);
+      const snap = sim.snapshot();
+      const o = snap.encounters.otters[0], [px, py, pz] = snap.raft.p, [qx, qy, qz, qw] = snap.raft.q;
+      const r = matrix({ x: qx, y: qy, z: qz, w: qw });
+      const dx = o.x - px, dy = o.y - py, dz = o.z - pz;
+      const f = snap.raft.fittings.find((g) => g.kind === piece)!;
+      // The otter in the raft's frame, a cell or more from the fitting's.
+      expect(Math.hypot(r[0] * dx + r[3] * dy + r[6] * dz - f.x, r[2] * dx + r[5] * dy + r[8] * dz - f.z)).toBeGreaterThan(0.7);
+      sim.dispose();
+    }
   });
 
   it('the rival wins a leg it gets to first, and the raft one it gets to first, with a bonus', async () => {

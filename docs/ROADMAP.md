@@ -639,13 +639,13 @@ goes to scare thieves and ties up at a trader with a cell to swap; the helmsman 
 renderer builds the otters, crates, booth and rafts from primitives, and the other bears are the bear in other fur
 with a hat (LOOK §4); in the emulated phone near each encounter the frame stayed within 150 draw calls and 239 k
 triangles. Short notes on the HUD say what each did (`src/ui/toasts.ts`), and the balance report counts what the
-encounters came to. Six scenarios (`crate`, `otter-lift`, `otter-thieves`, `toll`, `rival`, `trader`), 16 tests, seven
-gallery shots. On the restyled run screens the trader's raft has its own board: the swap for the most battered cell
-and its pieces (`dev/hud.html?state=board-trader`). With the new packages merged in, a thieving otter takes only what
-it can carry (12 kg at most: never a stove, an anvil or a crate of chickens), Thrifty takes a quarter off the trader's
-goods as off a shop's, and the courier lets a trader's raft go by while it owes fish, honey or an express package, and
-hops over packages that wall it in on its way to a crate or a thief. Still to come for M5: the balance over
-300 rivers. SIM_VERSION 27, with the pieces merged in.
+encounters came to. Six scenarios (`crate`, `otter-lift`, `otter-thieves`, `toll`, `rival`, `trader`), 17 tests, seven
+gallery shots. On the restyled run screens the trader's raft has its own board: the swap for the most battered cell and
+its pieces (`dev/hud.html?state=board-trader`). With the new packages merged in, a thieving otter takes only what it can
+carry (12 kg at most: never a stove, an anvil or a crate of chickens), Thrifty takes a quarter off the trader's goods as
+off a shop's, and the courier lets a trader's raft go by while it owes fish, honey or an express package, and hops over
+packages that wall it in on its way to a crate or a thief. With the pieces merged in, a riding otter keeps off a mast's
+or an anchor's cell, as the packages do. Still to come for M5: the balance over 300 rivers. SIM_VERSION 27.
 
 ### M6: Polish
 
