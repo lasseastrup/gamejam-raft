@@ -33,9 +33,13 @@ const smoothstep = (e0: number, e1: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** One of the sky's values in steps, holding on to the step it is on until the value is well past it. */
+/**
+ * One of the sky's values in steps, holding on to the step it is on until the value is three quarters of a step off
+ * it. It then lands a quarter of a step past its new step's middle, so it must come back half a step to step back:
+ * a value wobbling about an edge re-bakes the light once, not with every wobble.
+ */
 function stepped(value: number, current: number): number {
-  if (Math.abs(value - current) < 0.6 / SKY_STEPS) return current;
+  if (Math.abs(value - current) < 0.75 / SKY_STEPS) return current;
   return Math.round(value * SKY_STEPS) / SKY_STEPS;
 }
 
