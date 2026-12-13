@@ -11,7 +11,7 @@ milestone starts or ends.
 | M3a | River and raft sim | done 2026-12-12: physical buoyancy, the bear's weight and push, the tiller, the river generator, `npm run balance`, damage and breaking, driftwood, cargo with nets, waterfalls, standing waves and forks. On 1,000 seeds the invariants hold, the helmsman gets through 99.4 % and the idle bot 60 % (see below) |
 | M3b | The raft on the river | started 2026-12-12: building by hand and the slipway, and the bear's controller in the sim, merged into main; then the rigged bear in the game, every run starting at the post office with the raft built by hand, the debug menu in the game, and the playground on the real controller; the river camera and the view's yaw built, and streaming chunks measured and not needed yet (see below). Still to do: the done-when playtests with all of it together |
 | M4 | The first playable loop | started 2026-12-12: the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass; contracts, deliveries, mooring, the landing's counter (boons, shop, contracts), the summary, stamps and unlocks, and the courier bot, whose harbour rate (83 %) is above its band (see below) |
-| M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes, merged into main |
+| M5 | Roguelike variety | started 2026-12-12: whirlpools, beaver dams and six biomes, merged into main; the events (treasure crates, a stranded otter, thieving otters, a toll bridge, a rival courier, a trader's raft) built 2026-12-13 (see below) |
 | M6 | Polish | started 2026-12-12: the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play (see below); a real phone still to check |
 
 After M0, M1, M2 and M3a can run at the same time, each in its own branch, because each owns its own folders:
@@ -483,6 +483,23 @@ It also let the idle bot through stretch 2 on 7 % of rivers, until the marsh and
 reaches stretch 3 on 95 % (the harbour on 93 %); the invariants hold. Six gallery shots, one a biome (26 in all),
 and four tests. SIM_VERSION 17, with M4's deliveries merged in. Still to come for M5: weather, five stretches and common forks, events, otters,
 boons, pieces and packages, postcards and the daily seed, and the balance over 300 rivers.
+
+**Progress (2026-12-13): the events.** A run now meets 2–4 set pieces besides a few treasure crates
+(`src/sim/encounters/`, numbers in `src/sim/rules/encounters.ts`, GAME-DESIGN §7), placed in calm water from their own
+streams of the seed, so a river is the same with them as without. A crate adrift pays 5–15 coins to the raft that
+grabs it; a stranded otter on a rock rides to the next landing for a fare and a stamp; a family of otters on a log
+sends one out for a package that is not netted, unless the bear scares it off; a toll bridge and its keeper take
+4–8 coins; a rival courier races the raft from landing to landing (a contract fewer where it gets there first, a
+bonus where the raft does); and a trader's raft swaps the most battered cell and sells a piece or two cheap. All of
+it is in `Snapshot.encounters`, the observation and the hash (SIM_VERSION 22). The courier bot takes crates near its
+line, gives otters a lift, goes to scare thieves and ties up at a trader with a cell to swap; the helmsman and the
+idle bot ignore it all. The renderer builds the otters, crates, booth and rafts from primitives, and the other bears
+are the bear in other fur with a hat (LOOK §4); in the emulated phone near each encounter the frame stayed within 150
+draw calls and 239 k triangles. Short notes on the HUD say what each did (`src/ui/toasts.ts`), and the balance
+report counts what the encounters came to. Six scenarios (`crate`, `otter-lift`, `otter-thieves`, `toll`, `rival`,
+`trader`), 14 tests, seven gallery shots. Still to come for M5: weather, five stretches and common forks,
+boons, pieces and packages, postcards and the daily seed, the balance over 300 rivers, and the trader's own board on
+the restyled run screens (it opens as a trading post's, its swap a plain shop row).
 
 ### M6: Polish
 
