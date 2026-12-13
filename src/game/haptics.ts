@@ -1,7 +1,7 @@
 // The rumble (docs/LOOK.md §6): a gamepad's motors, or a phone's buzz, on the beats the page feels (src/game/juice.ts):
-// a big knock, a cell breaking off, a basket catch, the raft lost. Short and few, and only on the device the player is
-// using: a gamepad rumbles while it is the one in hand, a phone buzzes while its screen is. Browsers that have neither
-// (a phone's Safari has no vibrate) simply stay still.
+// a big knock, a cell breaking off, a basket catch, the raft lost, and the tap of a postcard's postmark striking the
+// end card. Short and few, and only on the device the player is using: a gamepad rumbles while it is the one in hand,
+// a phone buzzes while its screen is. Browsers that have neither (a phone's Safari has no vibrate) simply stay still.
 import { firstPad, type InputDevice } from './input.ts';
 import type { Beat } from './juice.ts';
 
@@ -22,6 +22,7 @@ export const RUMBLES = {
   break: { ms: 180, strong: 1, weak: 0.8 },
   basket: { ms: 45, strong: 0, weak: 0.45 },
   sunk: { ms: 500, strong: 0.7, weak: 0.3 },
+  postmark: { ms: 35, strong: 0.15, weak: 0.4 },
   gap: 90,
 } as const;
 
@@ -38,6 +39,7 @@ export function rumbleFor(beat: Beat): Rumble | null {
     case 'break': return { ...RUMBLES.break };
     case 'basket': return { ...RUMBLES.basket };
     case 'sunk': return { ...RUMBLES.sunk };
+    case 'postmark': return { ...RUMBLES.postmark };
   }
 }
 

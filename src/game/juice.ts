@@ -26,9 +26,10 @@ export const BEATS = {
 } as const;
 
 /** What the page felt, for the rumble: a hit's size 0 to 1, a cell breaking off, a basket catch, the raft lost. */
-export type Beat = { kind: 'hit'; size: number } | { kind: 'break' } | { kind: 'basket' } | { kind: 'sunk' };
+/** What the page feels: Juice's beats in the run, and the end card's postmark striking (app.ts). */
+export type Beat = { kind: 'hit'; size: number } | { kind: 'break' } | { kind: 'basket' } | { kind: 'sunk' } | { kind: 'postmark' };
 
-/** The outcomes that lose the raft: the rumble's long one, and the music's sad sting (src/audio/music.ts). */
+/** The outcomes that lose the raft: the rumble's long one (src/audio/music.ts gives the same ones its falling sting). */
 export const SINKINGS: readonly Outcome[] = ['sunk', 'capsized', 'wrecked'];
 
 export class Juice {

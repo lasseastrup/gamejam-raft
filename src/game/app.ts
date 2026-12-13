@@ -157,8 +157,11 @@ export class App {
       const run = sim.summary();
       if (!mine) return summaryBlock(run, null);
       if (run.stamps.total > 0) window.setTimeout(() => this.audio.play('ui.coin'), STAMPS_LAND_MS);
-      // Each new postcard's postmark lands with the stamp's thump, after the stamps have rung in.
-      this.cards.forEach((_, i) => window.setTimeout(() => this.audio.play('ui.stamp'), POSTMARK_LAND_MS + i * POSTMARK_STEP_MS));
+      // Each new postcard's postmark lands with the stamp's thump (and a tap in the hand), after the stamps have rung in.
+      this.cards.forEach((_, i) => window.setTimeout(() => {
+        this.audio.play('ui.stamp');
+        this.haptics.play({ kind: 'postmark' }, this.input.device, performance.now());
+      }, POSTMARK_LAND_MS + i * POSTMARK_STEP_MS));
       return summaryBlock(run, this.save, {
         openStamps: () => this.stampBook.show(),
         postcards: this.cards,
