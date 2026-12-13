@@ -212,7 +212,7 @@ export class Post {
   /** The trader's raft, if the run has one: its stall, its goods, and its swap (one a run) while its board is open. */
   private stall: TraderStall | null = null;
   private traderGoods: ShopItem[] = [];
-  private swap: (ShopItem & { i: number; j: number }) | null = null;
+  private swap: ShopItem | null = null;
   private swapped = false;
   /** m along the river of the raft's middle, as of the last step. */
   private raftAt = 0;
@@ -326,7 +326,7 @@ export class Post {
       const items = this.traderItems();
       if (kind !== CHOICE.SHOP || index >= items.length) return;
       const item = items[index];
-      if (item === this.swap) this.doSwap(this.swap);
+      if (item.swap) this.doSwap(item);
       else this.buy(item, 'trader');
       return;
     }
@@ -483,7 +483,7 @@ export class Post {
     }
     // The trader's raft, only on a run that has one, so runs without one hash as they did.
     if (this.stall) {
-      h.nums([this.atTrader ? 1 : 0, this.found, this.swapped ? 1 : 0, this.swap ? this.swap.i * 1000 + this.swap.j : -1]);
+      h.nums([this.atTrader ? 1 : 0, this.found, this.swapped ? 1 : 0, this.swap?.swap ? this.swap.swap.i * 1000 + this.swap.swap.j : -1]);
       h.nums(this.traderGoods.map((s) => (s.sold ? 1 : 0)));
     } else if (this.found) h.num(this.found);
   }
@@ -581,18 +581,19 @@ export class Post {
   }
 
   /** The trader's swap: the battered cell made a fresh piece of its kind, for its price. Once a run. */
-  private doSwap(item: ShopItem & { i: number; j: number }): void {
-    if (item.sold || this.swapped) return;
+  private doSwap(item: ShopItem): void {
+    const at = item.swap;
+    if (!at || item.sold || this.swapped) return;
     if (this.coins < item.price) return this.event({ type: 'traded', piece: item.piece, refused: 'not enough coins' });
     const raft = this.host.raft;
-    const cell = raft.hull.cells.find((c) => c.i === item.i && c.j === item.j && c.kind === item.piece);
+    const cell = raft.hull.cells.find((c) => c.i === at.i && c.j === at.j && c.kind === item.piece);
     if (!cell) return this.event({ type: 'traded', piece: item.piece, refused: 'gone' });
     raft.hp[raft.slot(cell.i, cell.j)] = PIECES[cell.kind].hp;
     item.sold = true;
     this.swapped = true;
     this.coins -= item.price;
     this.spent += item.price;
-    this.event({ type: 'traded', piece: item.piece, i: item.i, j: item.j, price: item.price, coins: this.coins });
+    this.event({ type: 'traded', piece: item.piece, i: at.i, j: at.j, price: item.price, coins: this.coins });
   }
 
   /** A boon's effect from now on. */
@@ -647,7 +648,7 @@ export class Post {
         const share = raft.hp[raft.slot(c.i, c.j)] / PIECES[c.kind].hp;
         if (share <= TRADER.battered && (!worst || share < worst.share)) worst = { i: c.i, j: c.j, kind: c.kind, share };
       }
-      if (worst) this.swap = { piece: worst.kind, price: TRADER.swap, sold: false, i: worst.i, j: worst.j };
+      if (worst) this.swap = { piece: worst.kind, price: TRADER.swap, sold: false, swap: { i: worst.i, j: worst.j, hp: worst.share } };
     }
     this.setBoard('trader');
   }

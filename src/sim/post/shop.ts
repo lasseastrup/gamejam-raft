@@ -13,6 +13,8 @@ export interface ShopItem {
   piece: BuildPiece;
   price: number;
   sold: boolean;
+  /** The trader's swap (sim/encounters): the raft's cell (i, j), battered to `hp` of its piece's, made a fresh piece. */
+  swap?: { i: number; j: number; hp: number };
 }
 
 /** The pool the shop draws from with these unlocks: the base pool, and what the cooper and the smithy add. */

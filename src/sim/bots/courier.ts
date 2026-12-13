@@ -5,7 +5,10 @@
 // fragile package, which a missed throw would break, it delivers moored, as it does the harbour's. At each landing it
 // moors at the trading post, picks a boon, buys nets for its packages and pieces for its raft, takes more contracts,
 // nets what lies loose, and casts off. At a post office with a slipway it builds as every bot does (bots/office.ts),
-// then takes its contracts on the board and pulls the lever. Everything it does is an InputFrame.
+// then takes its contracts on the board and pulls the lever. On the way (sim/encounters) it takes a crate adrift
+// near its line, passes close by a stranded otter so it hops aboard, goes to scare off a thieving otter when it is free,
+// and ties up at a trader's raft to swap its most battered cell when it has the coins. Everything it does is an
+// InputFrame.
 import { atan2, cos, PI, sin, wrapAngle } from '../core/dmath.ts';
 import { worldToStick } from '../core/frames.ts';
 import { BTN, CHOICE, type InputFrame, NEUTRAL } from '../input.ts';
@@ -13,6 +16,7 @@ import type { CargoObservation, Observation } from '../observe.ts';
 import type { DockView } from '../post/post.ts';
 import { CARRY, THROW } from '../rules/bear.ts';
 import { PACKAGES, type PackageKind } from '../rules/cargo.ts';
+import { RIDER, TRADER } from '../rules/encounters.ts';
 import { BOON, type BoonId, MOORING } from '../rules/post.ts';
 import { DeckMap, type Spot } from './deck.ts';
 import { makeHelm, type Prefer, toTiller, walkTo } from './helm.ts';
@@ -46,6 +50,22 @@ const COURIER = {
   grabMargin: 0.1, coneMargin: 15, wrongGrabs: 8, mooredTicks: 1500, postTicks: 100, edgeStick: 0.3, squeeze: 0.42, aimDown: 15, tidyTries: 6, tidyTicks: 750, spare: 20, stall: 6, back: 12, stowTicks: 400,
   boons: ['tar', 'beaver', 'strong', 'sticky', 'honey', 'double', 'lucky'] as readonly BoonId[],
 } as const;
+
+/**
+ * What it does about encounters. It steers for a crate `crateAhead` m or less ahead and no more than `crateOff` m
+ * across from it, to pass it `crateGap` m off its raft's side, and leaves the tiller to take it once it is within
+ * `crateNear` m of the raft's middle, giving up after `crateTicks` ticks; it does none of that with a dock to work
+ * within `busy` m. It passes a waiting otter `riderIn` m inside its hop, steering for it from `riderAhead` m above
+ * if it is no more than `riderOff` m across. It goes to scare a thief once it is `thiefNear` m from the raft's middle.
+ * It ties up at a trader's raft with `traderSpare` coins over the swap's price and a cell battered enough to swap.
+ */
+const MEETS = {
+  crateAhead: 40, crateOff: 7, crateGap: 0.5, crateNear: 4, crateTicks: 300, busy: 70,
+  riderIn: 1.5, riderAhead: 45, riderOff: 12, thiefNear: 12, traderSpare: 2,
+} as const;
+
+/** The trader's raft stands in for a dock while the courier comes in to it and lies there: an id no dock has. */
+const TRADER_ID = -10;
 
 interface Target {
   dock: DockView;
@@ -89,6 +109,10 @@ export function courier(): Bot {
   let stowFor = -1;
   let stowTick = -1;
   let stowSince = -1;
+  /** The crate it is after and since when, and crates it has given up on. */
+  let crateFor = -1;
+  let crateSince = -1;
+  const crates = new Set<number>();
   /** The deck as it lies this tick (made once a tick: the courier asks for it several times). */
   const deckOf = (obs: Observation): DeckMap => {
     if (mapTick !== obs.tick || !mapCache) {
@@ -119,7 +143,18 @@ export function courier(): Bot {
       return toTiller(obs);
     }
     if (post.moored >= 0) return moored(obs, post.docks[post.moored]);
+    const trader = traderDock(obs);
+    if (post.trader && trader) return moored(obs, trader);
+    // A thief coming aboard: off to see it off, unless it holds a package or has one to throw.
+    const thief = obs.encounters.thief;
+    if (thief && (thief.state === 'coming' || thief.state === 'climbing') && !bear.carrying &&
+      Math.sqrt((thief.x - obs.raft.x) * (thief.x - obs.raft.x) + (thief.z - obs.raft.z) * (thief.z - obs.raft.z)) < MEETS.thiefNear) {
+      return scare(obs, thief.x, thief.z);
+    }
     const t = target(obs);
+    // A crate alongside, with no dock to work just now: take it.
+    const crate = crateAlongside(obs, t);
+    if (crate) return takeCrate(obs, crate);
     if (!t) return carryOn(obs, null);
     const d = t.dock;
     if (!t.moor) {
@@ -200,6 +235,11 @@ export function courier(): Bot {
     held = 0;
     if (obs.bear.carrying) return stow(obs);
     if (!obs.bear.steering) return toTiller(obs);
+    // No dock to come in to for a while: by a crate or a waiting otter, if either is near the way.
+    if (!t || t.dock.s - obs.raft.s > COURIER.approach + MEETS.busy / 2) {
+      const by = wayBy(obs, t);
+      if (by) return helm.steer(obs, by);
+    }
     if (!t) return helm.steer(obs, null);
     // The last stretch in to tie up: straight for the jetty's tip.
     const d = t.dock;
@@ -217,12 +257,90 @@ export function courier(): Bot {
   }
 
   /**
+   * Where to draw the line while no dock is near (LineQuery.prefer): past a crate ahead, `crateGap` m off the raft's
+   * side, or past a waiting otter within its hop.
+   */
+  function wayBy(obs: Observation, t: Target | null): Prefer | null {
+    const r = obs.raft;
+    const before = t ? t.dock.s - MEETS.busy : Infinity;
+    const crate = obs.encounters.crates.filter((c) => !crates.has(c.id) && c.s > r.s && c.s - r.s < MEETS.crateAhead &&
+      c.s < before && Math.abs(c.d - r.d) < MEETS.crateOff).sort((a, b) => a.s - b.s)[0];
+    if (crate) {
+      const side = crate.d >= r.d ? 1 : -1;
+      return { s0: crate.s - MEETS.crateAhead, s1: crate.s + 2, d: crate.d - side * (r.beam / 2 + MEETS.crateGap + 0.35), weight: COURIER.pull };
+    }
+    const rider = obs.encounters.rider;
+    if (rider && rider.state === 'waiting' && rider.s > r.s && rider.s - r.s < MEETS.riderAhead && rider.s < before &&
+      Math.abs(rider.d - r.d) < MEETS.riderOff) {
+      const side = rider.d >= 0 ? 1 : -1;
+      return { s0: rider.s - MEETS.riderAhead, s1: rider.s + 2, d: rider.d - side * (r.beam / 2 + RIDER.hop - MEETS.riderIn), weight: COURIER.pull };
+    }
+    return null;
+  }
+
+  /** A crate near enough the raft to take now (and none given up on), with no dock to work within `busy` m. */
+  function crateAlongside(obs: Observation, t: Target | null): { id: number; x: number; z: number } | null {
+    const r = obs.raft;
+    if (t && t.dock.s - r.s < MEETS.busy) return null;
+    if (crateFor >= 0 && obs.tick - crateSince > MEETS.crateTicks) {
+      crates.add(crateFor);
+      crateFor = -1;
+    }
+    const c = obs.encounters.crates.find((x) => !crates.has(x.id) &&
+      Math.sqrt((x.x - r.x) * (x.x - r.x) + (x.z - r.z) * (x.z - r.z)) < r.beam / 2 + MEETS.crateNear);
+    if (!c) {
+      crateFor = -1;
+      return null;
+    }
+    if (c.id !== crateFor) {
+      crateFor = c.id;
+      crateSince = obs.tick;
+    }
+    return c;
+  }
+
+  /** Off the tiller to the deck's edge nearest the crate, facing it, and Grab once it is what Grab would take. */
+  function takeCrate(obs: Observation, c: { id: number; x: number; z: number }): InputFrame {
+    const bear = obs.bear;
+    if (bear.carrying) return stow(obs);
+    const g = bear.grabbables;
+    const would = g.find((x) => x.inReach && x.ahead) ?? g.find((x) => x.inReach);
+    if (would?.kind === 'crate') return tap(obs, BTN.GRAB);
+    if (bear.steering) return tap(obs, BTN.USE);
+    const [cx, cz] = toRaft(obs, c.x, c.z);
+    const spot = deckOf(obs).freeNearest(cx, cz);
+    const go = spot ? goTo(obs, spot, 0.2) : null;
+    return go ?? face(obs, c.x, c.z, 0);
+  }
+
+  /** To the deck nearest a thief, where the bear being near scares it off. */
+  function scare(obs: Observation, x: number, z: number): InputFrame {
+    if (obs.bear.steering) return tap(obs, BTN.USE);
+    const [tx, tz] = toRaft(obs, x, z);
+    const spot = deckOf(obs).freeNearest(tx, tz);
+    return (spot ? goTo(obs, spot, 0.2) : null) ?? face(obs, x, z, 0);
+  }
+
+  /** The trader's raft as a dock to come in to and lie at, if the run has one. */
+  function traderDock(obs: Observation): DockView | null {
+    const t = obs.encounters.trader;
+    if (!t) return null;
+    return {
+      id: TRADER_ID, kind: 'post', s: t.s, side: t.side, recipient: null, x: t.x, z: t.z, tx: t.tx, tz: t.tz, deckY: t.deckY,
+      postX: t.postX, postZ: t.postZ, basketX: t.postX, basketZ: t.postZ, reach: t.reach, length: t.length, edge: t.edge,
+    };
+  }
+
+  /**
    * The next thing to do down the river: a dock with a package for it (moored if one is fragile), a trading post not
-   * yet visited, or the harbour if anything is owed there.
+   * yet visited, the harbour if anything is owed there, or a trader's raft if a swap is worth its coins.
    */
   function target(obs: Observation): Target | null {
     const s = obs.raft.s;
     let best: Target | null = null;
+    const trader = traderDock(obs);
+    if (trader && !done.has(trader.id) && trader.s > s - COURIER.pass && obs.raft.weakest <= TRADER.battered &&
+      obs.post.coins >= TRADER.swap + MEETS.traderSpare) best = { dock: trader, moor: true };
     for (const d of obs.post.docks) {
       if (done.has(d.id) || d.s < s - COURIER.pass) continue;
       let moor = d.kind !== 'dock';
@@ -606,7 +724,8 @@ function pick(obs: Observation, tried: Set<string>): number {
     for (let i = 0; i < offers.shop.length; i++) {
       const item = offers.shop[i];
       if (item.sold || item.price > coins) continue;
-      const want = (item.piece === 'net' && aboard + coming > room) ||
+      // The trader's swap is what it tied up there for.
+      const want = item.swap !== undefined || (item.piece === 'net' && aboard + coming > room) ||
         ((item.piece === 'log' || item.piece === 'barrel') && worn) ||
         ((item.piece === 'bumper' || item.piece === 'lantern') && coins - item.price >= COURIER.spare);
       if (want && fresh('shop', i)) {
