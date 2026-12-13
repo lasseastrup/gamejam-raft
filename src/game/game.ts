@@ -3,7 +3,7 @@
 import type { View } from '../render/view.ts';
 import { type Bot, createBot } from '../sim/bots/index.ts';
 import { DT } from '../sim/core/time.ts';
-import { type InputFrame, NEUTRAL } from '../sim/input.ts';
+import { CHOICE, type InputFrame, NEUTRAL } from '../sim/input.ts';
 import { Player, Recorder, type Replay } from '../sim/replay.ts';
 import { Sim, type Snapshot } from '../sim/sim.ts';
 import type { Hud } from '../ui/hud.ts';
@@ -69,6 +69,8 @@ export class Game {
   private skyHour = -1;
   /** Picks the player made on an open board (CHOICE codes), sent one a tick in the InputFrame. */
   private readonly choices: number[] = [];
+  /** The pick the last tick's frame carried (a CHOICE code, NONE for none), so the board hears what came of a press. */
+  sentChoice: number = CHOICE.NONE;
 
   constructor(view: View, input: Input, hud: Hud) {
     this.view = view;
@@ -97,6 +99,7 @@ export class Game {
     this.driver = replay ? 'replay' : this.bot ? 'bot' : 'player';
     this.held = null;
     this.choices.length = 0;
+    this.sentChoice = CHOICE.NONE;
     this.skyHour = -1;
     this.recorder = new Recorder(sim.seed, sim.scenario, [...sim.unlocks], sim.weatherName);
     this.recorder.tune(this.tuning);
@@ -147,6 +150,7 @@ export class Game {
       if (choice !== undefined) frame = { ...frame, choice };
     }
     this.recorder?.push(frame);
+    this.sentChoice = frame.choice ?? CHOICE.NONE;
     const t0 = performance.now();
     sim.step(frame);
     this.simMs += performance.now() - t0;

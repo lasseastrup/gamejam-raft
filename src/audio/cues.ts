@@ -17,7 +17,11 @@ export class Cues {
   private readonly engine: AudioEngine;
   private prev: Snapshot | null = null;
   private sim: Sim | null = null;
-  private lastEventTick = 0;
+  /**
+   * How many of the sim's events have been heard. By count, not by tick: the sim logs some events (a pick on a board,
+   * a scripted build) before its tick advances, so they carry the tick already read.
+   */
+  private heard = 0;
   private burst = 0;
   private stride = 0;
   private stroke = 0;
@@ -42,13 +46,13 @@ export class Cues {
     if (sim !== this.sim) {
       this.sim = sim;
       this.prev = null;
-      this.lastEventTick = sim.tick;
+      this.heard = sim.events.all.length;
       this.hp = -1;
     }
     const prev = this.prev;
     this.prev = snap;
-    const events = sim.events.since(this.lastEventTick + 1);
-    this.lastEventTick = sim.tick;
+    const events = sim.events.all.slice(this.heard);
+    this.heard = sim.events.all.length;
     if (!prev || !this.engine.audible('effects') || ++this.burst > BURST) return;
     let hit = false;
     for (const e of events) hit = this.simEvent(e, snap, sim.river) || hit;
@@ -172,7 +176,7 @@ export class Cues {
     return false;
   }
 
-  /** The run's events: knocks and hits, breaking up, cargo going over or breaking, the end. Returns true on a hit. */
+  /** The run's events: knocks and hits, breaking up, cargo going over or breaking, deliveries, the end. True on a hit. */
   private simEvent(e: SimEvent, snap: Snapshot, river: RiverField): boolean {
     const [rx, , rz] = snap.raft.p;
     switch (e.type) {
@@ -218,6 +222,10 @@ export class Cues {
         return false;
       case 'end':
         this.play(e.outcome === 'finished' ? 'ui.fanfare' : 'ui.sad', { bus: 'effects', gain: 0.8, exact: true });
+        return false;
+      case 'delivered':
+        // A delivery pays: the coin's ring, brighter for a throw into the basket.
+        this.play('ui.coin', { bus: 'effects', gain: e.how === 'basket' ? 0.85 : 0.65, rate: e.how === 'basket' ? 1.12 : 1, exact: true });
         return false;
       default:
         return false;
