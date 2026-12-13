@@ -326,6 +326,15 @@
       "camera": "follow",
       "ticks": 400,
       "note": "rain at night: the moon and the stars behind the deck, rings on the water, the raft still clear"
+    },
+    {
+      "name": "splinters-ram",
+      "tier": "high",
+      "scenario": "ram",
+      "hours": 11,
+      "place": { "pos": [3.2, 1.4, -56.0], "target": [0, 0.35, -58.2], "fov": 50 },
+      "ticks": 470,
+      "note": "the raft rammed into the boulder six ticks ago: fresh-wood splinters off the bow, and the splash"
     }
   ]
 }
