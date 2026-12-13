@@ -1,6 +1,7 @@
 // The run's course as the HUD's river strip draws it: where the run finishes, its stretches, and the marks along it
 // (the post office, docks, landings, falls, the harbour). Read from the river and the run's scenario; the finish line
 // is the sim's own (src/sim/post/map.ts finishLine).
+import type { SimEvent } from '../sim/core/events.ts';
 import type { RiverField } from '../sim/river/field.ts';
 import { finishLine } from '../sim/post/map.ts';
 import { generatedRiver } from '../sim/river/generate.ts';
@@ -22,6 +23,8 @@ export interface RunInfo {
   seed: number;
   scenario: string;
   river: RiverField;
+  /** The run's event log (the sim's), for the HUD's notes of what happened (ui/toasts.ts). */
+  events?: { readonly all: readonly SimEvent[] };
 }
 
 export function courseOf(run: RunInfo): Course {

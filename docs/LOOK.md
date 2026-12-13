@@ -311,7 +311,11 @@ with `window.__game.tune(key, value)` or `npm run rp -- tune <key> <value>`:
     paws on the oar, as the bear's on the tiller).
 
   Each fixed thing is one draw, the otters one per pose in view, a crate two and the rival's raft two; only what is
-  near the camera is drawn (the other bears within 130 m, otters within 90 m). Gallery: `event-crate`, `event-otter-lift`
+  near the camera is drawn (the other bears within 130 m, otters within 90 m). On the phone the small things
+  (otters, crates, the rock and the log) cast no shadow and the otter family sits still in its log's mesh: in the
+  emulated phone's game camera near each encounter's scenario the frame drew 97–150 calls and at most 239 k
+  triangles, the most by the thieves, over a view that draws 148 without them (three parcels and a net aboard,
+  a jetty ahead). Gallery: `event-crate`, `event-otter-lift`
   (and on a phone, `event-otter-lift-phone`), `event-otter-thieves`, `event-toll`, `event-rival` and `event-trader`.
 - **Not built:** LODs and impostors (the budgets hold without them), Blender kits (the jetties are M4's code), life.
 
@@ -432,7 +436,9 @@ who delivers the post. `src/ui/style.css` holds it; `dev/hud.html` shows every s
 - **Over the scene** the HUD keeps to small dark glass pills (teal-black at 60 %, a pale rim), so its text reads on
   bright water and dark banks alike, and it covers little of the river: the strip at the top (stretches, docks,
   landings, falls and the harbour, the bear's head riding it), the distance and speed below it, one hint at a time,
-  round sound and pause buttons in the corner.
+  round sound and pause buttons in the corner. Under the hint, for 3.5 s of run time each, paper pills say what an
+  encounter did (`src/ui/toasts.ts`): a crate's coins or a fare on pale gold, a theft or a lost leg of the race in
+  red, a toll on plain paper.
 - **The postal theme.** The logo is a stamp (perforated edge, the bear in a hard hat over the river); a run ends on a
   postcard with a postmark: ARRIVED in green, LATE or STUCK in amber, SUNK, WRECKED, TIPPED or LOST in red. Records
   and stamps are written as a post office would.

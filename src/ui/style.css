@@ -152,6 +152,22 @@ body.menu-open .hud-hint { visibility: hidden; }
 }
 .hud-btn svg { width: 22px; height: 22px; }
 .hud-btn:active { transform: scale(0.94); }
+/* What the encounters did (toasts.ts): short notes under the hint, the newest last, fading at the end. Lower on a
+   tall screen, where the hint can wrap to three lines. */
+.hud-toasts {
+  position: absolute; left: 50%; top: max(calc(118px + var(--safe-t)), 22vh); transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+}
+.hud-toast {
+  padding: 4px 14px; border-radius: 999px; white-space: nowrap; font-size: 14px; font-weight: 700; color: var(--ink);
+  background: var(--paper); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2), 0 0 0 1.5px rgba(12, 34, 38, 0.25);
+  animation: toast-in 0.25s ease-out; transition: opacity 0.4s;
+}
+.hud-toast.good { background: #fff1b8; box-shadow: 0 2px 0 #b8902c, 0 0 0 1.5px #d9a52a; }
+.hud-toast.bad { color: #fff; background: #c9503a; box-shadow: 0 2px 0 #7e2b1d; }
+.hud-toast.out { opacity: 0; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-6px) scale(0.96); } }
+@media (prefers-reduced-motion: reduce) { .hud-toast { animation: none; transition: none; } }
 .hud-debug {
   position: absolute; left: calc(10px + var(--safe-l)); bottom: calc(10px + var(--safe-b)); margin: 0; padding: 8px 10px;
   font: 11px/1.4 ui-monospace, Consolas, monospace; color: var(--cream); background: rgba(0, 0, 0, 0.55); border-radius: 8px;

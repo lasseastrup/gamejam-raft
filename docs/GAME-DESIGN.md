@@ -475,14 +475,16 @@ and the bots see is `Snapshot.encounters` and `Observation.encounters`):
   times in ten) or from a landing: at 0.95–1.1 times the water's speed plus 0.35 m/s of rowing, along a line it
   plans round rock and the banks, waiting 20–35 s at each landing's trading post. It is scripted, not simulated: it
   collides with nothing and nothing with it (it passes through the raft, driftwood and the bear), so a race is won
-  by the line, never by ramming. Each leg ends at a landing, the harbour last. Where it gets there first, the
-  trading post has a contract fewer on its board ("the rival was here first"); where the raft does, the post pays
-  a 5-coin bonus.
+  by the line, never by ramming. Each leg ends at a landing, the harbour last, and a note on the HUD says who won
+  it. Where the rival gets there first, the trading post has a contract fewer on its board; where the raft does,
+  it pays a 5-coin bonus as the raft comes by.
 - **A trader's raft** is anchored in a glide of the second to fourth stretch, 5 m out from a bank: a fixed block
   the raft bumps against, which lines keep off. Use at its post ties up as at a jetty and opens its board: a fresh
   piece of the same kind for the raft's most battered cell (85 % of its HP or less) for 4 coins, once a run, and one
   or two pieces (logs, barrels, decks, nets, bumpers) at 60 % of a shop's price. It is not a dock: no contracts, no
   recipients.
+- **On the HUD** a short note says what each did, for a few seconds: a crate's coins, a toll, an otter coming
+  aboard and paying, a thief on its way and a theft, the race starting and each leg (`src/ui/toasts.ts`).
 - **The bots** (`src/sim/bots/courier.ts`): the courier draws its line past a crate within 7 m of it and 40 m
   ahead, and takes it, when no dock needs it within 70 m; passes close by a waiting otter; goes to scare a thief
   when its paws are free; pays tolls (nothing to do); and ties up at a trader when it has a cell to swap and the
