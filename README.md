@@ -7,6 +7,8 @@ while it steers, nobody minds the cargo. Every run is a new river, and what the 
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
+![The bear at the tiller, steering its raft down a rapid between boulders, with pines on the banks in the afternoon sun](docs/screenshot.jpg)
+
 **[Play it in the browser](../../deployments/github-pages)** (the newest deployment's link): on a desktop with a
 keyboard or a gamepad, or on a phone by touch. It installs to a phone's home screen and plays offline.
 

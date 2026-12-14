@@ -123,14 +123,18 @@ shadow chunks so it sits in the same light as everything else.
 - **Wakes and splashes.** A wave-equation height field 64 m across that follows the raft and is carried downstream
   with the water (512² on high, 256² on medium, 128² on phones). The raft's edges push it where they move through the
   water and as the raft heaves, the oar stirs it, loose pieces and packages splash it, and boulders in the flow raise
-  standing V-shaped wakes. Steep waves break into foam. The raft's own foam is sparse (2026-12-13, after the owner
-  found it looked bad): it lives 1.6 s (it lived 3.5 s, and a drifting raft carries its foam along with it, so it
-  gathered round the raft), builds toward 0.35 at most (it reached 0.88), and starts only past 0.6 m/s through the
-  water or 0.3 m/s of heave. It leaves the water's body clear: only the river's own churn makes the water milky, and
-  round the raft the milky body under its foam had read as a pale cloud. A finer lace for the wake was tried and
-  dropped: at the camera's usual distance it is finer than a pixel and blurs into a veil. The oar foams only behind
-  its blade, on strokes faster than 1 m/s. Water that still pales round the raft below a fall is the plunge pool's
-  own churn: seed 5's pool at 17:05, drawn with the raft's foam off, is the same there.
+  standing V-shaped wakes. Steep waves break into foam, their slope taken over 25 cm on every tier (over
+  neighbouring texels, high's finer grid found the raft's own ripples steeper and foamed a band round it). The raft's
+  own foam is sparse (2026-12-13 and 14, after the owner found it looked bad): it lives 1.6 s (it lived 3.5 s, and a
+  drifting raft carries its foam along with it, so it gathered round the raft) and builds toward 0.35 at most (it
+  reached 0.88). An edge whitens only where it drives into the water faster than 0.9 m/s or the raft drops onto it
+  faster than 0.3 m/s, and only along its waterline (0.35 m out, where its push reaches 0.9 m). It leaves the water's
+  body clear too: only the river's own churn makes the water milky. The pale film that stands in for foam too fine to
+  draw far off is the river's own foam alone: on high it had already taken over round the raft, where the raft's foam
+  drew as a pale cloud (seed 1's landing pool at 09:37). A finer lace for the wake was tried and dropped: at the
+  camera's usual distance it is finer than a pixel and blurs into a veil. The oar foams only behind its blade, on
+  strokes faster than 1 m/s. Water that still pales round the raft below a fall is the plunge pool's own churn: seed
+  5's pool at 17:05, drawn with the raft's foam off, is the same there.
 - **Rapids.** The vertex shader raises `standingWave` exactly as the sim does (`waveGlsl.ts`), and the normals add
   its analytic slope, so the waves light as they stand. Crests get chop, translucency where the sun shines through
   them, and foam trailing behind; spray flies off waves of 0.12 m and up.

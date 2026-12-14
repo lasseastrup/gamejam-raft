@@ -21,7 +21,7 @@ const EDGE_SPACING = 0.8;
  * water. Gentle on purpose: a raft rowed or swept hard leaves a lacy trail that fades, and the ripple simulation caps
  * what its sources make (ripples.ts), so even an oar swept back and forth in one place never piles up a white lump.
  */
-const EDGE_FOAM = { from: 0.6, rate: 0.25, heaveFrom: 0.3, heave: 0.35 };
+const EDGE_FOAM = { from: 0.9, rate: 0.25, radius: 0.35, heaveFrom: 0.3, heave: 0.35 };
 const BLADE_FOAM = { from: 1, rate: 0.3, radius: 0.3 };
 const HALF_CELL = CELL.size / 2;
 
@@ -40,9 +40,12 @@ export class Wakes {
   private readonly oa: Body = { p: [0, 0, 0], q: [0, 0, 0, 1] };
   private readonly ob: Body = { p: [0, 0, 0], q: [0, 0, 0, 1] };
 
+  /** A source from the pool, its foam laid as far as it pushes unless the caller narrows it. */
   private next(): RippleSource {
-    if (this.used === this.list.length) this.list.push({ x: 0, z: 0, radius: 1, rate: 0, foam: 0 });
-    return this.list[this.used++];
+    if (this.used === this.list.length) this.list.push({ x: 0, z: 0, radius: 1, rate: 0, foam: 0, foamRadius: 0 });
+    const src = this.list[this.used++];
+    src.foamRadius = 0;
+    return src;
   }
 
   /**
@@ -171,7 +174,10 @@ export class Wakes {
     src.z = z + n.z * 0.15;
     src.radius = 0.9;
     src.rate = EDGE_PUSH * vn - HEAVE_PUSH * vy;
-    src.foam = Math.max(0, Math.abs(vn) - EDGE_FOAM.from) * EDGE_FOAM.rate + Math.max(0, -vy - EDGE_FOAM.heaveFrom) * EDGE_FOAM.heave;
+    // White where the edge drives into the water (its leading side, not the one drawing away) or the raft drops onto
+    // it, laid along the waterline: spread over the whole ripple it pushes, it ringed the raft with a pale band.
+    src.foam = Math.max(0, vn - EDGE_FOAM.from) * EDGE_FOAM.rate + Math.max(0, -vy - EDGE_FOAM.heaveFrom) * EDGE_FOAM.heave;
+    src.foamRadius = EDGE_FOAM.radius;
   }
 
   /** A small floating body: its whole footprint pushes by its speed through the water and its bobbing. */

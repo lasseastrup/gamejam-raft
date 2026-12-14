@@ -847,8 +847,11 @@ now; two more notes were questions, answered and left as they were.
   environment still re-bake in five-minute steps. Shadows turn smoothly where they jumped about 1.5° every 6 s.
 - **The foam behind the raft** was a pale cloud: wherever the raft's wake foamed the water's body turned milky, and
   the foam lived 3.5 s while the drifting raft carried it along. Only the river's own churn makes the water milky now;
-  the raft's foam lives 1.6 s, builds toward 0.35 at most (it reached 0.88) and starts only past 0.6 m/s through the
-  water or as the raft heaves, and the oar foams behind its blade on strokes faster than 1 m/s (LOOK §2).
+  the raft's foam lives 1.6 s and builds toward 0.35 at most (it reached 0.88), and the oar foams behind its blade on
+  strokes faster than 1 m/s. A second look, on `high` in a calm landing pool, still found a pale film round the
+  raft: the film that stands in for far foam had taken over there, and each edge laid its foam over the whole 0.9 m
+  ripple it pushed. The film is the river's own foam alone now, an edge whitens only along its waterline where it
+  drives into the water faster than 0.9 m/s, and breaking ripples are judged over 25 cm on every tier (LOOK §2).
 - **Denser forests:** about twice the trees on every tier (2400, 1500 and 750 for the lab's 525 m), most of the land
   in forest with the clearings kept open, and groves in the sparse biomes where they used to be thinned into a
   scatter (LOOK §4). The phone draws lighter trees from streams of their own (40 and 80 triangles, from 62 and 156),
@@ -858,6 +861,8 @@ now; two more notes were questions, answered and left as they were.
   calls and at most 1.54 M (budget 2 M; at most 1.24 M before).
 - **The grass** is looked up twice, the second time larger and turned, mixed by noise in world space, so one tile no
   longer repeats in rows across a meadow (LOOK §4).
+- **The README**, asked for after: what a run is, the controls, where the game stands, how to run it and how it is
+  made, with a picture of seed 1's river at 16:06 on `high` (`docs/screenshot.jpg`).
 - The questions: the river does flow downhill, at 0.4 % (about 10 m over a run) and 2–5 m at each waterfall; steeper
   rapids would move the sim and the balance, so they wait for the owner's word. And Pages was already on: every push
   to main that passes CI is deployed.

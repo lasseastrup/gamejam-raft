@@ -449,9 +449,10 @@ void main() {
     float soft = 0.05 + fwidth(v) * 0.75;
     float sharp = smoothstep(t - soft, t + soft, v) * mix(0.7, 1.0, smoothstep(t, t + 0.3, v));
     // Far off the lace's threads are finer than a pixel and its texture's mipmaps average them away: show the
-    // coverage instead, as a pale film.
+    // river's own foam as a pale film instead. Not the raft's: the raft is never far, and the film had already taken
+    // over round it on high, where its foam read as a pale cloud.
     float texels = length(fwidth(p)) / tile * 256.0;
-    foam = mix(sharp, cover * 0.75, smoothstep(3.0, 12.0, texels));
+    foam = mix(sharp, pow(churn, 1.4) * 0.75, smoothstep(3.0, 12.0, texels));
   }
   // The sun's glitter goes out under the foam's threads and in churned water, not in a smooth patch round the raft.
   vec3 col = mix(refracted, reflection, F) + (glint + lampGlint) * (1.0 - max(churn, foam));

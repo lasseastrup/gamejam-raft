@@ -25,6 +25,8 @@ const MAX_SOURCES = 48;
 const STEP = 1 / 60;
 /** m/s: how fast ripples run out (short waves on deep water, without their dispersion). */
 const WAVE_SPEED = 1.1;
+/** m over which a wave's slope is taken for its breaking foam, on every tier (texels: 12.5 cm high, 25 cm medium). */
+const STEEP_SPAN = 0.25;
 /**
  * Rain: m across a drop's cell (one drop in it at a time), drops landing per m² per second in a downpour (only the
  * ones worth a ring), m: a drop's radius (never under a texel and a half), and how steep its dent is (m a m), the
@@ -45,6 +47,9 @@ export interface RippleSource {
   rate: number;
   /** Foam made per second where it pushes. */
   foam: number;
+  /** m: how far out the foam is laid, or 0 for as far as it pushes (a raft's edge whitens along its waterline, not
+   * all over the ripple it pushes). */
+  foamRadius: number;
 }
 
 const quadVertex = /* glsl */ `
@@ -60,6 +65,7 @@ uniform sampler2D tState;
 uniform sampler2D tFlow;
 uniform vec2 uShift;
 uniform float uTexel;
+uniform float uSteepSpan;
 uniform float uDt;
 uniform float uSize;
 uniform float uC2;
@@ -110,7 +116,8 @@ void main() {
       h += src.w * w * uDt;
       // Foam builds toward a cap rather than to solid white: churned water is a lace of bubbles with the dark river
       // between them, however long an oar works one place.
-      foam += uSrcFoam[i].x * w * uDt * max(0.0, 1.0 - foam / FOAM_CAP);
+      float wf = 1.0 - smoothstep(0.0, uSrcFoam[i].y, d);
+      foam += uSrcFoam[i].x * wf * wf * uDt * max(0.0, 1.0 - foam / FOAM_CAP);
     }
   }
 
@@ -137,8 +144,12 @@ void main() {
     }
   }
 
-  // Waves steep enough to break turn white.
-  float steep = length(vec2(hr - hl, hu - hd)) / (2.0 * uTexel * uSize);
+  // Waves steep enough to break turn white. Their slope is taken over the same span on every tier: over neighbouring
+  // texels, high's finer grid found the raft's own ripples steeper than medium's did and foamed a band round it.
+  vec2 span = vec2(uSteepSpan, 0.0);
+  float sl = stateAt(back - span.xy).r, sr = stateAt(back + span.xy).r;
+  float sd = stateAt(back - span.yx).r, su = stateAt(back + span.yx).r;
+  float steep = length(vec2(sr - sl, su - sd)) / (2.0 * uSteepSpan * uSize);
   foam += max(steep - 0.22, 0.0) * 2.5 * uDt * 60.0 * 0.05 * max(0.0, 1.0 - foam / FOAM_CAP);
   // The shore: no water, no waves; shallows damp them.
   float wet = smoothstep(0.0, 0.25, fl.z);
@@ -209,6 +220,7 @@ export class RippleSim {
       uniforms: {
         tState: { value: null }, tFlow: { value: this.flowRT.texture }, uShift: { value: new Vector2() },
         uTexel: { value: 1 / texels }, uDt: { value: STEP }, uSize: { value: RIPPLE_SIZE },
+        uSteepSpan: { value: Math.max(1, Math.round(STEEP_SPAN / (RIPPLE_SIZE / texels))) / texels },
         uC2: { value: Math.min(0.45, courant * courant) },
         // Ripples fade over a few seconds, and foam faster: a drifting raft carries its foam along with it, so foam
         // that lived longer gathered round the raft as a cloud instead of trailing off behind it.
@@ -295,7 +307,8 @@ export class RippleSim {
       const s = sources[i];
       const ux = (s.x - cx) / RIPPLE_SIZE + 0.5, uy = (s.z - cz) / RIPPLE_SIZE + 0.5;
       this.sources[i].set(ux, uy, s.radius, s.rate);
-      this.sourceFoam[i].set(s.foam, 0);
+      // In m, as the shader measures `d` (and the push's own radius in `uSrc`).
+      this.sourceFoam[i].set(s.foam, s.foamRadius > 0 ? Math.min(s.radius, s.foamRadius) : s.radius);
       const r = s.radius / RIPPLE_SIZE;
       x0 = Math.min(x0, ux - r); y0 = Math.min(y0, uy - r);
       x1 = Math.max(x1, ux + r); y1 = Math.max(y1, uy + r);
