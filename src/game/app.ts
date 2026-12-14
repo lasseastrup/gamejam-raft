@@ -386,6 +386,8 @@ export class App {
     this.hud.hints = s.hints;
     this.input.keys = s.keys;
     this.input.pad = s.pad;
+    this.game.tiller = s.tiller;
+    this.hud.tiller = s.tiller;
     this.hud.refreshHint();
     this.title.setStamps(data.stamps);
     this.title.setDaily(this.dailyBest());

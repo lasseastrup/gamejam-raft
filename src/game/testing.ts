@@ -57,7 +57,11 @@ export interface GameApi {
   observe(): { tick: number; time: number; seed: number; raft: RaftObservation; bear: BearObservation; viewYaw: number; outcome: string | null };
   pause(): void;
   resume(): void;
-  step(n?: number, input?: Partial<InputFrame>): GameState;
+  /**
+   * n ticks of `input` (none: whatever drives the run), each sent as it is, or with `point` steered as the player's
+   * stick is in point-to-steer (src/game/steer.ts) while the bear is at the oar, whatever the setting says.
+   */
+  step(n?: number, input?: Partial<InputFrame>, options?: { point?: boolean }): GameState;
   advance(seconds: number): GameState;
   speed(x?: number): number;
   hold(input: Partial<InputFrame>, ticks: number): void;
@@ -151,9 +155,10 @@ export function installTestApi(game: Game, restartSeed: () => number, ready: Pro
       game.loop.paused = false;
       game.pauseMenu = false;
     },
-    step(n = 1, input) {
+    step(n = 1, input, options) {
       const frame = frameOf(input);
-      for (let i = 0; i < n; i++) game.tick(frame);
+      const point = options?.point === true;
+      for (let i = 0; i < n; i++) game.tick(frame, point);
       game.draw();
       return state();
     },

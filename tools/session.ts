@@ -65,9 +65,9 @@ async function shot(a: Args) {
 const commands: Record<string, (a: Args) => Promise<unknown>> = {
   state: () => opened.page.evaluate(() => window.__game!.state()),
   observe: () => opened.page.evaluate(() => window.__game!.observe()),
-  step: (a) => opened.page.evaluate(([n, input]) => window.__game!.step(n, input), [Number(a.n ?? a.ticks ?? 1), inputOf(a)] as const),
+  step: (a) => opened.page.evaluate(([n, input, point]) => window.__game!.step(n, input, { point }), [Number(a.n ?? a.ticks ?? 1), inputOf(a), a.point === true] as const),
   async act(a) {
-    const state = await opened.page.evaluate(([n, input]) => window.__game!.step(n, input), [Number(a.ticks ?? 50), inputOf(a)] as const);
+    const state = await opened.page.evaluate(([n, input, point]) => window.__game!.step(n, input, { point }), [Number(a.ticks ?? 50), inputOf(a), a.point === true] as const);
     return a.shot ? { state, shot: await shot(a) } : state;
   },
   advance: (a) => opened.page.evaluate((s) => window.__game!.advance(s), Number(a.seconds ?? 1)),

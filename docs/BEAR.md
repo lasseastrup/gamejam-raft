@@ -157,7 +157,7 @@ supplies the targets for how running should feel, not the code.
 | Swim | deep water | Over 1.1 m deep the bear swims at 2 m/s relative to the water. Jump hops; within 1 m of the raft or a dock, Jump climbs out (Climb_Low or Climb_High by the edge's height, 1.3 s). In the shallows it wades at half speed. |
 | Carry | Grab | Grab takes the nearest package or piece in reach, what lies ahead of it first: a package within 0.8 m, a piece afloat within 1.5 m of the deck's edge; never what it stands on (a log afloat it climbed onto). Heavy packages take both paws: speed × 0.6, as Featherless's burden, no jumping and no throwing. With anything else the bear jumps 80 % as high and cannot long-jump or dive. Grab again sets it down in front (a piece goes to the builder first, when there is one); Grab in the air or in the water lets go. |
 | Throw | Throw | On the ground or in the air ([GAME-DESIGN §3](GAME-DESIGN.md#3-on-the-raft-a-playful-bear)). Holding Throw sets the aim (0–1; keys and pads charge it fully in 0.5 s): from 2 m to 9 m at 35°. Let go, and the package leaves 0.2 s into the throw, along its facing and with its own motion. |
-| Stations | Use | The bear steps to the tiller's grip in 0.3 s, and the stick works the oar. Use or Jump lets go. |
+| Stations | Use | The bear steps to the tiller's grip in 0.3 s, and the stick works the oar: by default it points where the raft should go, and the page turns that into the oar's sweep and stroke ([GAME-DESIGN §3](GAME-DESIGN.md#3-on-the-raft-a-playful-bear), point to steer). Use or Jump lets go. |
 
 Later, if the owner likes the moves: a backflip (Crouch then Jump, standing: the highest jump), a side flip out of a
 skid, a triple jump.

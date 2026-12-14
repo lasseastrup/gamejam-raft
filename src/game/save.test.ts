@@ -86,6 +86,17 @@ describe('the save', () => {
     expect(newer.stamps).toBe(40);
   });
 
+  it('keeps how the stick works the tiller: point to steer unless classic was chosen, from saves before the choice too', () => {
+    expect(defaultSave().settings.tiller).toBe('point');
+    const storage = memory();
+    new SaveStore(storage).update((d) => {
+      d.settings.tiller = 'classic';
+    });
+    expect(new SaveStore(storage).data.settings.tiller).toBe('classic');
+    expect(migrate({ version: SAVE_VERSION, settings: { tiller: 'sideways' } }).settings.tiller).toBe('point');
+    expect(migrate({ version: 1, settings: { muted: true } }).settings.tiller).toBe('point');
+  });
+
   it('exports and imports, and refuses what is not a save', () => {
     const a = new SaveStore(memory());
     a.update((d) => {

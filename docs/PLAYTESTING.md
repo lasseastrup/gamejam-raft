@@ -160,7 +160,7 @@ Run `npm run session` in the background; it writes `tmp/session.json` (its ports
 | Command | What it does |
 |---|---|
 | `rp reset --seed 7 --scenario narrows --bot helmsman` | Start over from a seed, optionally from a named scenario and with a bot driving |
-| `rp act --move 0,1 --ticks 50 --shot` | Hold that input for exactly 50 ticks, then return the state summary and a screenshot path. `--buttons jump,grab` adds buttons, `--aim 0.8` the throw's aim. |
+| `rp act --move 0,1 --ticks 50 --shot` | Hold that input for exactly 50 ticks, then return the state summary and a screenshot path. `--buttons jump,grab` adds buttons, `--aim 0.8` the throw's aim. The frames go to the sim as they are, so at the tiller the stick works the oar in the classic way; `--point` steers them as the player's stick is in point-to-steer, Settings' default (`src/game/steer.ts`): `rp act --move 1,0 --ticks 150 --point` turns the raft to the right of the screen and rows it there. |
 | `rp step 100` / `rp advance 10` | Ticks, or seconds, with the run's own driver (its bot, its replay, or nothing) |
 | `rp state` / `rp observe` | The state summary / what a bot sees |
 | `rp shot --name narrows --camera follow\|wide\|top\|deck --time 18` | A screenshot in `tmp/session/`, from a chosen camera and time of day (`deck` looks at the raft itself) |
@@ -384,7 +384,8 @@ yet built.
     position and how it floats, the bear, the packages, the last 20 events, error counts); `observe()`: what a bot
     sees;
   - `pause()`, `resume()`, `step(n, input?)`, `advance(seconds)`, `speed(x)`, and `hold(input, ticks)` for scripted
-    input on game time;
+    input on game time; a scripted input goes to the sim as it is, and `step(n, input, { point: true })` steers it at
+    the tiller as point-to-steer steers the player's stick (`src/game/steer.ts`), whatever Settings say;
   - `reset({ seed, scenario, bot, unlocks })`, `setTime(hours)` (which also stops the sky following the run's
     clock), `setWeather(name | null)`: restarts the river (the same seed, scenario and bot) in one of the presets in
     `src/sim/rules/weather.ts` (`clear`, `overcast`, `rain`, `fog`, `headwind` or `wind`, `tailwind`, `storm`) for

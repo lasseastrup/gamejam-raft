@@ -65,9 +65,10 @@ src/sim/                        pure TypeScript: no DOM, no three.js; runs in No
 src/render/                     three.js: view, quality, look, sky and night, camera, layers, terrain and ground, props
                                 and docks, raft, cargo; water/, post/, fx/, weather/ (M5); bear/ (M2);
                                 encounters/ (M5)
-src/game/                       the browser: the loop, input (keyboard, gamepad, touch) and its bindings, the
-                                window.__game test API, URL parameters, the save, the day's river (daily.ts), the
-                                app (title, menus, records, sound around the run), installing
+src/game/                       the browser: the loop, input (keyboard, gamepad, touch) and its bindings, point to
+                                steer at the tiller (steer.ts), the window.__game test API, URL parameters, the save,
+                                the day's river (daily.ts), the app (title, menus, records, sound around the run),
+                                installing
 src/ui/                         HUD, title, Settings, loading screen, menu navigation and the debug menu (DOM),
                                 the run's boards, ledger and summary (screens.ts and its parts, answer.ts for what
                                 a pick came to), the stamp book (stampbook.ts), stamps and unlocks on the save
@@ -251,13 +252,14 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   from them at once; one created appears after the next step). Inside a query's filter, Rapier must not be asked
   about a collider (it is mid-query and throws, and the world can no longer be freed), so filters read only what
   the JavaScript side holds, such as a body's `userData`.
-- **Tiller** (`raft/tiller.ts`). A sweep oar on a post on the stern edge (a collider with the oar's mass). While
-  the bear is at its grip, the stick, in the raft's own frame, sets the blade's stroke. The water's drag on the
-  blade, at the blade's speed through the water, is added with `addForceAtPoint` at the blade behind the stern. So
-  it turns the raft about its real centre of mass and rows it, and it fades as the stern already slides that way.
-  It also samples the river at the blade, for the flow and the surface. The bear holds the oar only at the grip
-  (`Bear.atTiller`): the tiller is a station (`bear/usables.ts`), Use within `TILLER.reachToUse` takes it, and the
-  bear steps to the grip in `TILLER.stepTime`.
+- **Tiller** (`raft/tiller.ts`). A sweep oar on a post on the stern edge (a collider with the oar's mass). While the
+  bear is at its grip, the stick, in the raft's own frame, sets the blade's stroke (by default the page has made that
+  stick from where the player points: point to steer, §8). The water's drag on the blade, at the blade's speed
+  through the water, is added with `addForceAtPoint` at the blade behind the stern. So it turns the raft about its
+  real centre of mass and rows it, and it fades as the stern already slides that way. It also samples the river at
+  the blade, for the flow and the surface. The bear holds the oar only at the grip (`Bear.atTiller`): the tiller is a
+  station (`bear/usables.ts`), Use within `TILLER.reachToUse` takes it, and the bear steps to the grip in
+  `TILLER.stepTime`.
 - **The rig** (`raft/rig.ts`, M5; numbers in `rules/rig.ts`): masts and anchors, top pieces that are stations with a
   job. A `Usable` with `work` takes the bear as the tiller does, does its job (`act`) the moment the bear gets to its
   point (`bear/states/station.ts`), and lets it go `work` s later (`bear/transitions.ts`), or at once if it stops
@@ -590,17 +592,17 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
 
 - **Save data** (`src/game/save.ts`). One versioned JSON object in `localStorage` (`rapid-post.save`), version 2:
   settings (quality, volumes (master, water, effects, menus, music), mute, key and gamepad bindings, hints, the shake
-  and hit-stop, vibration), records (best distance, best haul, runs, runs to the harbour), stamps and unlocks,
-  `postcards` (how many of each recipient's cards have come, by name: names without a story are kept for a newer
-  build, counts are capped at 12) and `daily` (the best on each of the last `DAILY_DAYS`, 7, days' rivers, oldest
-  first: date, seed, best distance, best haul, runs). Version 1 had neither; its step in `MIGRATIONS` starts an old
-  save with no postcards and no daily bests. `migrate()` reads any save (older versions step through `MIGRATIONS`,
-  damaged fields fall back to defaults, a newer version is read as far as understood), and `SaveStore` keeps it:
-  `update(change)` writes and tells listeners, `recordRun()`, `recordDaily(date, seed, run)` (the day's best; another
-  seed for that date starts it afresh), `daily(date)`, `exportText()` and `importText()` (which tests use). A browser
-  that will not keep it (a private window) plays on with defaults. To add a field: give it a default in
-  `defaultSave()`, sanitize it in `migrate()`, and if an old field changes meaning, bump `SAVE_VERSION` and add a step
-  to `MIGRATIONS`.
+  and hit-stop, vibration, how the stick works the tiller: `'point'` or `'classic'`), records (best distance, best
+  haul, runs, runs to the harbour), stamps and unlocks, `postcards` (how many of each recipient's cards have come, by
+  name: names without a story are kept for a newer build, counts are capped at 12) and `daily` (the best on each of
+  the last `DAILY_DAYS`, 7, days' rivers, oldest first: date, seed, best distance, best haul, runs). Version 1 had
+  neither; its step in `MIGRATIONS` starts an old save with no postcards and no daily bests. `migrate()` reads any
+  save (older versions step through `MIGRATIONS`, damaged fields fall back to defaults, a newer version is read as
+  far as understood), and `SaveStore` keeps it: `update(change)` writes and tells listeners, `recordRun()`,
+  `recordDaily(date, seed, run)` (the day's best; another seed for that date starts it afresh), `daily(date)`,
+  `exportText()` and `importText()` (which tests use). A browser that will not keep it (a private window) plays on
+  with defaults. To add a field: give it a default in `defaultSave()`, sanitize it in `migrate()`, and if an old
+  field changes meaning, bump `SAVE_VERSION` and add a step to `MIGRATIONS`.
 - **UI** (`src/ui/`). The HUD and menus are DOM over the canvas, styled by `src/ui/style.css` (the look: LOOK §9).
   A menu is a *screen*: a full-screen element (class `screen`, `dim` to shade the game) holding a card, opened and
   closed through `MenuNav` (`nav.open(screen)`, `nav.close(screen)`), which moves a visible focus by keyboard
@@ -708,6 +710,14 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   `sim.step(input)`, and keeps the last two snapshots. Each display frame the renderer draws between them, by the
   fraction of a tick that has passed. Nothing in `src/render/` or `src/game/` writes to the sim, so a bot, a replay
   and a person all drive it the same way.
+- **Point to steer** (`src/game/steer.ts`, numbers in `STEER`, `rules/raft.ts`). While the bear is at the tiller
+  and Settings say `'point'` (the default), `Game.tick` turns the player's stick, a direction on the screen, into
+  the tiller's own stick before the sim sees it: turn toward that heading, damped by the raft's yaw rate, and row by
+  how near the raft faces it. It reads the raft's yaw, its yaw rate (from the last two snapshots) and `viewYaw` from
+  the snapshots, and works in `dmath`, so the same stick makes the same frame in every browser. The frame the sim
+  gets is the one recorded, so a replay plays the assist's frames back without it, and the sim, the bots, the hashes
+  and the balance never see it. Bots, replays and tool frames go as they are (`__game.step(n, input, { point })`
+  and `rp act --point` steer a tool's stick as the player's is).
 - **The clock** belongs to `src/game/loop.ts`: real time by default, and paused, stepped or sped up through
   `window.__game` and URL parameters ([PLAYTESTING §8](PLAYTESTING.md#8-debug-api-and-url-parameters)). Tests advance
   ticks, never wall-clock time.
