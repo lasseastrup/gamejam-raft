@@ -17,6 +17,7 @@ import { CELL } from '../sim/rules/raft.ts';
 import { MAST } from '../sim/rules/rig.ts';
 import type { Snapshot } from '../sim/sim.ts';
 import type { SlipwaySnapshot } from '../sim/structures/slipway.ts';
+import { LAYER_FX, LAYER_WORLD } from './layers.ts';
 import { AnchorLook, MastLook, RigKit } from './rig.ts';
 
 type Fittings = Snapshot['raft']['fittings'];
@@ -36,6 +37,15 @@ const LEVER_PULLED = 0.65;
 const NO_BLOCKS: readonly PlacedBlock[] = [];
 /** The fittings render/rig.ts draws, as they move. */
 const RIGGED = new Set(['mast', 'anchor']);
+/** How much bigger a ghost over a built piece (one to take off) is drawn, so it tints the piece to its edges. */
+const GHOST_MARK_SCALE = 1.05;
+
+/**
+ * How a ghost is drawn. 'paws': the piece the bear holds, where it would go, as the world hides it (in the water, under
+ * the jetty). The build screen's (src/ui/builder.ts) are drawn over everything, so the whole of the piece shows from
+ * above: 'place', the piece in hand where it would go; 'take', over a built piece, the one to take off.
+ */
+export type GhostLook = 'paws' | 'place' | 'take';
 
 export class BuildView {
   /** In the raft's frame: RaftView adds it to its group. */
@@ -71,8 +81,10 @@ export class BuildView {
     knob: new SphereGeometry(0.06, 8, 6),
   };
   private readonly materials = {
-    ok: ghostMaterial(new Color(0.35, 0.95, 0.45)),
-    bad: ghostMaterial(new Color(1, 0.32, 0.22)),
+    ok: ghostMaterial(new Color(0.35, 0.95, 0.45), false),
+    bad: ghostMaterial(new Color(1, 0.32, 0.22), false),
+    okOnTop: ghostMaterial(new Color(0.35, 0.95, 0.45), true),
+    badOnTop: ghostMaterial(new Color(1, 0.32, 0.22), true),
     rubber: new MeshStandardMaterial({ color: new Color(0.05, 0.05, 0.055), roughness: 0.88 }),
     rope: new MeshStandardMaterial({ color: new Color(0.42, 0.33, 0.2), roughness: 0.95 }),
     deck: new MeshStandardMaterial({ color: new Color(0.44, 0.33, 0.21), roughness: 0.8 }),
@@ -115,8 +127,11 @@ export class BuildView {
   }
 
   /** Brings what it draws up to date with a snapshot: rebuilt only when it changes, placed every frame. */
-  set(fittings: Fittings, ghost: Slot | null, slipway: SlipwaySnapshot | null, blocks: readonly PlacedBlock[] = NO_BLOCKS): void {
-    this.setGhost(ghost);
+  set(
+    fittings: Fittings, ghost: Slot | null, slipway: SlipwaySnapshot | null, blocks: readonly PlacedBlock[] = NO_BLOCKS,
+    look: GhostLook = 'paws',
+  ): void {
+    this.setGhost(ghost, look);
     this.setFittings(fittings);
     this.setSlipway(slipway);
     this.setBlocks(blocks);
@@ -136,22 +151,27 @@ export class BuildView {
     }
   }
 
-  private setGhost(slot: Slot | null): void {
+  private setGhost(slot: Slot | null, look: GhostLook): void {
     this.ghost.visible = slot !== null;
     if (!slot) return;
-    const key = `${slot.piece}:${slot.valid}:${slot.i},${slot.j}`;
+    const key = `${slot.piece}:${slot.valid}:${slot.i},${slot.j}:${look}`;
     if (key !== this.ghostKey) {
       this.ghostKey = key;
       this.empty(this.ghost);
-      const material = slot.valid ? this.materials.ok : this.materials.bad;
+      const m = this.materials;
+      const material = look === 'paws' ? (slot.valid ? m.ok : m.bad) : slot.valid ? m.okOnTop : m.badOnTop;
       this.ghost.add(this.piece(slot.piece, 1, material, slot.i, slot.j));
+      const onTop = look !== 'paws';
       this.ghost.traverse((o) => {
         o.castShadow = false;
-        o.renderOrder = 1;
+        // Over everything: drawn after the water (whose refraction would bend it and foam cover it) and the spray.
+        o.renderOrder = onTop ? 10 : 1;
+        o.layers.set(onTop ? LAYER_FX : LAYER_WORLD);
       });
     }
     this.ghost.position.set(slot.x, slot.y, slot.z);
     this.ghost.rotation.set(0, slot.yaw, 0);
+    this.ghost.scale.setScalar(look === 'take' ? GHOST_MARK_SCALE : 1);
   }
 
   private setFittings(fittings: Fittings): void {
@@ -379,9 +399,11 @@ export class BuildView {
   }
 }
 
-function ghostMaterial(color: Color): MeshStandardMaterial {
+/** `onTop`: drawn over whatever is in front of it (the build screen's ghosts: GhostLook). */
+function ghostMaterial(color: Color, onTop: boolean): MeshStandardMaterial {
   return new MeshStandardMaterial({
     color, emissive: color.clone().multiplyScalar(0.35), roughness: 0.6, transparent: true, opacity: 0.5, depthWrite: false,
+    depthTest: !onTop,
   });
 }
 

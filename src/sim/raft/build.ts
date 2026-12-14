@@ -9,10 +9,13 @@
 // tiller astern. Building next to a fitting makes room for the new piece where it can: a cell built astern of the
 // tiller's takes the oar back to the stern edge of its column, and a bumper hanging into the cell being built moves
 // out to that cell's far side. Where it cannot, the slot is refused.
+//
+// At the post office a piece may also come off again, back onto the pile (checkTakeOff), but only where the raft
+// stays whole: a cell comes off bare, leaves enough cells, and leaves every other cell holding to the tiller's.
 import { cos, PI, sin } from '../core/dmath.ts';
 import { BUILD } from '../rules/build.ts';
 import { type BuildPiece, FITTINGS, type FittingName, isFloatPiece, type PieceName } from '../rules/pieces.ts';
-import { CELL } from '../rules/raft.ts';
+import { CELL, DAMAGE } from '../rules/raft.ts';
 
 export type Side = 'right' | 'left' | 'stern' | 'bow';
 
@@ -70,7 +73,12 @@ export type Problem =
   | 'one tiller' // the raft has its tiller
   | 'bumper' // a bumper hangs into the cell and cannot move out
   | 'jetty' // beyond the side that lies against the slipway's jetty
-  | 'wrong slot'; // a cell for an edge piece, or a side for a float or top piece
+  | 'wrong slot' // a cell for an edge piece, or a side for a float or top piece
+  // Taking a piece off (checkTakeOff):
+  | 'not there' // no such piece in that slot
+  | 'fitted' // a fitting sits on the cell or hangs from it, and comes off first
+  | 'split' // the cells left would not all hold to the tiller's cell
+  | 'too few'; // fewer cells would be left than a raft needs (DAMAGE.minCells)
 
 export interface Slot extends SlotRef {
   piece: BuildPiece;
@@ -178,6 +186,89 @@ export function slotAt(plan: RaftPlan, piece: BuildPiece, ref: SlotRef): Slot {
 }
 
 /**
+ * Whether `piece` may come off the raft from `ref`, why not, and where the oar goes if it stood on that cell. Only
+ * where the raft stays whole: a cell comes off bare (its fittings come off first) and leaves at least
+ * DAMAGE.minCells, every one still holding to the tiller's cell through its neighbours. The tiller's own cell takes
+ * the oar forward to the stern edge of the cell ahead, as building astern of it took the oar back; with no cell
+ * there, or one with something on its deck (where the bear would stand to steer), it stays. The tiller itself never
+ * comes off: every raft has one.
+ */
+export function checkTakeOff(plan: RaftPlan, piece: BuildPiece, ref: SlotRef): { reason: Problem | null; tiller: { i: number; j: number } | null } {
+  const no = (reason: Problem) => ({ reason, tiller: null });
+  const { i, j, side } = ref;
+  const t = plan.tiller;
+  if (piece === 'tiller') return no(t && t.i === i && t.j === j && side === 'stern' ? 'tiller' : 'not there');
+  if (!isFloatPiece(piece)) {
+    const there = plan.fittings.some((f) => f.kind === piece && f.i === i && f.j === j && f.side === side);
+    return there ? { reason: null, tiller: null } : no('not there');
+  }
+  if (side !== null || !plan.cells.some((c) => c.i === i && c.j === j && c.kind === piece)) return no('not there');
+  if (plan.cells.length - 1 < DAMAGE.minCells) return no('too few');
+  if (plan.fittings.some((f) => f.i === i && f.j === j)) return no('fitted');
+  let tiller: { i: number; j: number } | null = null;
+  if (t && t.i === i && t.j === j) {
+    const ahead = plan.cells.some((c) => c.i === i && c.j === j - 1);
+    if (!ahead || plan.fittings.some((f) => f.i === i && f.j === j - 1 && f.side === null)) return no('tiller');
+    tiller = { i, j: j - 1 };
+  }
+  // Every cell left must still hold to the tiller's (where it will stand) through its neighbours.
+  const left = new Set(plan.cells.filter((c) => c.i !== i || c.j !== j).map((c) => key(c.i, c.j)));
+  const from = tiller ?? t ?? plan.cells.find((c) => c.i !== i || c.j !== j)!;
+  const reached = new Set([key(from.i, from.j)]);
+  const todo = [from];
+  while (todo.length) {
+    const c = todo.pop()!;
+    for (const s of SIDES) {
+      const n = { i: c.i + SIDE[s].nx, j: c.j + SIDE[s].nz };
+      const k = key(n.i, n.j);
+      if (left.has(k) && !reached.has(k)) {
+        reached.add(k);
+        todo.push(n);
+      }
+    }
+  }
+  return reached.size === left.size ? { reason: null, tiller } : no('split');
+}
+
+/** The piece `piece` at `ref` as a slot to take it off from: its pose, and whether it may come off (checkTakeOff). */
+export function takeSlot(plan: RaftPlan, piece: BuildPiece, ref: SlotRef): Slot {
+  const { reason } = checkTakeOff(plan, piece, ref);
+  return { i: ref.i, j: ref.j, side: ref.side, piece, mount: mountOf(piece), ...poseOf(plan, ref), valid: reason === null, reason };
+}
+
+/**
+ * The slot for `piece` whose middle is nearest the point `at` on the deck (raft frame), within `within` m: for a
+ * float or top piece the cell under the point, for an edge piece the nearest side. Valid or not, as a pointer drags
+ * it there; null with none so near.
+ */
+export function slotNear(plan: RaftPlan, piece: BuildPiece, at: { x: number; z: number }, within: number): SlotRef | null {
+  let best: SlotRef | null = null, bestD = within * within;
+  for (const ref of candidates(plan, piece)) {
+    const p = poseOf(plan, ref);
+    const d = (p.x - at.x) * (p.x - at.x) + (p.z - at.z) * (p.z - at.z);
+    if (d < bestD) {
+      best = ref;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+/**
+ * What is built in cell (i, j), as slots to take off: the fittings on its deck and its sides (the tiller among them),
+ * in the order they came, then the cell itself. Empty where there is no cell.
+ */
+export function builtAt(plan: RaftPlan, i: number, j: number): { piece: BuildPiece; ref: SlotRef }[] {
+  const cell = plan.cells.find((c) => c.i === i && c.j === j);
+  if (!cell) return [];
+  const out: { piece: BuildPiece; ref: SlotRef }[] = [];
+  for (const f of plan.fittings) if (f.i === i && f.j === j) out.push({ piece: f.kind, ref: { i, j, side: f.side } });
+  if (plan.tiller && plan.tiller.i === i && plan.tiller.j === j) out.push({ piece: 'tiller', ref: { i, j, side: 'stern' } });
+  out.push({ piece: cell.kind, ref: { i, j, side: null } });
+  return out;
+}
+
+/**
  * The slot the bear would build `piece` into, standing at `at` and facing `facing` (both in the raft's frame: x right,
  * z toward the stern, a yaw of 0 facing the bow). Of the slots whose middle is within its reach and not behind it, the
  * one nearest the point it looks at wins, a valid one before any other. With none valid it returns the best refused
@@ -202,6 +293,11 @@ export function findSlot(plan: RaftPlan, piece: BuildPiece, at: { x: number; z: 
     }
   }
   return best;
+}
+
+/** Every slot a piece could take on this raft, valid or not, in a fixed order (a cursor moving between them). */
+export function slotsFor(plan: RaftPlan, piece: BuildPiece): SlotRef[] {
+  return [...candidates(plan, piece)];
 }
 
 /** Every slot a piece could take on this raft, in a fixed order: cells and the sides that suit the piece. */

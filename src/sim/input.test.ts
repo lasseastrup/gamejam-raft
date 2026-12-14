@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BTN, decode, encode, held, quantize, sameInput } from './input.ts';
+import { BTN, type BuildAction, buildOf, decode, encode, held, type InputFrame, NEUTRAL, quantize, sameInput } from './input.ts';
+import { SIDES } from './raft/build.ts';
+import { FITTINGS, PIECES } from './rules/pieces.ts';
 import { Player, Recorder } from './replay.ts';
 
 describe('InputFrame', () => {
@@ -34,6 +36,59 @@ describe('InputFrame', () => {
     expect(held(input, BTN.GRAB)).toBe(true);
     expect(held(input, BTN.JUMP)).toBe(false);
     expect(sameInput(input, { ...input })).toBe(true);
+  });
+});
+
+describe('a build in the InputFrame', () => {
+  const log: BuildAction = { op: 'place', piece: 'log', i: 2, j: -1, side: null };
+
+  it('quantises, encodes and decodes, with or without a choice beside it', () => {
+    const q = quantize({ ...NEUTRAL, mx: 0.5, build: log });
+    expect(q.build).toEqual(log);
+    expect(encode(q)).toEqual([64, 0, 0, 0, 0, 1, 0, 2, -1, 0]);
+    expect(decode(encode(q))).toEqual(q);
+    const both = quantize({ ...NEUTRAL, choice: 1, build: { op: 'take', piece: 'bumper', i: 0, j: 3, side: 'left' } });
+    expect(decode(encode(both))).toEqual(both);
+    expect(encode(both).slice(4)).toEqual([1, 2, 6, 0, 3, 4]);
+    // A frame without one is as it always was.
+    expect(encode(NEUTRAL)).toHaveLength(4);
+    expect('build' in quantize(NEUTRAL)).toBe(false);
+  });
+
+  it('names every piece and every side', () => {
+    for (const piece of [...Object.keys(PIECES), ...Object.keys(FITTINGS)] as BuildAction['piece'][]) {
+      for (const side of [null, ...SIDES]) {
+        for (const op of ['place', 'take'] as const) {
+          const q = quantize({ ...NEUTRAL, build: { op, piece, i: -7, j: 9, side } });
+          expect(q.build).toEqual({ op, piece, i: -7, j: 9, side });
+          expect(decode(encode(q))).toEqual(q);
+        }
+      }
+    }
+  });
+
+  it('drops one it cannot read, and holds its cell whole and within the lattice', () => {
+    const bad = (build: unknown) => quantize({ ...NEUTRAL, build: build as BuildAction }).build;
+    expect(bad({ ...log, op: 'move' })).toBeUndefined();
+    expect(bad({ ...log, piece: 'anvil' })).toBeUndefined();
+    expect(bad({ ...log, side: 'up' })).toBeUndefined();
+    expect(bad({ op: 'place', piece: 'log', i: 1, j: 1 })).toEqual({ op: 'place', piece: 'log', i: 1, j: 1, side: null });
+    expect(bad({ ...log, i: 2.6, j: NaN })).toEqual({ ...log, i: 3, j: 0 });
+    expect(bad({ ...log, i: 1e9, j: -1e9 })).toEqual({ ...log, i: 64, j: -64 });
+    expect(buildOf(quantize({ ...NEUTRAL, build: log }))).toEqual(log);
+  });
+
+  it('counts as a different input, and plays back from a replay on its own tick', () => {
+    expect(sameInput({ ...NEUTRAL, build: log }, { ...NEUTRAL, build: { ...log } })).toBe(true);
+    expect(sameInput({ ...NEUTRAL, build: log }, { ...NEUTRAL, build: { ...log, i: 3 } })).toBe(false);
+    expect(sameInput({ ...NEUTRAL, build: log }, NEUTRAL)).toBe(false);
+    const rec = new Recorder(1, 'run');
+    const inputs: InputFrame[] = [NEUTRAL, NEUTRAL, { ...NEUTRAL, build: log }, { ...NEUTRAL, build: log }, NEUTRAL, { ...NEUTRAL, choice: 1 }];
+    for (const input of inputs) rec.push(input);
+    const replay = rec.replay();
+    expect(replay.inputs.length).toBe(4);
+    const player = new Player(JSON.parse(JSON.stringify(replay)));
+    for (const input of inputs) expect(player.next()).toEqual(quantize(input));
   });
 });
 

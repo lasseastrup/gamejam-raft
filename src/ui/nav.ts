@@ -1,9 +1,11 @@
 // Moving through menus without a mouse (docs/GAME-DESIGN.md §8): the arrows, WASD, the d-pad or the left stick move a
 // visible focus to the nearest control that way, Enter, Space or A press it, Esc or B go back, LB and RB switch tabs.
-// Touch and the mouse press controls directly. Any DOM screen can use it: open(screen) puts it on top of the stack,
-// and whatever focusable it holds (buttons, inputs, links, [data-nav]) can be reached. While a screen is open the
-// sim is paused or over, so the game's own input does not compete; when the last one closes, what is still held is
-// swallowed, so the press that closed a menu does not also jump.
+// A screen may take the directions and Grab for itself (the build screen moves a piece with them). Touch and the
+// mouse press controls directly. Any DOM screen can use it: open(screen) puts it on top of the stack, and whatever
+// focusable it holds (buttons, inputs, links, [data-nav]) can be reached. While a screen is open the sim is paused or
+// over (or, under a run's board or the build screen, the bear is held still), so the game's own input does not
+// compete; when the last one closes, what is still held is swallowed, so the press that closed a menu does not also
+// jump.
 import { actionOfKey, PAD } from '../game/bindings.ts';
 import { firstPad, type Input, isTyping, padMask, padStick } from '../game/input.ts';
 
@@ -20,10 +22,19 @@ export interface Screen {
    * button on it calls `MenuNav.pause()`, the same pause.
    */
   startPauses?: boolean;
+  /** With startPauses, Esc still goes back (the build screen: Start pauses, Esc puts the piece in hand back). */
+  escBacks?: boolean;
+  /**
+   * The arrows, WASD, the d-pad and the stick: the screen's own use of a direction (the build screen moves the piece in
+   * hand from slot to slot). True keeps the direction from moving the focus.
+   */
+  steer?: (dir: Dir) => boolean;
+  /** Grab, on the key or the button the player grabs with: what it does here (the build screen picks up or puts down). */
+  grab?: () => void;
 }
 
 export type NavSound = 'move' | 'select' | 'back' | 'adjust' | 'start' | 'toggle' | 'coin' | 'stamp';
-type Dir = 'up' | 'down' | 'left' | 'right';
+export type Dir = 'up' | 'down' | 'left' | 'right';
 
 const FOCUSABLE = 'button, input, select, a[href], [data-nav]';
 /** Holding a direction moves once, then again after this long, then every REPEAT_MS. */
@@ -175,7 +186,7 @@ export class MenuNav {
   /** Moves the focus to the nearest control in that direction, or adjusts the focused one sideways. */
   move(dir: Dir): void {
     const top = this.top;
-    if (!top) return;
+    if (!top || top.steer?.(dir)) return;
     const cur = this.focused && top.root.contains(this.focused) && this.usable(this.focused) ? this.focused : null;
     if (!cur) {
       this.focusFirst(top);
@@ -298,14 +309,16 @@ export class MenuNav {
         break;
       case 'Escape':
         // Left to the game's own Esc (pause) where the screen asks for it.
-        if (this.top.startPauses) handled = false;
+        if (this.top.startPauses && !this.top.escBacks) handled = false;
         else this.back();
         break;
       default: {
         // The keys the player walks with move the focus too (WASD unless rebound).
         const action = typing ? null : actionOfKey(this.input.keys, e.code);
         if (action === 'up' || action === 'down' || action === 'left' || action === 'right') this.move(action);
-        else handled = false;
+        else if (action === 'grab' && this.top.grab) {
+          if (!e.repeat) this.top.grab();
+        } else handled = false;
       }
     }
     if (handled) {
@@ -367,6 +380,7 @@ export class MenuNav {
     }
     const tap = (i: number) => ((pressed >> i) & 1) === 1;
     if (tap(PAD.a)) this.activate();
+    else if (tap(this.input.pad.grab) && this.top?.grab) this.top.grab();
     else if (tap(PAD.b) || (tap(PAD.start) && !this.top?.startPauses)) this.back();
     else if (tap(PAD.lb)) this.top?.tab?.(-1);
     else if (tap(PAD.rb)) this.top?.tab?.(1);

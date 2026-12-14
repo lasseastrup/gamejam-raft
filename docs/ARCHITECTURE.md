@@ -70,7 +70,8 @@ src/game/                       the browser: the loop, input (keyboard, gamepad,
                                 app (title, menus, records, sound around the run), installing
 src/ui/                         HUD, title, Settings, loading screen, menu navigation and the debug menu (DOM),
                                 the run's boards, ledger and summary (screens.ts and its parts, answer.ts for what
-                                a pick came to), the stamp book (stampbook.ts), stamps and unlocks on the save
+                                a pick came to), the post office's build screen (builder.ts), the stamp book
+                                (stampbook.ts), stamps and unlocks on the save
                                 (stamps.ts), postcards on the save and drawn (postcards.ts; the recipients' stories
                                 are content, in stories.ts), style.css, art.ts (the interface's SVG drawings)
 src/audio/                      the sound engine, the made sounds, the river's and the weather's layers, the cues
@@ -142,6 +143,22 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
     `offers`, the contracts taken, boons, the dock moored at), and `Observation.post` (`PostObservation`: the
     snapshot plus every dock's post, basket and deck as `DockView`, the run's sections, and `deck`, the raft's cells
     and nets with their room, for bots finding their way about the deck).
+- **The build screen's builds** (`InputFrame.build`, M6; the screen is §7, the rules GAME-DESIGN §2 and §4). A
+  build is a one-tick input like a pick: `{ op, piece, i, j, side }` (`input.ts BuildAction`), `place` to build a
+  piece from the pile into lattice slot (i, j, side), `take` to take a built piece off. `quantize` keeps it only if
+  every field is one the sim knows (`buildOf`: an op, a build piece, a side or null, i and j whole within ±64). A
+  replay code carries it as five more numbers after the pick, each field as its index in `input.ts`'s tables
+  (`BUILD_OPS`, `BUILD_PIECES`, `BUILD_SIDES`), the pick 0 where there is none: a code is 4 numbers, 5 with a pick
+  and 10 with a build (`SIM_VERSION` 30). `step()` applies it right after `Post.choose`. `Sim.buildCheck(action)`
+  asks the building rules (`check`, or `checkTakeOff` to take off, §4) and then the run's: the slip holds the raft, a
+  piece of that kind is on the pile, neither the bear nor a package nor ballast is where a cell comes or goes, a net
+  holds nothing, and the pile has room. A build that passes goes through the bear's own `place()` (the pile's
+  healthiest piece of the kind: `take`, then `build` events, as by paw) or `Raft.takeOff` (`unbuild`, then `put`: the
+  piece goes back on the pile with its HP). A refusal changes nothing and says why in a `refused` event
+  (`BuildRefusal`: the rules' `Problem`, or `closed`, `none left`, `bear`, `cargo`, `pile full`). `buildCheck` (a
+  `BuildVerdict`: the slot, posed in the raft's frame, and the reason) and `Sim.buildPlan()` only read, so the page
+  draws its ghost from the answer the sim will give. A run that sends no build hashes exactly as before; the bots
+  build by hand (`src/sim/buildscreen.test.ts`: the same hull as by paw, the same refusals, take-off, a replay).
 - **Encounters** (`src/sim/encounters/`, numbers in `rules/encounters.ts`, docs/GAME-DESIGN.md §7). `Encounters`
   is owned by the sim, made after the post from a plan: `placeEncounters` draws a generated river's from the seed's
   own streams (`encounters`, `encounters:<kind>`, `encounters:crates`, `encounters:lucky`) once the river is made,
@@ -200,7 +217,13 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   body keeps its pose and the motion of every point (linear velocity at the old centre of mass carried to the new
   one, angular velocity kept). A piece keeps the HP it comes with. Fittings weigh as dead weight; a lantern only
   weighs for now. A **bumper** hangs a tyre collider on its side: a knock it takes costs its cell `DAMAGE.bumper`
-  (half) of the HP and wears the tyre by the rest; the tyre goes at 0 HP (strain is not softened).
+  (half) of the HP and wears the tyre by the rest; the tyre goes at 0 HP (strain is not softened). Taking a piece off
+  (the build screen's alone, §3) is rules too: `checkTakeOff(plan, piece, ref)` says why not (not there, fitted,
+  split, too few, tiller) and where the oar goes when its cell comes off; `takeSlot` poses it as `slotAt` poses a
+  slot to build; `slotNear`, `slotsFor` and `builtAt` find slots and pieces for the screen. `Raft.takeOff(piece,
+  ref)` takes it off and returns its HP: a fitting's colliders go, or a cell's collider goes and the hull, water,
+  mass and inertia follow as when a cell breaks off, the oar first moved to the cell ahead; the body keeps its pose
+  and motion.
 - **The slipway** (`structures/slipway.ts`, numbers in `SLIPWAY` in `rules/build.ts`): a run that starts at the post
   office has one on a bank of the head pool (`Scenario.slipway`: s along the river and the bank). The jetty is a
   static block to walk on; the pile is a list of pieces with HP (data, each also a fixed body where it lies on the
@@ -208,7 +231,8 @@ Folders appear when their milestone needs them ([ROADMAP.md](ROADMAP.md)); the l
   side 15 cm off the jetty, and eases it there again when it grows or gets heavier. `launch()` makes it dynamic,
   gives it a shove out of the slip, and the current takes it. A scenario's `script` places pile pieces and pulls
   the lever at fixed ticks (`slipway-build`), so building has a deterministic path without the bear.
-- **The build API** on `Sim`, for the bear to call when it can: `findSlot(piece, at, facing)`,
+- **The build API** on `Sim`, for the bear to call when it can (and `buildCheck` and `buildPlan` for the build
+  screen, §3): `findSlot(piece, at, facing)`,
   `place(piece, hp, slot)` (a `Slot` or just `{i, j, side}`; null if refused), `launch()`, `lever()` (the handle's
   world point; pull it within `SLIPWAY.lever.reach`), `pile()`, `takeFromPile(index)` and `putOnPile(piece, hp)`
   (what the bear carries is `{piece, hp}`), and `takeAfloat(id)` (a one-cell loose piece out of the water, worn as
@@ -491,6 +515,14 @@ What M0 settled ([LOOK.md](LOOK.md) has the reasons):
 - **Building** (`render/build.ts`, hosted by the raft's view): the ghost of the held piece (green where it may go,
   red where not, float pieces from the raft's own builder so a ghost looks as the piece will), lanterns and bumpers,
   and the slipway: the jetty on piles, the slip's head, the lever and the pile, drawn where the snapshot puts them.
+  While the build screen is open its ghost (`View.buildGhost`, from `Sim.buildCheck`) takes the snapshot's place,
+  drawn over everything (`GhostLook` `place` and `take`: no depth test, on `LAYER_FX` after the water, which would
+  otherwise bend it and foam over it), so the whole piece shows from above; one marking a piece to take off is drawn
+  a little bigger than it. `View.deckPoint(x, y)` finds the point on the raft's deck under a point on the page and
+  `View.deckScreen` the way back. The camera's build view (`CameraRig.bench`: a box in the raft's frame and the share
+  of the canvas to fit it in) eases in over the river camera: 64° down, bow up the screen, the box's corners fitted
+  to that share by projecting them (`render/camera.test.ts`). A cell that leaves the raft while the slip holds it was
+  taken off, so it throws no splinters (`fx/impacts.ts`).
 - **The rig** (`render/rig.ts`, M5, hosted by the raft's view): masts and anchors, which move, posed between two
   snapshots: a mast's spar on its pivot as far up as the snapshot says, its canvas a small grid bellied each frame by
   the wind past it (the snapshot's, in the raft's frame), a pennant streaming downwind; a mast lost to a bridge falls
@@ -615,6 +647,19 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   `nav.adjustable(el, fn)` gives left and right to a slider. `src/game/app.ts` decides when screens open: the title
   (skipped when the address drives the page or asks for `?daily`), pause, the end of a run, Settings, the stamp
   book. Every HUD state has a page in `dev/hud.html` (`?state=`).
+- **The build screen** (`src/ui/builder.ts`, M6; GAME-DESIGN §2). `BuildScreen` is a screen through `MenuNav`
+  over the raft in the slip: a head (hint, Done, pause), a stage the camera frames the raft in (`CameraRig.bench`,
+  the stage's share of the canvas) and a tray of the pile's kinds with their counts. It reaches the page only
+  through a `BuildHost` (`src/game/app.ts`): `Sim.buildPlan` and `buildCheck` to ask, `Game.build(action)` to send
+  (the next tick's `InputFrame.build`, one a tick), the snapshot's pile, `View.deckPoint`, `deckScreen` and
+  `buildGhost`, the camera's bench. Pointer events (mouse and touch alike; a finger's drag aims
+  52 px above it) pick a slot under the pointer with `slotNear`; the keys and the pad move it with `MenuNav`'s
+  `steer` hook (a direction the screen keeps) and `grab` (Grab, as A), and `escBacks` lets Esc and B go back while
+  Start still pauses. It sends a build only when `buildCheck` passes and waits for that build's tick before the
+  next, and hears what came of it from the sim's events after each tick (`BuildScreen.tick`: `refused`, `build`,
+  `unbuild`). `Game.building` holds the bear still while it is open, as a board does. The app opens it when the
+  player closes the post office's board, and from the HUD's Build button (B, or a gamepad's View button, unless
+  bound) while the slip holds the raft on the player's own run; the launch, a tool's call or a new run closes it.
 - **The run's screens** (`src/ui/screens.ts`, `board.ts`, `shop.ts`, `boons.ts`, `answer.ts`, `summary.ts`,
   `stampbook.ts`, `stamps.ts`). While `Snapshot.post.board` is open and the player drives, `RunScreens` opens one
   screen through `MenuNav` with what `offers` holds; a press calls `Game.choose(code)`, which sends the code in the

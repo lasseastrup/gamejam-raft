@@ -3,7 +3,7 @@
 import type { View } from '../render/view.ts';
 import { type Bot, createBot } from '../sim/bots/index.ts';
 import { DT } from '../sim/core/time.ts';
-import { CHOICE, type InputFrame, NEUTRAL } from '../sim/input.ts';
+import { type BuildAction, CHOICE, type InputFrame, NEUTRAL } from '../sim/input.ts';
 import { Player, Recorder, type Replay } from '../sim/replay.ts';
 import { Sim, type Snapshot } from '../sim/sim.ts';
 import type { Hud } from '../ui/hud.ts';
@@ -76,6 +76,10 @@ export class Game {
   private readonly choices: number[] = [];
   /** The pick the last tick's frame carried (a CHOICE code, NONE for none), so the board hears what came of a press. */
   sentChoice: number = CHOICE.NONE;
+  /** Builds the player made on the build screen (src/ui/builder.ts), sent one a tick in the InputFrame. */
+  private readonly builds: BuildAction[] = [];
+  /** The build screen is open: the controls work it, so the bear stands still, as while a board is open. */
+  building = false;
 
   constructor(view: View, input: Input, hud: Hud) {
     this.view = view;
@@ -106,6 +110,7 @@ export class Game {
     this.held = null;
     this.choices.length = 0;
     this.sentChoice = CHOICE.NONE;
+    this.builds.length = 0;
     this.skyHour = -1;
     this.recorder = new Recorder(sim.seed, sim.scenario, [...sim.unlocks], sim.weatherName);
     this.recorder.tune(this.tuning);
@@ -133,6 +138,16 @@ export class Game {
     if (this.driver === 'player') this.choices.push(code);
   }
 
+  /** A build from the build screen (sim/input.ts BuildAction), sent with the player's next InputFrame. */
+  build(action: BuildAction): void {
+    if (this.driver === 'player') this.builds.push(action);
+  }
+
+  /** Builds waiting for a tick to carry them. */
+  get buildsWaiting(): number {
+    return this.builds.length;
+  }
+
   /** Holds `input` for the next `ticks` ticks of the running clock (window.__game.hold). */
   hold(input: InputFrame, ticks: number): void {
     this.held = { input, ticks };
@@ -151,10 +166,13 @@ export class Game {
     else if (this.bot) frame = this.bot.next(sim.observe());
     else {
       frame = this.input.sample();
-      // A board open: the controls work its screen (ui/screens.ts), so the bear stands still; the picks ride along.
-      if (this.next?.post.board) frame = { ...NEUTRAL };
+      // A board or the build screen open: the controls work the screen (ui/screens.ts, ui/builder.ts), so the bear
+      // stands still; the picks and the builds ride along.
+      if (this.next?.post.board || this.building) frame = { ...NEUTRAL };
       const choice = this.choices.shift();
       if (choice !== undefined) frame = { ...frame, choice };
+      const build = this.builds.shift();
+      if (build) frame = { ...frame, build };
     }
     this.recorder?.push(frame);
     this.sentChoice = frame.choice ?? CHOICE.NONE;

@@ -169,6 +169,8 @@ Run `npm run session` in the background; it writes `tmp/session.json` (its ports
 | `rp metrics` / `rp errors` / `rp hash` | Frame times and draw calls / captured errors and warnings / the state hash |
 | `rp pause` / `rp resume` / `rp speed 4` | The clock |
 | `rp record --name mine` / `rp play tmp/session/mine.json` | Keep or replay the run so far |
+| `rp build --op place --piece log --at 1,-1 --shot` | A build as the post office's build screen sends it, in one tick: what the sim said of it (`verdict`: the slot and the reason, null if it went through), that tick's events (`take` and `build`, `unbuild` and `put`, or `refused` with `why`) and the cell count. `--op take` takes a piece off; an edge piece names its side, `--at 2,0,right` |
+| `rp plan` | The raft as the building rules see it (cells, fittings and the tiller on their lattice, `ci` and `cj`, the jetty's side), to find slots for `rp build` |
 | `rp eval "window.__game.state().raft"` | An escape hatch: any expression in the page. `window.__game.internals` holds the live game and view objects (not a stable API). |
 | `rp stop` | Close the browser and the servers |
 
@@ -369,6 +371,17 @@ yet built.
   its bow row. `?ghost=` takes any piece (`log`, `barrel`, `deck`, `net`, `lantern`, `bumper`, `tiller`; red where
   it may not go, such as a second tiller). `rp step 1100` more and `rp camera follow` shows it launched and drifting.
   `rp eval "window.__game.internals.game.next.slipway"` and `.ghost` give the numbers.
+- **Driving the build screen** (`src/ui/builder.ts`, GAME-DESIGN §2): the screen sends `InputFrame.build`s, and a
+  tool can send the same. `rp goto "?seed=7&paused"`, `rp plan` (the starter raft is i 0–2, j 0–1, the tiller at
+  1,1, the jetty on the left), then `rp build --op place --piece log --at 1,-1 --shot` builds a log ahead of the bow,
+  `rp build --op place --piece log --at -1,0` is refused (`jetty`), and `rp build --op take --piece log --at 1,-1`
+  takes it off again (`unbuild`, `put`). The page's own API is `__game.buildPlan()`, `__game.buildCheck(action)` (the
+  verdict without the build) and `__game.step(1, { build: action })`. Those step calls make the run a tool's, so the
+  page closes the screen. To look at the screen itself, drive the page as a player instead: on `?seed=7` (no
+  `paused`), press the board's Done (`.run-board .run-done`) and the screen opens; drag from a `.build-item` to the
+  point `__game.internals.view.deckScreen(x, z)` gives for a slot's `buildCheck(...).slot.x, z` (with touch, the
+  finger 52 px below it, where the drag aims from), or tap a built piece and then the chooser's Take off. Reading
+  `buildPlan`, `buildCheck`, `state` and `internals` never hands the page to the tool.
 - **Looking at the bear:** `rp goto "?seed=1&scenario=overboard&paused"`, `rp camera deck`, `rp act --ticks 10`,
   `rp act --buttons jump --ticks 1`, then `rp act --ticks 30 --shot` (climbing) and `rp act --ticks 40 --shot`
   (aboard). On `jumps`, `rp act --buttons jump --ticks 18 --shot` catches a held jump at its top. On `carry`, a tap
@@ -393,6 +406,8 @@ yet built.
     forecast) and the preset's name;
   - `choose(code)`: a pick on the open board (`CHOICE` in `src/sim/input.ts`: `CONTRACT + i`, `SHOP + i`,
     `BOON + i`, `DONE`) sent with the next tick; `step(n, { choice })` sends one with a scripted input.
+    `buildPlan()` and `buildCheck(action)` read what the build screen reads (the raft on its lattice; what would
+    come of a `BuildAction`, `{ op: 'place' | 'take', piece, i, j, side }`), and `step(1, { build })` makes a build.
     `state().post` is the run's loop (phase, clock, coins, the open board and its offers, contracts, boons,
     mooring) and `state().summary` the run's summary once it has ended;
   - `camera('follow' | 'wide' | 'top' | 'deck')`; `tune(key, value)` and `look()` for the look numbers in

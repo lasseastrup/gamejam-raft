@@ -6,6 +6,7 @@ import {
   Color, LinearSRGBColorSpace, MathUtils, Matrix4, NoToneMapping, PCFShadowMap, Quaternion, Scene, Vector2, Vector3,
   WebGLRenderer,
 } from 'three';
+import type { Slot } from '../sim/raft/build.ts';
 import { emptySample, type RiverField } from '../sim/river/field.ts';
 import type { Snapshot } from '../sim/sim.ts';
 import { BearView } from './bear/bearView.ts';
@@ -121,6 +122,14 @@ export class View {
    * camera where it is, keeps its aspect current, and lights and shadows this point instead of the raft.
    */
   freeFocus: Vector3 | null = null;
+  /**
+   * The build screen's ghost (src/ui/builder.ts), drawn in place of the one for the piece in the bear's paws: a slot
+   * (`over` a built piece, for one to take off), null for none, or undefined for the bear's own from the snapshot.
+   */
+  buildGhost: { slot: Slot; over: boolean } | null | undefined = undefined;
+  private readonly probe = new Vector3();
+  private readonly probeEye = new Vector3();
+  private readonly toRaft = new Matrix4();
 
   /** `bearModel` is the bear's glTF, relative to the page (dev pages: '../models/bear.glb'). */
   constructor(canvas: HTMLCanvasElement, quality: Quality, gpu: string, bearModel = './models/bear.glb') {
@@ -268,7 +277,9 @@ export class View {
     const pa = prev.raft.p, pb = next.raft.p;
     this.p.set(pa[0] + (pb[0] - pa[0]) * a, pa[1] + (pb[1] - pa[1]) * a, pa[2] + (pb[2] - pa[2]) * a);
     this.q.fromArray(prev.raft.q).slerp(this.q2.fromArray(next.raft.q), a);
-    this.raft.setRaft(next.raft, next);
+    const build = this.buildGhost;
+    if (build === undefined) this.raft.setRaft(next.raft, next);
+    else this.raft.setRaft(next.raft, { ghost: build?.slot ?? null, slipway: next.slipway, blocks: next.blocks }, build?.over ? 'take' : 'place');
     this.raft.setLoose(prev.loose, next.loose, a);
     this.cargo.set(prev.cargo, next.cargo, a);
     this.cargo.setChickens(prev.chickens, next.chickens, a, time);
@@ -376,6 +387,34 @@ export class View {
     const up = this.deckUp.set(m[4], m[5], m[6]).normalize();
     if (up.y < 0.2) return null;
     return m[13] - (up.x * (x - m[12]) + up.z * (z - m[14])) / up.y;
+  }
+
+  /**
+   * The point on the raft's deck (its frame's y = 0 plane: x to the right, z astern, m) under a point on the page, as
+   * the last frame drew them; null where the line of sight misses the plane. The build screen drags pieces with it.
+   */
+  deckPoint(clientX: number, clientY: number): { x: number; z: number } | null {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return null;
+    const camera = this.rig.camera;
+    // Through the pointer from the eye, both in the raft's frame.
+    this.toRaft.copy(this.raft.group.matrixWorld).invert();
+    const eye = this.probeEye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(this.toRaft);
+    const far = this.probe.set(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2, 0.5)
+      .unproject(camera).applyMatrix4(this.toRaft);
+    const dy = far.y - eye.y;
+    if (Math.abs(dy) < 1e-9) return null;
+    const k = -eye.y / dy;
+    if (k <= 0) return null;
+    return { x: eye.x + (far.x - eye.x) * k, z: eye.z + (far.z - eye.z) * k };
+  }
+
+  /** Where a point in the raft's frame shows on the page (client px), as the last frame drew it; null behind the eye. */
+  deckScreen(x: number, z: number, y = 0): { x: number; y: number } | null {
+    const v = this.probe.set(x, y, z).applyMatrix4(this.raft.group.matrixWorld).project(this.rig.camera);
+    if (v.z > 1 || v.z < -1) return null;
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
   }
 
   /** One frame through the pipeline, from wherever the camera rig is. */

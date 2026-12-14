@@ -10,6 +10,7 @@ import { RiverSound } from '../audio/river.ts';
 import { WeatherSound } from '../audio/weather.ts';
 import type { QualityTier } from '../render/quality.ts';
 import type { Sim } from '../sim/sim.ts';
+import { BuildScreen } from '../ui/builder.ts';
 import { type EndNote, formatMetres, type Hud } from '../ui/hud.ts';
 import type { Loading } from '../ui/loading.ts';
 import { painted } from '../ui/loading.ts';
@@ -22,11 +23,11 @@ import { bankRun, ownedUnlocks } from '../ui/stamps.ts';
 import { summaryBlock } from '../ui/summary.ts';
 import { keycap, reducedMotion, SettingsScreen } from '../ui/settings.ts';
 import { randomSeed, TitleScreen } from '../ui/title.ts';
-import { actionOfKey } from './bindings.ts';
+import { actionOfKey, PAD_NAMES } from './bindings.ts';
 import { dayOf, today } from './daily.ts';
 import type { Game } from './game.ts';
 import { Haptics } from './haptics.ts';
-import { firstPad, type Input, type InputDevice, isTyping, padMask } from './input.ts';
+import { firstPad, type Input, type InputDevice, isTyping, padMask, padPressed } from './input.ts';
 import { install, installed, installHelp, setupInstall } from './install.ts';
 import type { Params } from './params.ts';
 import type { SaveData, SaveStore } from './save.ts';
@@ -41,6 +42,10 @@ const STAMPS_LAND_MS = 560;
  */
 const POSTMARK_LAND_MS = 1250;
 const POSTMARK_STEP_MS = 350;
+
+/** What opens the build screen from the keys and the pad while the Build button shows, unless bound to an action. */
+const BUILD_KEY = 'KeyB';
+const BUILD_PAD = 8;
 
 /** How loud the water, the effects and the music are in each scene, against their volumes. */
 const DUCK: Record<Scene, { water: number; effects: number; music: number }> = {
@@ -74,6 +79,8 @@ export class App {
   readonly runScreens: RunScreens;
   /** A delivery's coins flying to the ledger, and its stamp thumping down. */
   readonly rewards: Rewards;
+  /** The post office's build screen: the raft from above, pieces dragged from the pile onto it. */
+  readonly builder: BuildScreen;
   /** A tool used window.__game: the run is not the player's (no records, no pausing when the tab hides). */
   toolTouched = false;
   scene: Scene = 'loading';
@@ -95,6 +102,11 @@ export class App {
   private note: EndNote = { newBest: false };
   /** The postcards the run that ended brought (banked on the save), for its end card. */
   private cards: EarnedCard[] = [];
+  /** The post office's board was open last frame, on the player's run in the slip: its closing opens the build screen. */
+  private boardWasUp = false;
+  /** The build screen may open now (the Build button shows), and the pad's button for it was held last frame. */
+  private buildable = false;
+  private buildPadDown = false;
 
   constructor(o: AppOptions) {
     this.params = o.params;
@@ -128,6 +140,29 @@ export class App {
     this.runScreens.onChoose = (code) => this.game.choose(code);
     this.runScreens.onSound = (s) => this.audio.play(`ui.${s}`);
     this.rewards = new Rewards(o.ui);
+    const view = this.game.view;
+    this.builder = new BuildScreen(o.ui, this.nav, {
+      plan: () => this.game.sim?.buildPlan() ?? null,
+      check: (a) => this.game.sim?.buildCheck(a) ?? null,
+      send: (a) => this.game.build(a),
+      waiting: () => this.game.buildsWaiting,
+      pile: () => this.game.next?.slipway?.pile ?? [],
+      deckAt: (x, y) => view.deckPoint(x, y),
+      screenAt: (x, z, y) => view.deckScreen(x, z, y),
+      canvas: () => view.renderer.domElement.getBoundingClientRect(),
+      ghost: (g) => {
+        view.buildGhost = g;
+      },
+      frame: (bench) => {
+        view.rig.bench = bench;
+      },
+      device: () => this.input.device,
+      sound: (s) => this.audio.play(`ui.${s}`),
+      pause: () => this.togglePause(),
+      opened: (open) => {
+        this.game.building = open;
+      },
+    });
     // The stamp thumps; the first coin to land rings (brighter for a basket), and the rest tink up the scale.
     this.rewards.onSound = (r) => {
       if (r.kind === 'stamp') this.audio.play('ui.stamp', { bus: 'effects', gain: 0.75, exact: true });
@@ -146,6 +181,7 @@ export class App {
         this.togglePause();
       },
       mute: () => this.toggleMute(),
+      build: () => this.openBuilder(),
     };
     this.hud.endNote = () => this.note;
     // The run's summary on the postcard; on the player's own run, with its stamps (they land with a coin's ring, after
@@ -176,6 +212,8 @@ export class App {
     this.input.onKey = (code) => {
       // M mutes, unless the player gave M to an action, or is typing a river number.
       if (code === 'KeyM' && !actionOfKey(this.input.keys, code) && !isTyping(document.activeElement)) this.toggleMute();
+      // B opens the build screen while the Build button shows (and B does nothing else).
+      if (code === BUILD_KEY && this.buildable && !actionOfKey(this.input.keys, code) && !this.nav.active) this.openBuilder();
     };
     this.input.onDevice = (d) => this.setDevice(d);
     this.setDevice(this.input.device);
@@ -198,6 +236,8 @@ export class App {
       if (this.game.prev) this.rewards.tick(sim, this.game.prev, snap);
       // A press on a board hears what came of it once the sim has had it (the coin only for a purchase made).
       this.runScreens.answer(this.game.sentChoice, snap.post, sim.events);
+      // And a build on the build screen, once the sim has had it.
+      this.builder.tick(sim.events);
     };
     this.game.onFrame = (dt) => this.frame(dt);
     // The rumble answers the player's own run only: a bot's or a replay's knocks are not in their hands.
@@ -219,6 +259,7 @@ export class App {
   toolTook(): void {
     if (this.toolTouched) return;
     this.toolTouched = true;
+    this.builder.close();
     if (this.settings.open) this.settings.close();
     if (this.stampBook.open) this.stampBook.close();
     if (this.title.open) this.title.hide();
@@ -277,6 +318,8 @@ export class App {
     this.game.loop.paused = true;
     try {
       await this.loading.veil('Carving the river…');
+      this.builder.newRun();
+      this.boardWasUp = false;
       await this.game.reset({ seed, scenario: this.params.scenario, bot: this.params.bot, ghost: this.params.ghost, unlocks: this.unlocks() });
       this.game.draw();
       await painted();
@@ -350,6 +393,38 @@ export class App {
     // A board is open: the player picks on its screen, unless a bot or a replay drives or another menu is up.
     const picking = this.playersRun() && !sim.outcome && !this.title.open && !this.busy;
     this.runScreens.update(game.next.post, sim.observe(), picking);
+    // The build screen: while the post office's slip holds the raft, on the player's run, with no board up. It opens by
+    // itself as the contract board closes (the raft is next), and from the HUD's Build button.
+    const held = picking && (game.next.slipway?.held ?? false);
+    const board = game.next.post.board !== null;
+    if (this.boardWasUp && !board && held && !this.builder.open) this.openBuilder(false);
+    this.boardWasUp = held && board;
+    this.builder.update(held && !board, dt);
+    this.buildable = held && !board && !this.builder.open;
+    const pad = firstPad();
+    const padDown = pad !== null && padPressed(pad, BUILD_PAD);
+    if (padDown && !this.buildPadDown && this.buildable && !this.padBound(BUILD_PAD) && !this.nav.active) this.openBuilder();
+    this.buildPadDown = padDown;
+    this.hud.setBuild(this.buildable && !game.loop.paused, this.buildKeycap());
+  }
+
+  /** Opens the build screen (with its sound, unless it opened by itself). */
+  private openBuilder(sound = true): void {
+    if (sound) this.audio.play('ui.start');
+    this.builder.show();
+  }
+
+  /** Whether the player gave a gamepad button to an action. */
+  private padBound(button: number): boolean {
+    return Object.values(this.input.pad).includes(button);
+  }
+
+  /** The key or the pad's button that opens the build screen, as a keycap on the Build button ('' on touch). */
+  private buildKeycap(): string {
+    const d = this.input.device;
+    if (d === 'keyboard' && !actionOfKey(this.input.keys, BUILD_KEY)) return '<span class="key">B</span>';
+    if (d === 'gamepad' && !this.padBound(BUILD_PAD)) return `<span class="pad">${PAD_NAMES[BUILD_PAD]}</span>`;
+    return '';
   }
 
   private recordEnd(sim: Sim): void {

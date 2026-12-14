@@ -13,7 +13,7 @@ import { forwardOf, rotate, yawOf, yawOfQuat } from './core/frames.ts';
 import { Hasher } from './core/hash.ts';
 import { Rng } from './core/rng.ts';
 import { DT, secondsFor, ticksFor } from './core/time.ts';
-import { choiceOf, type InputFrame, quantize } from './input.ts';
+import { type BuildAction, choiceOf, type InputFrame, quantize } from './input.ts';
 import type { Observation } from './observe.ts';
 import { buildBanks, buildBoulders, buildBridges, buildDams, buildDocks, buildIslands, buildStrainers } from './physics/banks.ts';
 import { buildBlocks, type PlacedBlock, placeBlocks } from './physics/blocks.ts';
@@ -22,17 +22,19 @@ import { Post, type PostSnapshot } from './post/post.ts';
 import { type RunSummary, unlockSet } from './post/stamps.ts';
 import { initPhysics, RAPIER, type World } from './physics/rapier.ts';
 import { matrix, restDeckY } from './physics/water.ts';
-import { type Carried, check, findSlot, poseOf, type RaftPlan, type Slot, type SlotRef } from './raft/build.ts';
+import {
+  type Carried, check, checkTakeOff, findSlot, poseOf, type Problem, type RaftPlan, type Slot, slotAt, type SlotRef, takeSlot,
+} from './raft/build.ts';
 import { emptyMotion, type Knock, motionOf, Wear } from './raft/damage.ts';
 import { Loose } from './raft/loose.ts';
 import { type Fitting, Raft } from './raft/raft.ts';
 import { Rig, type RigSnapshot, type RigStart } from './raft/rig.ts';
 import { BEAR } from './rules/bear.ts';
-import { GHOST_PROBE } from './rules/build.ts';
+import { BUILD, GHOST_PROBE, SLIPWAY } from './rules/build.ts';
 import { PACKAGES } from './rules/cargo.ts';
 import { type BuildPiece, fullHp, isBuildPiece, isFloatPiece, PIECES } from './rules/pieces.ts';
 import { PILE } from './rules/post.ts';
-import { CELL, DAMAGE, LOOSE } from './rules/raft.ts';
+import { BALLAST, CELL, DAMAGE, LOOSE } from './rules/raft.ts';
 import { DRIFTWOOD } from './rules/river.ts';
 import { RUN } from './rules/run.ts';
 import { VIEW } from './rules/view.ts';
@@ -73,6 +75,22 @@ export interface SimOptions {
 }
 
 export type { Carried } from './raft/build.ts';
+
+/** Why a build from the build screen does not go through (Sim.buildCheck): the building rules' reason, or the run's. */
+export type BuildRefusal = Problem
+  | 'closed' // the slip does not hold the raft: launched, no slipway, or the run is over
+  | 'none left' // no piece of that kind on the pile
+  | 'bear' // the bear is in the way: in the water where the cell would go, or on the cell
+  | 'cargo' // a package or ballast on the cell (or on the deck the oar would come forward to), or under the net
+  | 'pile full'; // no room on the pile to lay the piece
+
+/** What would come of a build (Sim.buildCheck). */
+export interface BuildVerdict {
+  /** Where the piece would go, or comes off from, posed in the raft's frame, with the building rules' own word. */
+  slot: Slot;
+  /** Why it would not go through, all told, or null if it would. */
+  reason: BuildRefusal | null;
+}
 
 /** What the renderer draws: plain data, safe to keep and interpolate between. */
 export interface Snapshot {
@@ -381,6 +399,7 @@ export class Sim {
     this.buttons = input.buttons;
     const body = this.raft.body;
     this.post.choose(choiceOf(input));
+    if (input.build) this.act(input.build);
     this.runScript();
     const weather = this.weather;
     weather.step(this.tick, this.raftS, this.post.hour);
@@ -813,6 +832,111 @@ export class Sim {
     const plan = this.raft.plan();
     plan.jetty = this.slipway ? this.slipway.jettySide : null;
     return plan;
+  }
+
+  /** The raft as the building rules see it (raft/build.ts RaftPlan), for the build screen to find its pieces. */
+  buildPlan(): RaftPlan {
+    return this.plan();
+  }
+
+  /**
+   * Whether a build from the build screen (InputFrame.build) would go through now, and the slot it names. First the
+   * building rules (raft/build.ts: check to build a piece in, checkTakeOff to take one off), then the run's own: only
+   * while the slip holds the raft, with a piece of that kind on the pile to build, room on the pile for one taken off,
+   * and neither the bear nor anything aboard where a cell comes or goes. The page draws its ghost from this, and the
+   * sim asks the same before it acts, so the two agree.
+   */
+  buildCheck(action: BuildAction): BuildVerdict {
+    const { op, piece } = action;
+    const ref = { i: action.i, j: action.j, side: action.side };
+    const plan = this.plan();
+    const slot = op === 'place' ? slotAt(plan, piece, ref) : takeSlot(plan, piece, ref);
+    const no = (reason: BuildRefusal) => ({ slot, reason });
+    if (!this.slipway?.held || this.outcome || this.disposed) return no('closed');
+    if (slot.reason) return no(slot.reason);
+    if (op === 'place') {
+      // The tiller is the raft's own (Raft.place never takes a second).
+      if (piece === 'tiller') return no('one tiller');
+      if (this.pileIndex(piece) < 0) return no('none left');
+      if (isFloatPiece(piece) && this.bearIn(ref.i, ref.j, true)) return no('bear');
+      return { slot, reason: null };
+    }
+    if (isFloatPiece(piece)) {
+      const { tiller } = checkTakeOff(plan, piece, ref);
+      if (this.aboardOn(ref.i, ref.j) || (tiller && this.aboardOn(tiller.i, tiller.j))) return no('cargo');
+      if (this.bearIn(ref.i, ref.j, false)) return no('bear');
+    }
+    if (piece === 'net' && this.raft.nettedOn(this.raft.slot(ref.i, ref.j)).length > 0) return no('cargo');
+    if (this.slipway.pile.length >= SLIPWAY.pile.count) return no('pile full');
+    return { slot, reason: null };
+  }
+
+  /**
+   * A build from the build screen (InputFrame.build), if it may go through: a piece from the pile built in through
+   * the same place() as the bear's paws (the pile's healthiest of its kind: 'take' then 'build', as by paw), or a
+   * piece taken off and laid on the pile ('unbuild' then 'put'). A refusal changes nothing and says why ('refused').
+   */
+  private act(action: BuildAction): void {
+    const { op, piece, i, j, side } = action;
+    const { reason } = this.buildCheck(action);
+    if (reason) {
+      this.events.push({ tick: this.tick, type: 'refused', op, piece, i, j, side, why: reason });
+      return;
+    }
+    if (op === 'place') {
+      const got = this.takeFromPile(this.pileIndex(piece));
+      if (got && !this.place(got.piece, got.hp, action)) this.putOnPile(got.piece, got.hp);
+      return;
+    }
+    const hp = this.raft.takeOff(piece, { i, j, side });
+    if (hp === null) return;
+    // A mast or an anchor taken off leaves the rig.
+    if (this.rig.sync()) this.syncUsables();
+    this.events.push({ tick: this.tick, type: 'unbuild', piece, i, j, side, hp: round1(hp), cells: this.raft.hull.cells.length });
+    this.putOnPile(piece, hp);
+  }
+
+  /** The pile's healthiest piece of this kind (the first laid there of the healthiest), or -1 with none. */
+  private pileIndex(piece: BuildPiece): number {
+    const pile = this.slipway?.pile ?? [];
+    let best = -1;
+    pile.forEach((p, k) => {
+      if (p.piece === piece && (best < 0 || p.hp > pile[best].hp)) best = k;
+    });
+    return best;
+  }
+
+  /**
+   * Whether the bear is where cell (i, j) comes or goes. A cell to be built (`building`): its feet below the deck (in
+   * the water, or hanging from its edge) within its radius of the cell, where the cell would close round it. A cell to
+   * be taken off: its feet on it.
+   */
+  private bearIn(i: number, j: number, building: boolean): boolean {
+    const q = this.raft.body.rotation(), t = this.raft.body.translation();
+    const feet = this.bear.body.feet;
+    rotate({ x: -q.x, y: -q.y, z: -q.z, w: q.w }, feet.x - t.x, feet.y - t.y, feet.z - t.z, tmp);
+    const below = tmp.y < -BUILD.belowDeck;
+    if (below !== building) return false;
+    const reach = CELL.size / 2 + (building ? BEAR.radius : 0);
+    return Math.abs(tmp.x - (i - this.raft.ci) * CELL.size) < reach && Math.abs(tmp.z - (j - this.raft.cj) * CELL.size) < reach;
+  }
+
+  /** Whether a package aboard (held or loose) or a crate of ballast lies on cell (i, j), even partly. */
+  private aboardOn(i: number, j: number): boolean {
+    const raft = this.raft;
+    const cx = (i - raft.ci) * CELL.size, cz = (j - raft.cj) * CELL.size;
+    const over = (x: number, z: number, r: number) => Math.abs(x - cx) < CELL.size / 2 + r && Math.abs(z - cz) < CELL.size / 2 + r;
+    const s = raft.slot(i, j);
+    if (s >= 0 && raft.heldOn(s).length > 0) return true;
+    if (raft.ballast.some((b) => over(b.x, b.z, BALLAST.size / 2))) return true;
+    const q = raft.body.rotation(), t = raft.body.translation();
+    for (const p of this.cargo.packages) {
+      if (p.where !== 'aboard' || !p.collider) continue;
+      const c = p.collider.translation();
+      rotate({ x: -q.x, y: -q.y, z: -q.z, w: q.w }, c.x - t.x, c.y - t.y, c.z - t.z, tmp);
+      if (over(tmp.x, tmp.z, Math.max(p.half.x, p.half.z))) return true;
+    }
+    return false;
   }
 
   /** A spot ashore (ScenarioStart.ashore) in the world: its point on the top there and the yaw it faces. */

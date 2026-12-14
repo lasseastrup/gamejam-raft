@@ -11,6 +11,8 @@
 //   npm run rp -- tune exposure 0.14 | look | time 18.5 | camera top
 //   npm run rp -- metrics | errors | hash | pause | resume | speed 4
 //   npm run rp -- record --name mine | play tmp/session/mine.json
+//   npm run rp -- build --op place --piece log --at 0,-1 --shot   the build screen's build, in one tick
+//   npm run rp -- build --op take --piece bumper --at 2,0,right | plan
 //   npm run rp -- eval "window.__game.state().raft"
 //   npm run rp -- stop
 import { existsSync, readFileSync } from 'node:fs';
@@ -32,7 +34,7 @@ const { port } = JSON.parse(readFileSync(file, 'utf8')) as { port: number };
 
 const o = args(rest);
 const payload: Record<string, unknown> = {};
-for (const key of ['move', 'buttons', 'ticks', 'name', 'camera', 'time', 'seed', 'scenario', 'bot', 'query', 'seconds', 'aim', 'mode', 'x', 'js', 'file', 'hours']) {
+for (const key of ['move', 'buttons', 'ticks', 'name', 'camera', 'time', 'seed', 'scenario', 'bot', 'query', 'seconds', 'aim', 'mode', 'x', 'js', 'file', 'hours', 'op', 'piece', 'at']) {
   const v = o.optional(key);
   if (v !== undefined) payload[key] = v;
 }

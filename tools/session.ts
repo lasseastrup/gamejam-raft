@@ -11,7 +11,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
-import type { InputFrame } from '../src/sim/input.ts';
+import type { BuildAction, InputFrame } from '../src/sim/input.ts';
 import { BTN } from '../src/sim/input.ts';
 import { args, ROOT } from './lib/args.ts';
 import { DESKTOP, decodePng, launchBrowser, type OpenPage, openPage, PHONE, pictureStats, waitForGame } from './lib/browser.ts';
@@ -49,6 +49,15 @@ function inputOf(a: Args): InputFrame {
   return { mx: move[0] ?? 0, my: move[1] ?? 0, buttons: buttonsOf(a.buttons), aim: Number(a.aim ?? 0) };
 }
 
+/** A build from the build screen's command-line form: --op place|take --piece log --at i,j[,side]. */
+function buildOfArgs(a: Args): BuildAction {
+  const [i, j, side] = String(a.at ?? '').split(',').map((v) => v.trim());
+  if (i === undefined || j === undefined || i === '' || j === '') throw new Error('build needs --at i,j (and a side for an edge piece: i,j,right)');
+  const op = String(a.op ?? 'place');
+  if (op !== 'place' && op !== 'take') throw new Error(`unknown op "${op}" (place or take)`);
+  return { op, piece: String(a.piece ?? 'log') as BuildAction['piece'], i: Number(i), j: Number(j), side: (side || null) as BuildAction['side'] };
+}
+
 async function shot(a: Args) {
   const page = opened.page;
   if (a.camera) await page.evaluate((m) => window.__game!.camera(m as never), String(a.camera));
@@ -71,6 +80,20 @@ const commands: Record<string, (a: Args) => Promise<unknown>> = {
     return a.shot ? { state, shot: await shot(a) } : state;
   },
   advance: (a) => opened.page.evaluate((s) => window.__game!.advance(s), Number(a.seconds ?? 1)),
+  // A build as the post office's build screen sends it, in one tick: what the sim said of it first, and the events
+  // of that tick ('take' and 'build', 'unbuild' and 'put', or 'refused' with why).
+  async build(a) {
+    const action = buildOfArgs(a);
+    const result = await opened.page.evaluate((b) => {
+      const g = window.__game!;
+      const verdict = g.buildCheck(b);
+      const from = g.state().tick;
+      const state = g.step(1, { build: b });
+      return { verdict: { reason: verdict.reason, slot: verdict.slot }, events: state.events.filter((e) => e.tick >= from), cells: state.raft.cells, tick: state.tick };
+    }, action);
+    return a.shot ? { ...result, shot: await shot(a) } : result;
+  },
+  plan: () => opened.page.evaluate(() => window.__game!.buildPlan()),
   shot,
   reset: (a) => opened.page.evaluate((o) => window.__game!.reset(o), {
     seed: a.seed === undefined ? undefined : Number(a.seed),

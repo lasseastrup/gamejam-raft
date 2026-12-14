@@ -10,7 +10,7 @@ import { emptySample } from '../river/field.ts';
 import { FITTINGS, massOf, PIECES, pieceMass } from '../rules/pieces.ts';
 import { DAMAGE, STARTER } from '../rules/raft.ts';
 import { Sim } from '../sim.ts';
-import { check, findSlot, poseOf, type RaftPlan, slotAt } from './build.ts';
+import { builtAt, check, checkTakeOff, findSlot, poseOf, type RaftPlan, slotAt, slotNear, takeSlot } from './build.ts';
 import { emptyMotion, impactDamage, type Knock, motionOf, Wear } from './damage.ts';
 import { Loose } from './loose.ts';
 import { Raft } from './raft.ts';
@@ -105,6 +105,76 @@ describe('where a piece may go', () => {
     expect(slotAt(p, 'bumper', { i: 1, j: 0, side: 'bow' }).yaw).toBe(0);
     const tiller = slotAt({ ...p, tiller: null }, 'tiller', { i: 1, j: 3, side: 'stern' });
     expect([tiller.x, tiller.z, tiller.yaw, tiller.valid]).toEqual([0, 2, PI, true]);
+  });
+});
+
+describe('what may come off again (the post office\'s build screen)', () => {
+  const plan = starterPlan([{ kind: 'bumper', i: 2, j: 0, side: 'right' }, { kind: 'net', i: 0, j: 1, side: null }]);
+  const off = (piece: Parameters<typeof checkTakeOff>[1], i: number, j: number, side: Parameters<typeof checkTakeOff>[2]['side'] = null) =>
+    checkTakeOff(plan, piece, { i, j, side });
+
+  it('takes a fitting off its slot, and a bare cell whose going leaves the raft whole', () => {
+    expect(off('bumper', 2, 0, 'right')).toEqual({ reason: null, tiller: null });
+    expect(off('net', 0, 1)).toEqual({ reason: null, tiller: null });
+    // A corner, and a cell of the bow row whose neighbours still hold through the row behind.
+    expect(off('log', 0, 0).reason).toBeNull();
+    expect(off('log', 1, 0).reason).toBeNull();
+  });
+
+  it('refuses what is not there, a cell with a fitting on it or hanging from it, and the tiller itself', () => {
+    expect(off('barrel', 1, 1).reason).toBe('not there');
+    expect(off('log', 5, 5).reason).toBe('not there');
+    expect(off('lantern', 1, 1).reason).toBe('not there');
+    expect(off('bumper', 2, 0, 'bow').reason).toBe('not there');
+    expect(off('log', 1, 1, 'right').reason).toBe('not there');
+    expect(off('log', 2, 0).reason).toBe('fitted');
+    expect(off('log', 0, 1).reason).toBe('fitted');
+    expect(off('tiller', 1, 3, 'stern').reason).toBe('tiller');
+    expect(off('tiller', 0, 3, 'stern').reason).toBe('not there');
+  });
+
+  it('keeps every cell left holding to the tiller\'s, and never fewer than a raft needs', () => {
+    // A line of three: its middle holds the ends together.
+    const line: RaftPlan = { cells: [0, 1, 2, 3, 4].map((i) => ({ i, j: 0, kind: 'log' as const })), ci: 2, cj: 0, fittings: [], tiller: { i: 2, j: 0 } };
+    expect(checkTakeOff(line, 'log', { i: 1, j: 0, side: null }).reason).toBe('split');
+    expect(checkTakeOff(line, 'log', { i: 4, j: 0, side: null }).reason).toBeNull();
+    const four: RaftPlan = { ...line, cells: line.cells.slice(0, 4) };
+    expect(checkTakeOff(four, 'log', { i: 3, j: 0, side: null }).reason).toBe('too few');
+    expect(DAMAGE.minCells).toBe(4);
+  });
+
+  it('brings the oar forward with the tiller\'s own cell, as building astern of it took the oar back', () => {
+    const fwd = off('log', 1, 3);
+    expect(fwd).toEqual({ reason: null, tiller: { i: 1, j: 2 } });
+    // Undoing a cell built astern of the tiller puts the oar back where it was.
+    const grown = check(plan, 'log', { i: 1, j: 4, side: null });
+    expect(grown.moves.tiller).toEqual({ i: 1, j: 4 });
+    const after: RaftPlan = { ...plan, cells: [...plan.cells, { i: 1, j: 4, kind: 'log' }], tiller: grown.moves.tiller };
+    expect(checkTakeOff(after, 'log', { i: 1, j: 4, side: null })).toEqual({ reason: null, tiller: { i: 1, j: 3 } });
+    // Not onto a deck with something on it, nor off a cell with none ahead of it.
+    const netted = starterPlan([{ kind: 'net', i: 1, j: 2, side: null }]);
+    expect(checkTakeOff(netted, 'log', { i: 1, j: 3, side: null }).reason).toBe('tiller');
+    const stub: RaftPlan = { ...plan, cells: [...plan.cells, { i: 3, j: 3, kind: 'log' }, { i: 3, j: 2, kind: 'log' }], tiller: { i: 3, j: 3 } };
+    expect(checkTakeOff(stub, 'log', { i: 3, j: 3, side: null }).reason).toBeNull();
+    const alone: RaftPlan = { ...plan, cells: [...plan.cells, { i: 3, j: 0, kind: 'log' }], tiller: { i: 3, j: 0 } };
+    expect(checkTakeOff(alone, 'log', { i: 3, j: 0, side: null }).reason).toBe('tiller');
+  });
+
+  it('poses what comes off where it is, and lists what is built in a cell, fittings first', () => {
+    const slot = takeSlot(plan, 'bumper', { i: 2, j: 0, side: 'right' });
+    expect([slot.x, slot.z, slot.valid, slot.reason]).toEqual([1.5, -1.5, true, null]);
+    expect(takeSlot(plan, 'log', { i: 2, j: 0, side: null }).reason).toBe('fitted');
+    expect(builtAt(plan, 2, 0).map((b) => b.piece)).toEqual(['bumper', 'log']);
+    expect(builtAt(plan, 1, 3)).toEqual([{ piece: 'tiller', ref: { i: 1, j: 3, side: 'stern' } }, { piece: 'log', ref: { i: 1, j: 3, side: null } }]);
+    expect(builtAt(plan, 7, 7)).toEqual([]);
+  });
+
+  it('finds the slot under a pointer: the cell for a float or top piece, the nearest side for an edge piece', () => {
+    const p = starterPlan();
+    expect(slotNear(p, 'log', { x: 2.1, z: -1.3 }, 0.9)).toEqual({ i: 3, j: 0, side: null });
+    expect(slotNear(p, 'net', { x: -0.2, z: 0.2 }, 0.9)).toEqual({ i: 1, j: 2, side: null });
+    expect(slotNear(p, 'bumper', { x: 1.45, z: -0.4 }, 0.9)).toEqual({ i: 2, j: 1, side: 'right' });
+    expect(slotNear(p, 'log', { x: 9, z: 9 }, 0.9)).toBeNull();
   });
 });
 
