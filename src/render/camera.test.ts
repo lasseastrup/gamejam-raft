@@ -1,14 +1,16 @@
 // The river camera on real runs: the raft stays where the framing promises, the camera's yaw is the sim's view yaw (so
 // the stick means up the screen), it keeps over the ground and rises over a fall's lip, and the same ticks give the
-// same camera.
-import { Vector3 } from 'three';
+// same camera; and the build screen's view from above fits the raft into the part of the screen it leaves clear.
+import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createBot } from '../sim/bots/index.ts';
 import { EventLog } from '../sim/core/events.ts';
 import { emptySample } from '../sim/river/field.ts';
+import { NEUTRAL } from '../sim/input.ts';
 import { generatedRiver } from '../sim/river/generate.ts';
+import { CELL } from '../sim/rules/raft.ts';
 import { Sim, type Snapshot } from '../sim/sim.ts';
-import { CameraRig, RIVER_CAMERA } from './camera.ts';
+import { type Bench, CameraRig, RIVER_CAMERA } from './camera.ts';
 import { makeGround } from './terrain.ts';
 
 const LANDSCAPE = 16 / 9, PORTRAIT = 390 / 844;
@@ -185,6 +187,65 @@ describe('the river camera', () => {
     // Rising, the camera keeps the deck in sight with room to spare, and clearly more than it would without.
     expect(worst[0]).toBeLessThan(-0.5);
     expect(worst[1] - worst[0]).toBeGreaterThan(0.5);
+  });
+
+  it('frames the raft in the slip from above, bow up, in the part of the screen the build screen leaves clear', async () => {
+    // The stage's share of the canvas as the build screen lays it out: beside the tray and under the head on a wide
+    // screen, between the head and the tray on a phone held upright (src/ui/builder.ts frameCamera).
+    const layouts: [number, Bench['rect']][] = [
+      [LANDSCAPE, { left: 0.12, top: 0.1, right: 1, bottom: 1 }],
+      [PORTRAIT, { left: 0, top: 0.09, right: 1, bottom: 0.84 }],
+    ];
+    for (const [aspect, rect] of layouts) {
+      const sim = await Sim.create({ seed: 7 });
+      const sample = emptySample();
+      const target = new Vector3();
+      const rig = new CameraRig();
+      rig.shakeScale = 0;
+      rig.setWorld(sim.river, makeGround(sim.river));
+      rig.setEvents(sim.events);
+      const plan = sim.buildPlan();
+      const xs = plan.cells.map((c) => (c.i - plan.ci) * CELL.size), zs = plan.cells.map((c) => (c.j - plan.cj) * CELL.size);
+      const m = 1.5 * CELL.size;
+      const box = { x0: Math.min(...xs) - m, x1: Math.max(...xs) + m, z0: Math.min(...zs) - m, z1: Math.max(...zs) + m };
+      rig.bench = { box, rect };
+      let prev = sim.snapshot();
+      // Eased in over a few seconds of ticks, with the board up and the bear still.
+      for (let k = 0; k < 400; k++) {
+        sim.step(NEUTRAL);
+        const next = sim.snapshot();
+        const p = next.raft.p;
+        sim.river.sample(p[0], p[2], sample, sample.segment);
+        target.set(p[0], sample.surfaceY, p[2]);
+        rig.update(target, next.viewYaw, aspect, prev, next, 1);
+        prev = next;
+      }
+      const camera = rig.camera;
+      camera.updateMatrixWorld();
+      const q = new Quaternion().fromArray(prev.raft.q), at = new Vector3().fromArray(prev.raft.p);
+      const onScreen = (x: number, y: number, z: number) => new Vector3(x, y, z).applyQuaternion(q).add(at).project(camera);
+      // Every corner of the box, on the deck and a bear's middle above it, inside the clear part (NDC, y up).
+      const left = rect.left * 2 - 1, right = rect.right * 2 - 1, top = 1 - rect.top * 2, bottom = 1 - rect.bottom * 2;
+      for (const x of [box.x0, box.x1]) {
+        for (const z of [box.z0, box.z1]) {
+          for (const y of [0, 0.6]) {
+            const v = onScreen(x, y, z);
+            expect(v.x).toBeGreaterThan(left - 0.02);
+            expect(v.x).toBeLessThan(right + 0.02);
+            expect(v.y).toBeGreaterThan(bottom - 0.02);
+            expect(v.y).toBeLessThan(top + 0.02);
+          }
+        }
+      }
+      // Its middle near the middle of the clear part, and the bow up the screen (so up on the stick is toward it).
+      const mid = onScreen((box.x0 + box.x1) / 2, 0, (box.z0 + box.z1) / 2);
+      expect(Math.abs(mid.x - (left + right) / 2)).toBeLessThan(0.15);
+      expect(Math.abs(mid.y - (top + bottom) / 2)).toBeLessThan(0.2);
+      expect(onScreen(0, 0, box.z0).y).toBeGreaterThan(onScreen(0, 0, box.z1).y + 0.2);
+      // Looking down steeply: the deck's middle is well below the camera.
+      expect(camera.position.y - at.y).toBeGreaterThan(3);
+      sim.dispose();
+    }
   });
 
   it('shakes on a big knock and settles back exactly on the view yaw', async () => {

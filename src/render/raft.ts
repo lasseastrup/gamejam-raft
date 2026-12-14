@@ -12,7 +12,7 @@ import { NET } from '../sim/rules/cargo.ts';
 import { type BuildPiece, IRON_BANDS, PIECES, type PieceName } from '../sim/rules/pieces.ts';
 import { BALLAST, CELL, TILLER } from '../sim/rules/raft.ts';
 import type { Snapshot } from '../sim/sim.ts';
-import { BuildView } from './build.ts';
+import { BuildView, type GhostLook } from './build.ts';
 import { type DeckBounds, RigView, type StationAt } from './rig.ts';
 
 type RaftSnapshot = Snapshot['raft'];
@@ -234,10 +234,10 @@ export class RaftView {
 
   /**
    * Rebuilds the meshes when the raft's pieces change, or a cell looks more battered; with the rest of the snapshot, it
-   * also draws what building shows (render/build.ts).
+   * also draws what building shows (render/build.ts), the ghost as `ghostLook` says.
    */
-  setRaft(raft: RaftSnapshot, world?: Pick<Snapshot, 'ghost' | 'slipway' | 'blocks'>): void {
-    this.extras.set(raft.fittings, world?.ghost ?? null, world?.slipway ?? null, world?.blocks);
+  setRaft(raft: RaftSnapshot, world?: Pick<Snapshot, 'ghost' | 'slipway' | 'blocks'>, ghostLook: GhostLook = 'paws'): void {
+    this.extras.set(raft.fittings, world?.ghost ?? null, world?.slipway ?? null, world?.blocks, ghostLook);
     const key = raft.cells.map((c) => `${c.i},${c.j},${c.kind},${wornStage(c.hp)}`).join(';') + '|' +
       raft.ballast.map((b) => `${b.x},${b.z},${b.kg}`).join(';') + '|' + raft.nets.map((n) => `${n.x},${n.z}`).join(';');
     if (key === this.key) return;

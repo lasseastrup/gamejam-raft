@@ -34,6 +34,15 @@ What the bear earns buys better pieces and boons for the next morning.
   contract board is open from the start and stays open until it is closed or the lever is pulled, and the page holds
   the bear still while it is open, so a player picks first and then builds; a bot builds first, then picks. Use at
   the lever is the launch (`Sim.launch`): the raft goes, the board closes and the clock starts.
+  **The build screen** (M6, 2026-12-14; `src/ui/builder.ts`) spares the walking. It opens when the player closes the
+  board, and from the HUD's Build button until the launch: the camera looks down on the raft in its slip, bow up, and
+  a tray shows the kinds on the pile with how many of each are left. A piece dragged from the tray shows its ghost in
+  the slot under it, green, or red with the reason; let go on green and it is built in, anywhere else and it goes
+  back. A tap on a piece in the tray and then on a slot does the same. A built piece comes off again where the raft
+  stays whole ([§4](#4-the-raft-health-cargo-bay-and-speed-in-one-grid)): tap it and choose Take off, or drag it
+  onto the tray. Done closes the screen. Each build reaches the sim as an input and goes through the same rules as
+  the bear's paws, so a raft built on the screen is the raft the bear would have built; the bear stands still while
+  the screen is open, and building by hand works as before. The bots build by hand.
 - **Stretches** (about 300 m, 1.5 to 2.5 minutes each). There are 5 in a run (M5; the M4 prototype had 3). Each
   is a seeded chain of river segments ([§5](#5-the-river)) with docks to deliver to and driftwood to catch.
 - **Landings** sit between stretches, on a calm pool with a trading post. Here the bear:
@@ -229,6 +238,12 @@ and enough waterline at the sides to stand on them.
   |---|---|---|---|
   | Starter logs (1,613 kg with the bear) | right edge 15.9 → 16.3 cm above the water, +246 kg | 24.2 cm, +86 kg, lists 2.6° away | 13.3 cm, +58 kg, lists 0.8° toward them |
   | Planks only (481 kg) | 2.0 → 9.5 cm, +246 kg | 26.9 cm, lists 9.7° (the far side awash) | 2.5 cm: awash planks do lift |
+- **Taking off** (the build screen, M6). At the post office, until the launch, a built piece can come off again
+  and go back onto the pile with the HP it had, where the raft stays whole: every cell left still joined to the
+  tiller's cell, the tiller on a stern edge, and at least 4 cells. A top piece or a bumper comes off as it is; a
+  cell only once what is fitted to it is off. The tiller never comes off: when its cell does, the oar moves to the
+  cell ahead, which must be there with nothing on its deck. Nothing comes off from under the bear or a package, a
+  net holding a package stays, and the pile takes back no more than its 13. Off the screen, the bear only builds.
 - **Lift and load.** The hull's displacement minus what is aboard sets how high the raft floats (the physics
   above). With little to spare the deck rides awash and waves wash over it and soak the cargo (M3a). With more aboard
   than everything could hold up fully under, the raft sinks.
@@ -701,6 +716,12 @@ first (Play, the river's number, which is the seed, with a dice to roll another,
 Settings); a run ends on a card with Go again (a new river unless the number was chosen or the river is the day's)
 and Title.
 
+**The build screen** ([§2](#2-a-run)) works with every input too. Touch and mouse drag from the tray and press on the
+raft. Keyboard and gamepad: left and right pick a tray item, Enter, A or Grab picks it up, the arrows or the stick
+move its ghost from slot to slot, Enter or A builds it in, Esc or B puts it back (and with nothing in hand closes the
+screen); Take off in the tray marks built pieces the same way. Start and the pause button pause. At the post office
+B, or a gamepad's View button, opens it, unless the player bound them to an action.
+
 ## 9. Camera
 
 A river camera sits behind and above the raft (`src/render/camera.ts`; its yaw is the sim's, `src/sim/rules/view.ts`):
@@ -724,9 +745,11 @@ A river camera sits behind and above the raft (`src/render/camera.ts`; its yaw i
   away, 52° up. At a landing it leans toward the post. In the slip it frames the bear at work: it sits 60 % of the
   way from the raft to the bear and pulls back 0.7 m for every metre between them, so a bear fetching from the far
   end of the pile, 8 m or more from the raft, stays in the picture with the raft (its middle no lower than 83 % of
-  the way down a landscape screen). Near a dock, from 45 m before it to 15 m past: up to 20 % wider,
-  and sliding toward the basket so the throw is in view. When the bear is more than 4 m from the raft (overboard,
-  ashore) it leans toward the bear and widens.
+  the way down a landscape screen). The build screen's view looks down on the raft from 64° up, bow up the screen,
+  and fits the raft and a cell and a half round it into the part of the screen its tray and head leave clear,
+  easing over about a second as the raft grows or shrinks. Near a dock, from 45 m before it to 15 m past: up to 20 %
+  wider, and sliding toward the basket so the throw is in view. When the bear is more than 4 m from the raft
+  (overboard, ashore) it leans toward the bear and widens.
 - **Shake.** Big hits shake it: each hit adds trauma by its speed (none below 0.8 m/s, full at 4 m/s), a cell broken
   off adds a little, trauma fades in about half a second, and the shake goes as its square, so small knocks barely
   stir it. A big knock first holds the picture for a moment (60 to 120 ms by its size; the hit-stop, ARCHITECTURE

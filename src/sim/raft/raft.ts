@@ -13,7 +13,7 @@ import { type BuildPiece, FITTINGS, isFloatPiece, massOf, type Part, type PieceN
 import { BALLAST, BODY, CELL, DAMAGE, TILLER } from '../rules/raft.ts';
 import { MAST } from '../rules/rig.ts';
 import { breakUp } from './breakup.ts';
-import { check, findSlot, type Fixture, poseOf, type RaftPlan, type Side, type Slot, slotAt, type SlotRef } from './build.ts';
+import { check, checkTakeOff, findSlot, type Fixture, poseOf, type RaftPlan, type Side, type Slot, slotAt, type SlotRef } from './build.ts';
 import type { SlotCollider } from './damage.ts';
 import { buildHull, cellAt, cellBox, cellMass, type Hull, type HullFrame } from './hull.ts';
 import { Tiller } from './tiller.ts';
@@ -417,6 +417,43 @@ export class Raft {
   }
 
   /**
+   * Takes `piece` off `ref` if it may come off (raft/build.ts checkTakeOff): a fitting off its cell or side, or a bare
+   * cell out of the hull, the oar coming forward a cell if it stood on that one. The grid keeps its window, as when
+   * cells break off, and the hull, the water's columns, the colliders, the mass and the inertia follow; the raft keeps
+   * its pose and its motion. Whatever stands or is held on the cell is the caller's to see to first. Returns the HP the
+   * piece had, or null, changing nothing, if it may not come off.
+   */
+  takeOff(piece: BuildPiece, ref: SlotRef): number | null {
+    const { reason, tiller } = checkTakeOff(this.plan(), piece, ref);
+    if (reason) return null;
+    if (!isFloatPiece(piece)) {
+      const f = this.fittings.find((x) => x.kind === piece && x.i === ref.i && x.j === ref.j && x.side === ref.side);
+      if (!f) return null;
+      this.remove(f);
+      return f.hp;
+    }
+    const s = this.slot(ref.i, ref.j);
+    const hp = this.hp[s];
+    const v = this.body.linvel(), w = this.body.angvel(), com = this.body.worldCom();
+    this.world.removeCollider(this.cellCollider[s]!, false);
+    this.cellCollider[s] = null;
+    this.pieces[s] = null;
+    this.hp[s] = 0;
+    this.reshape();
+    if (tiller) {
+      // The bear sets the oar up again on the stern edge of the cell ahead.
+      this.tiller = new Tiller(this.hull, poseOf(this, { i: tiller.i, j: tiller.j, side: 'stern' }));
+      this.world.removeCollider(this.post, false);
+      this.post = this.addPost();
+    }
+    this.mass = this.weigh();
+    this.body.recomputeMassPropertiesFromColliders();
+    this.keepMotion(v, w, com);
+    this.listContacts();
+    return hp;
+  }
+
+  /**
    * A knock on `collider`, a bumper's, cost its tyre `hp`; at 0 HP the tyre is gone. Returns the bumper if it went,
    * else null.
    */
@@ -460,6 +497,13 @@ export class Raft {
   nettedOn(s: number): number[] {
     const out: number[] = [];
     for (const [id, p] of this.stowed) if (p.slot === s && p.net) out.push(id);
+    return out;
+  }
+
+  /** The packages held on slot `s`'s cell, under a net or by their grip alone. */
+  heldOn(s: number): number[] {
+    const out: number[] = [];
+    for (const [id, p] of this.stowed) if (p.slot === s) out.push(id);
     return out;
   }
 

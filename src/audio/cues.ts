@@ -239,6 +239,11 @@ export class Cues {
       case 'take':
         this.play('grab', this.at(rx, rz, { gain: 0.6 }));
         return false;
+      case 'unbuild':
+        // A piece prised off the raft on the build screen (it goes onto the pile).
+        this.play('creak', this.at(rx, rz, { gain: 0.5, rate: 1.35 }));
+        this.play('grab', this.at(rx, rz, { gain: 0.55, delay: 0.07 }));
+        return false;
       case 'end':
         if (!this.musicStings(e.outcome as Outcome)) this.play(e.outcome === 'finished' ? 'ui.fanfare' : 'ui.sad', { bus: 'effects', gain: 0.8, exact: true });
         return false;

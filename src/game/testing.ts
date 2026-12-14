@@ -5,13 +5,15 @@ import type { ViewMetrics } from '../render/view.ts';
 import { BOTS } from '../sim/bots/index.ts';
 import { ticksFor } from '../sim/core/time.ts';
 import type { EncountersObservation } from '../sim/encounters/encounters.ts';
-import type { InputFrame } from '../sim/input.ts';
+import { type BuildAction, buildOf, type InputFrame } from '../sim/input.ts';
+import type { RaftPlan } from '../sim/raft/build.ts';
 import type { BearObservation, CargoObservation, RaftObservation } from '../sim/observe.ts';
 import type { PostSnapshot } from '../sim/post/post.ts';
 import type { RunSummary } from '../sim/post/stamps.ts';
 import { type Replay, replayIn, SIM_VERSION } from '../sim/replay.ts';
 import { isWeatherName, WEATHER_NAMES } from '../sim/rules/weather.ts';
 import { DEFAULT_SCENARIO, SCENARIOS } from '../sim/scenarios/index.ts';
+import type { BuildVerdict } from '../sim/sim.ts';
 import type { WeatherSnapshot } from '../sim/weather/weather.ts';
 import { capturedErrors, capturedWarnings } from './errors.ts';
 import type { Game } from './game.ts';
@@ -67,6 +69,14 @@ export interface GameApi {
   hold(input: Partial<InputFrame>, ticks: number): void;
   /** A pick on the open board (sim/input.ts CHOICE: CONTRACT + i, SHOP + i, BOON + i, DONE), sent with the next tick. */
   choose(code: number): void;
+  /**
+   * What would come of a build from the build screen now (sim/input.ts BuildAction: place a pile piece at a slot, or
+   * take one off), without making it: the slot, posed in the raft's frame, and why not (null: it would go through).
+   * To make it, step with it: step(1, { build }).
+   */
+  buildCheck(action: BuildAction): BuildVerdict;
+  /** The raft as the building rules see it (cells, fittings, tiller, on its lattice), to find slots for buildCheck. */
+  buildPlan(): RaftPlan;
   reset(options?: { seed?: number; scenario?: string; bot?: string | null; unlocks?: string[] }): Promise<GameState>;
   /**
    * Restarts the river (the same seed and scenario) with fixed weather by name (rules/weather.ts WEATHER_PRESETS:
@@ -103,7 +113,10 @@ declare global {
 function frameOf(input: Partial<InputFrame> | undefined): InputFrame | undefined {
   if (!input) return undefined;
   const frame: InputFrame = { mx: input.mx ?? 0, my: input.my ?? 0, buttons: input.buttons ?? 0, aim: input.aim ?? 0 };
-  return input.choice ? { ...frame, choice: input.choice } : frame;
+  if (input.choice) frame.choice = input.choice;
+  const build = buildOf(input);
+  if (build) frame.build = build;
+  return frame;
 }
 
 export function installTestApi(game: Game, restartSeed: () => number, ready: Promise<void>): GameApi {
@@ -177,6 +190,12 @@ export function installTestApi(game: Game, restartSeed: () => number, ready: Pro
     choose(code) {
       game.choose(code);
     },
+    buildCheck(action) {
+      const build = buildOf({ build: action });
+      if (!build) throw new Error('not a build: { op: "place" | "take", piece, i, j, side } (sim/input.ts BuildAction)');
+      return sim().buildCheck(build);
+    },
+    buildPlan: () => sim().buildPlan(),
     async reset(options = {}) {
       const s = game.sim;
       await game.reset({

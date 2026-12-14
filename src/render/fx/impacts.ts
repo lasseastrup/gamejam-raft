@@ -153,6 +153,8 @@ export class Impacts {
       const hp = now.get(key);
       const lost = hp === undefined ? 1 : c.hp - hp;
       if (!(lost > 0)) continue;
+      // A cell gone while the slip holds the raft was taken off on the build screen (ui/builder.ts), not broken.
+      if (hp === undefined && next.slipway?.held) continue;
       let n = 0;
       if (hp === undefined) {
         n = I.broken;

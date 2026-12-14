@@ -12,6 +12,12 @@ export const BUILD = {
   aim: 0.8,
   /** m a slot's middle may lie behind the bear and still count, so the cell under its feet does. */
   behind: 0.3,
+  /**
+   * m: the build screen (InputFrame.build) builds no cell round the bear, nor takes one from under its feet. Feet this
+   * far below the deck's top are in the water or hanging from its edge, and no cell goes within the bear's radius of
+   * them; feet higher on a cell stand on it.
+   */
+  belowDeck: 0.05,
 } as const;
 
 /** The dev ghost (?ghost=log): looked for from the right edge of the raft's bow row, this far in, facing right. */

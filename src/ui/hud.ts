@@ -65,6 +65,8 @@ export interface HudActions {
   title(): void;
   pause(): void;
   mute(): void;
+  /** The build screen, at the post office (src/ui/builder.ts). */
+  build(): void;
 }
 
 /** What the app knows about a run that ended: whether it set a record, and how it stands on the day's river. */
@@ -81,7 +83,7 @@ const noop = () => {};
 
 export class Hud {
   readonly root: HTMLDivElement;
-  actions: HudActions = { resume: noop, settings: noop, restart: noop, again: noop, title: noop, pause: noop, mute: noop };
+  actions: HudActions = { resume: noop, settings: noop, restart: noop, again: noop, title: noop, pause: noop, mute: noop, build: noop };
   /** Set by the app: the cards open as menu screens. */
   nav: MenuNav | null = null;
   /** The key or button bound to an action, as a keycap for the hints ('' on touch). */
@@ -112,6 +114,9 @@ export class Hud {
   /** What the encounters did: a crate's coins, a toll, an otter's fare, a theft, the race. */
   private readonly toasts = new Toasts();
   private readonly muteButton: HTMLButtonElement;
+  /** Opens the build screen, while the post office's slip holds the raft (setBuild). */
+  private readonly buildButton: HTMLButtonElement;
+  private buildKey = '';
   private readonly pauseLine: HTMLParagraphElement;
   private readonly endCard: HTMLDivElement;
   private readonly debugPanel: HTMLPreElement | null;
@@ -157,9 +162,13 @@ export class Hud {
     this.muteButton.dataset.sound = 'toggle';
     const pause = iconButton('hud-btn hud-pause', ICONS.pause, 'Pause', () => this.actions.pause());
     buttons.append(this.muteButton, pause);
+    this.buildButton = textButton('btn primary small hud-build', ICONS.hammer, 'Build', () => this.actions.build());
+    this.buildButton.setAttribute('aria-label', 'Build the raft');
+    this.buildButton.dataset.sound = 'start';
+    this.buildButton.hidden = true;
     this.debugPanel = debug ? document.createElement('pre') : null;
     if (this.debugPanel) this.debugPanel.className = 'hud-debug';
-    this.root.append(this.strip, this.label, this.hint, this.toasts.root, buttons);
+    this.root.append(this.strip, this.label, this.hint, this.toasts.root, buttons, this.buildButton);
     if (this.debugPanel) this.root.append(this.debugPanel);
 
     // The pause card.
@@ -399,6 +408,18 @@ export class Hud {
     this.pauseScreen.root.hidden = !show;
     if (show) this.nav?.open(this.pauseScreen);
     else this.nav?.close(this.pauseScreen);
+  }
+
+  /**
+   * Shows the Build button (the build screen, at the post office) or hides it; `key` is what opens it from the keys or
+   * the pad, as a keycap ('' for none).
+   */
+  setBuild(show: boolean, key: string): void {
+    if (this.buildButton.hidden === show) this.buildButton.hidden = !show;
+    if (show && key !== this.buildKey) {
+      this.buildKey = key;
+      this.buildButton.innerHTML = `${ICONS.hammer}<span>Build</span>${key}`;
+    }
   }
 
   setMuted(muted: boolean): void {

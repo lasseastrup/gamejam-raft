@@ -3,7 +3,7 @@
 import { decode, encode, type InputFrame, NEUTRAL } from './input.ts';
 
 /** Bump when a change to the simulation makes old replays play out differently on purpose. */
-export const SIM_VERSION = 29;
+export const SIM_VERSION = 30;
 
 export interface Replay {
   format: 'rapid-post-replay';
@@ -15,7 +15,10 @@ export interface Replay {
   unlocks?: string[];
   /** The fixed weather the run had (SimOptions.weather); absent for the seed's own. */
   weather?: string;
-  /** Runs of identical input: [count, mx, my, buttons, aim] (and the choice, on a tick with one), sticks in -127..127. */
+  /**
+   * Runs of identical input: [count, mx, my, buttons, aim], sticks in -127..127, and on a tick with a choice or a build
+   * the choice, then on a tick with a build its five numbers (input.ts encode).
+   */
   inputs: number[][];
   /** The state hash every 50 ticks, to find where a replay goes its own way. */
   hashes?: string[];

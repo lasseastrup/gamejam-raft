@@ -2,7 +2,7 @@
 // the sim's view yaw, exactly, so "up the screen" means the same thing to the stick and the eye; how far back, how
 // high and how far ahead it is, its smoothing and its shake are the renderer's own. They run on the sim's clock (the
 // snapshots' ticks), so a paused game holds the camera still and a stepped playtest takes the same picture every time.
-import { MathUtils, PerspectiveCamera, Vector3, Vector4 } from 'three';
+import { MathUtils, PerspectiveCamera, Quaternion, Vector3, Vector4 } from 'three';
 import type { EventLog, SimEvent } from '../sim/core/events.ts';
 import { DT } from '../sim/core/time.ts';
 import { emptySample, type RiverField } from '../sim/river/field.ts';
@@ -66,9 +66,26 @@ export const RIVER_CAMERA = {
    * under it) goes see-through within `radius` m of the line to the bear's middle, `middle` m above the water.
    */
   sight: { middle: 0.9, radius: 2.2 },
+  /**
+   * The post office's build screen (src/ui/builder.ts, CameraRig.bench): `pitch` degrees over the raft and turned so
+   * its bow is up the screen, so the arrows move a piece the way they point; as near as fits the box the screen asks
+   * for (the raft and the cells round it) into the part of the screen its tray and head leave clear, `margin` m to
+   * spare round it, `near` to `far` m away.
+   */
+  bench: { pitch: 64, margin: 0.35, near: 5, far: 40 },
   /** rad/s, the springs' natural frequencies: how quickly each part settles (critically damped, no overshoot). */
-  smooth: { focus: 4, frame: 1.5, speed: 1, build: 1.2, lateral: 1.5 },
+  smooth: { focus: 4, frame: 1.5, speed: 1, build: 1.2, lateral: 1.5, bench: 3 },
 } as const;
+
+/**
+ * What the build screen asks the camera to frame (CameraRig.bench): a box on the raft's deck, in the raft's frame (m,
+ * x to the right, z astern), and the part of the canvas left clear for it (fractions of its width and height from its
+ * top left corner).
+ */
+export interface Bench {
+  box: { x0: number; x1: number; z0: number; z1: number };
+  rect: { left: number; top: number; right: number; bottom: number };
+}
 
 /**
  * Shake: a trauma model (big knocks add trauma, it decays; the shake goes as its square, so small knocks barely
@@ -108,6 +125,9 @@ function settle(s: Spring, goal: number): number {
 }
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+const UP = new Vector3(0, 1, 0);
+/** m above the deck the bench keeps in the picture too: a lantern's top, the bear's knees. */
+const BENCH_HEIGHT = 0.6;
 /** 0 at a, 1 at b (either way round), smoothly. */
 function ramp(a: number, b: number, x: number): number {
   const t = clamp01((x - a) / (b - a));
@@ -145,6 +165,26 @@ export class CameraRig {
   fadeDistance = 0;
   /** The bear's middle in the camera's view space (xyz) and the see-through radius round the line to it (w, m; 0: off). */
   readonly sight = new Vector4();
+  /**
+   * The build screen is open: the river framing gives way to one from steeply above the raft, its bow up the screen,
+   * fitting this box into this part of the screen (null: the river framing). The view eases between the two.
+   */
+  bench: Bench | null = null;
+  /** The last bench asked for, kept while the view eases back from it; and how far the view is into it (0 to 1). */
+  private benchLast: Bench | null = null;
+  private readonly benchK: Spring = { x: 0, v: 0 };
+  private readonly raftP = new Vector3();
+  private readonly raftQ = new Quaternion();
+  private readonly raftQ2 = new Quaternion();
+  private readonly look = new Vector3();
+  private readonly benchEye = new Vector3();
+  private readonly benchLook = new Vector3();
+  private readonly v1 = new Vector3();
+  private readonly v3 = new Vector3();
+  private readonly bow = new Vector3();
+  private readonly benchDir = new Vector3();
+  private readonly benchRight = new Vector3();
+  private readonly benchUp = new Vector3();
   private readonly focusVel = new Vector3();
   private readonly goal = new Vector3();
   private readonly anchor = new Vector3();
@@ -206,6 +246,10 @@ export class CameraRig {
       this.lastHit = null;
     }
     this.clock = clock;
+    // The raft's pose as drawn: the bench frames its deck.
+    const a = MathUtils.clamp(alpha, 0, 1), pa = prev.raft.p, pb = next.raft.p;
+    this.raftP.set(pa[0] + (pb[0] - pa[0]) * a, pa[1] + (pb[1] - pa[1]) * a, pa[2] + (pb[2] - pa[2]) * a);
+    this.raftQ.fromArray(prev.raft.q).slerp(this.raftQ2.fromArray(next.raft.q), a);
     if (this.mode === 'follow') this.follow(target, viewYaw, aspect, prev, next, dt, cut);
     else this.fixed(target, viewYaw, aspect, dt, cut);
     if (this.mode === 'follow') {
@@ -335,10 +379,80 @@ export class CameraRig {
     const camera = this.camera;
     camera.position.set(cx, cy + Math.max(0, up), cz);
     camera.up.set(0, 1, 0);
-    camera.lookAt(ox + fx * L, F.y, oz + fz * L);
+    this.look.set(ox + fx * L, F.y, oz + fz * L);
+    // The build screen: eased into its framing over the raft, and back out once it closes.
+    if (this.bench) this.benchLast = this.bench;
+    const wBench = move(this.benchK, this.bench ? 1 : 0, C.smooth.bench);
+    if (this.benchLast && wBench > 1e-3) {
+      this.benchPose(this.benchLast, fov, aspect, this.benchEye, this.benchLook);
+      camera.position.lerp(this.benchEye, wBench);
+      this.look.lerp(this.benchLook, wBench);
+    }
+    camera.lookAt(this.look);
     this.fadeDistance = camera.position.distanceTo(target);
     this.lens(fov, aspect);
-    this.shake(dt);
+    // A shake would throw the piece being placed off the slot under the pointer.
+    if (wBench < 0.5) this.shake(dt);
+  }
+
+  /**
+   * Where the bench puts the camera and what it looks at: `pitch` over the middle of the box, the raft's bow up the
+   * screen, moved sideways in its own plane (looking the same way) so the box's middle shows in the middle of the clear
+   * part of the screen, and as near as lets the box's corners (on the deck, and a lantern's height above it) fill that
+   * part one way or the other. The perspective makes the near end loom larger, so the distance is found by measuring.
+   */
+  private benchPose(bench: Bench, fov: number, aspect: number, eye: Vector3, look: Vector3): void {
+    const B = RIVER_CAMERA.bench;
+    const { box, rect } = bench;
+    const mid = this.v1.set((box.x0 + box.x1) / 2, 0, (box.z0 + box.z1) / 2).applyQuaternion(this.raftQ).add(this.raftP);
+    const bow = this.bow.set(0, 0, -1).applyQuaternion(this.raftQ);
+    bow.y = 0;
+    if (bow.lengthSq() < 1e-6) bow.set(0, 0, -1);
+    bow.normalize();
+    const e = MathUtils.degToRad(B.pitch), t = Math.tan(MathUtils.degToRad(fov / 2));
+    const fw = Math.max(0.1, rect.right - rect.left), fh = Math.max(0.1, rect.bottom - rect.top);
+    const nx = rect.left + rect.right - 1, ny = 1 - (rect.top + rect.bottom);
+    const x0 = box.x0 - B.margin, x1 = box.x1 + B.margin, z0 = box.z0 - B.margin, z1 = box.z1 + B.margin;
+    // A first guess from the box's size: its width across the bow, its length along it foreshortened by the pitch.
+    let D = MathUtils.clamp(Math.max(((z1 - z0) / 2) * Math.sin(e) / (fh * t), (x1 - x0) / 2 / (fw * t * aspect)), B.near, B.far);
+    for (let k = 0; k < 4; k++) {
+      this.benchAt(mid, bow, e, D, t, aspect, nx, ny, eye, look);
+      // The share of the clear part the worst corner takes (1: on its edge). Things look smaller in proportion to
+      // their distance, so scaling the distance by it brings that corner to the edge.
+      let worst = 0;
+      for (const x of [x0, x1]) {
+        for (const z of [z0, z1]) {
+          for (const y of [0, BENCH_HEIGHT]) {
+            const v = this.v3.set(x, y, z).applyQuaternion(this.raftQ).add(this.raftP).sub(eye);
+            const depth = v.dot(this.benchDir);
+            if (depth < 0.1) {
+              worst = 2;
+              continue;
+            }
+            const sx = v.dot(this.benchRight) / (depth * t * aspect), sy = v.dot(this.benchUp) / (depth * t);
+            worst = Math.max(worst, Math.abs(sx - nx) / fw, Math.abs(sy - ny) / fh);
+          }
+        }
+      }
+      const next = MathUtils.clamp(D * worst, B.near, B.far);
+      if (Math.abs(next - D) < 0.01 * D) break;
+      D = next;
+    }
+    this.benchAt(mid, bow, e, D, t, aspect, nx, ny, eye, look);
+  }
+
+  /** The bench's eye and look point at distance D from the box's middle, and the camera's axes there. */
+  private benchAt(mid: Vector3, bow: Vector3, e: number, D: number, t: number, aspect: number, nx: number, ny: number, eye: Vector3, look: Vector3): void {
+    eye.copy(bow).multiplyScalar(-D * Math.cos(e)).add(mid);
+    eye.y += D * Math.sin(e);
+    const dir = this.benchDir.copy(mid).sub(eye).normalize();
+    const right = this.benchRight.crossVectors(dir, UP).normalize();
+    const up = this.benchUp.crossVectors(right, dir).normalize();
+    // Moving the eye and the look point together by s along the camera's right moves what it sees by -s: this puts
+    // the box's middle at (nx, ny) on the screen.
+    const sx = -nx * D * t * aspect, sy = -ny * D * t;
+    eye.addScaledVector(right, sx).addScaledVector(up, sy);
+    look.copy(mid).addScaledVector(right, sx).addScaledVector(up, sy);
   }
 
   /**
