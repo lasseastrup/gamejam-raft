@@ -16,6 +16,13 @@ const EDGE_PUSH = 0.16;
 const HEAVE_PUSH = 0.35;
 /** m between the points along the raft's edges that push. */
 const EDGE_SPACING = 0.8;
+/**
+ * The white an edge or the oar churns into the water: per second, per m/s past a threshold of speed through the
+ * water. Gentle on purpose: a raft rowed or swept hard leaves a lacy trail that fades, and the ripple simulation caps
+ * what its sources make (ripples.ts), so even an oar swept back and forth in one place never piles up a white lump.
+ */
+const EDGE_FOAM = { from: 0.6, rate: 0.25, heaveFrom: 0.3, heave: 0.35 };
+const BLADE_FOAM = { from: 1, rate: 0.3, radius: 0.3 };
 const HALF_CELL = CELL.size / 2;
 
 type Body = { p: [number, number, number]; q: [number, number, number, number] };
@@ -95,19 +102,26 @@ export class Wakes {
       this.body(river, bodyOf(before, this.oa), bodyOf(otter, this.ob), alpha, 0.35, near, 0.1);
     }
 
-    // The oar's blade: it stirs where it moves through the water.
+    // The oar's blade: it stirs where it moves through the water. Its speed is over the frame's game time, so a frame
+    // after a jump (`dt` 0: a paused game stepped, a tool's leap) stirs nothing rather than a stroke of many metres.
     if (blade) {
       river.sample(blade.x, blade.z, s, s.segment);
       if (this.hasBlade && dt > 0 && s.inChannel && blade.y < s.surfaceY + 0.15 && near(blade.x, blade.z)) {
         const vx = (blade.x - this.lastBlade.x) / dt - s.flowX, vz = (blade.z - this.lastBlade.z) / dt - s.flowZ;
         const speed = Math.hypot(vx, vz);
         if (speed > 0.15) {
-          // Water piles up in front of the blade and hollows behind it.
+          // Water piles up in front of the blade and hollows behind it, where a hard stroke churns a little white in:
+          // laid frame after frame as the blade moves, a thin swirl along the stroke.
           const ux = vx / speed, uz = vz / speed;
           const ahead = this.next();
-          Object.assign(ahead, { x: blade.x + ux * 0.25, z: blade.z + uz * 0.25, radius: 0.45, rate: 0.5 * speed, foam: Math.max(0, speed - 0.6) * 0.8 });
+          Object.assign(ahead, { x: blade.x + ux * 0.25, z: blade.z + uz * 0.25, radius: 0.45, rate: 0.5 * speed, foam: 0 });
           const behind = this.next();
           Object.assign(behind, { x: blade.x - ux * 0.25, z: blade.z - uz * 0.25, radius: 0.45, rate: -0.5 * speed, foam: 0 });
+          const churn = Math.max(0, speed - BLADE_FOAM.from) * BLADE_FOAM.rate;
+          if (churn > 0) {
+            const swirl = this.next();
+            Object.assign(swirl, { x: blade.x - ux * 0.35, z: blade.z - uz * 0.35, radius: BLADE_FOAM.radius, rate: 0, foam: churn });
+          }
         }
       }
       this.lastBlade.copy(blade);
@@ -157,7 +171,7 @@ export class Wakes {
     src.z = z + n.z * 0.15;
     src.radius = 0.9;
     src.rate = EDGE_PUSH * vn - HEAVE_PUSH * vy;
-    src.foam = Math.max(0, Math.abs(vn) - 0.5) * 0.6 + Math.max(0, -vy - 0.25) * 0.8;
+    src.foam = Math.max(0, Math.abs(vn) - EDGE_FOAM.from) * EDGE_FOAM.rate + Math.max(0, -vy - EDGE_FOAM.heaveFrom) * EDGE_FOAM.heave;
   }
 
   /** A small floating body: its whole footprint pushes by its speed through the water and its bobbing. */

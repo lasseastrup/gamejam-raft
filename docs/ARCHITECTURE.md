@@ -653,8 +653,9 @@ What M1 settled (the water lab; [LOOK.md](LOOK.md) has the techniques and number
   `?daily` start a run on it (`?daily` skips the title but is the player's own run, unlocks and all), and Go again
   keeps it. Any run of the player's on today's seed (or yesterday's, for a run that went on past midnight: `dayOf`)
   counts toward that day's best (`SaveStore.recordDaily`), which the title's button and the end card show.
-- **The sky's hour** follows the run's clock (`Snapshot.post.hour`, in five-minute steps, since each new hour
-  re-bakes the light), unless `?time=` or `window.__game.setTime` set it.
+- **The sky's hour** follows the run's clock (`Snapshot.post.hour`), unless `?time=` or `window.__game.setTime` set
+  it. The sun, its light and its shadows move every frame (`Sky.moveSun`); the reflections and the environment re-bake
+  in five-minute steps (`Sky.setTime`), since each bake costs a few milliseconds and about 55 draw calls.
 - **Audio** (`src/audio/`). One `AudioContext`, made on the first touch, click or key (and resumed after the phone
   takes it away), through a compressor; four buses (water, effects, menus, music) with the player's volumes (each the
   square of its slider), the water, effects and music ducked by the scene (quiet on the title but for the music, under

@@ -371,6 +371,9 @@ void main() {
   }
   // Even the whitest water keeps some darker lanes: coverage stops short of a sheet.
   float amount = clamp(max(max(field.w * uFoamAmount, shoreFoam), max(wakeFoam, max(crestFoam, whirlFoam) * uFoamAmount)), 0.0, 0.88);
+  // How churned the river itself is, for the milky, bubbly body below. The raft's own wake is left out: a drifting
+  // raft carries its foam along with it, and a milky body under that foam read as a pale cloud round it.
+  float churn = clamp(max(max(field.w * uFoamAmount, shoreFoam), max(crestFoam, whirlFoam) * uFoamAmount), 0.0, 0.88);
 
   // Caustics on whatever is seen under the water: the sun focused by the ripples, strongest a little under the
   // surface and fading with depth, gone in shadow and under foam.
@@ -383,20 +386,20 @@ void main() {
       web = min(c1, c2) * 4.0;
     }
     float reach = smoothstep(0.02, 0.35, depthBelow) * exp(-depthBelow * 0.45);
-    float lit = sunShadowAt(B, seen.a) * smoothstep(0.0, 0.25, uSunDir.y) * (1.0 - amount);
+    float lit = sunShadowAt(B, seen.a) * smoothstep(0.0, 0.25, uSunDir.y) * (1.0 - churn);
     caustic = (web - 0.55) * reach * lit * uCaustic;
   }
 
   // Beer–Lambert: light from what is seen loses colour over its path through the water (and on its way down to it),
   // and the water's own colour, scattered back from the body, takes its place. Churned water is full of bubbles:
   // milkier and less clear.
-  vec3 absorb = uAbsorb * (1.0 + amount * 1.5);
+  vec3 absorb = uAbsorb * (1.0 + churn * 1.5);
   vec3 T = exp(-absorb * path);
   vec3 Tdown = exp(-absorb * depthBelow * uDown);
-  vec3 body = uScatter * (1.0 + amount * 5.0);
+  vec3 body = uScatter * (1.0 + churn * 5.0);
   vec3 refracted = seen.rgb * max(1.0 + caustic, 0.0) * T * Tdown + body * inLight * (1.0 - T);
   // A lantern's warm pool: the silt and bubbles in the water near it scatter its own colour back.
-  refracted += lampIn * LAMP_POOL * (1.0 + amount * 3.0) / PI;
+  refracted += lampIn * LAMP_POOL * (1.0 + churn * 3.0) / PI;
 
   // Light through the thin crests of the waves when the sun is behind them.
   float back = pow(max(dot(V, -uSunDir) * 0.5 + 0.5, 0.0), 3.0);
@@ -424,8 +427,6 @@ void main() {
   float FH = 0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
   vec3 glint = uSunLight * shadowHere * D * FH * NdotL / max(4.0 * NdotL * NdotV, 0.05) * smoothstep(0.0, 0.08, NdotL) * uGlint;
 
-  vec3 col = mix(refracted, reflection, F) + (glint + lampGlint) * (1.0 - amount);
-
   // Foam: its lace slides with the flow, stretched along it into streaks. The amount is the share of the water it
   // covers: thin foam is a broken web, thicker foam a net with holes, thick foam a sheet with dark holes left.
   float foam = 0.0;
@@ -452,6 +453,8 @@ void main() {
     float texels = length(fwidth(p)) / tile * 256.0;
     foam = mix(sharp, cover * 0.75, smoothstep(3.0, 12.0, texels));
   }
+  // The sun's glitter goes out under the foam's threads and in churned water, not in a smooth patch round the raft.
+  vec3 col = mix(refracted, reflection, F) + (glint + lampGlint) * (1.0 - max(churn, foam));
   vec3 foamN = normalize(N + vec3(0.0, 1.5, 0.0));
   vec3 foamCol = uFoamAlbedo * (uSunLight * max(dot(foamN, uSunDir), 0.0) * shadowHere + uSkyLight * 1.15 + lampIn) / PI;
   col = mix(col, foamCol, foam);

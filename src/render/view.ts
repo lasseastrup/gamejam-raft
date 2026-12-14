@@ -214,6 +214,11 @@ export class View {
     this.sky.setTime(hours);
   }
 
+  /** Moves the sun and its light without re-baking the sky (src/render/sky.ts): for every frame between bakes. */
+  moveSun(hours: number): void {
+    this.sky.moveSun(hours);
+  }
+
   /** Changes one look number live (src/render/look.ts) and returns the new value. */
   tune(key: string, value: number): number {
     if (!isLookKey(key)) throw new Error(`unknown look key "${key}" (known: ${Object.keys(LOOK).join(', ')})`);
@@ -307,9 +312,11 @@ export class View {
     this.encounters.set(prev, next, a, dt, time, this.rig.camera.position);
     // The wakes step on game time, so a paused game holds them still and a sped-up one runs them faster.
     const gameDt = MathUtils.clamp(time - this.lastTime, 0, 0.1);
+    // A frame after a jump of game time (a paused game stepped many ticks at once) gives the oar's blade no speed.
+    const bladeDt = time - this.lastTime > 0.1 ? 0 : gameDt;
     this.lastTime = time;
     if (this.water && this.river) {
-      const sources = this.wakes.collect(this.river, prev, next, a, this.p.x, this.p.z, this.raft.bladeWorld(this.blade), gameDt);
+      const sources = this.wakes.collect(this.river, prev, next, a, this.p.x, this.p.z, this.raft.bladeWorld(this.blade), bladeDt);
       this.water.stepRipples(this.renderer, this.p.x, this.p.z, surface, gameDt, sources, this.weather.rainNow);
     }
     const eye = this.rig.camera.position;

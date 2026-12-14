@@ -71,6 +71,7 @@ function page(): { game: Game; rates: number[] } {
     ticked() {},
     resize() {},
     setTime() {},
+    moveSun() {},
     render(_p: unknown, _n: unknown, _a: number, _dt: number, _t: number, rate = 1) {
       rates.push(rate);
     },

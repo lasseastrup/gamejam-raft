@@ -64,18 +64,21 @@ function softenNormals(g: BufferGeometry, centre: Vector3, amount: number): void
   }
 }
 
-/** A conifer 1 m tall at scale 1, its base at the origin: a bare trunk and five drooping, ragged tiers. */
-function pineGeometry(rng: Rng): BufferGeometry {
+/**
+ * A conifer 1 m tall at scale 1, its base at the origin: a bare trunk and five drooping, ragged tiers of ten spokes
+ * (62 triangles), or, lean, four of eight (40).
+ */
+function pineGeometry(rng: Rng, lean = false): BufferGeometry {
   const bark = new Color(0.16, 0.11, 0.08);
-  const trunk = paint(new CylinderGeometry(0.022, 0.04, 0.36, 6, 1, true).translate(0, 0.18, 0), (p, _n, c) => {
+  const trunk = paint(new CylinderGeometry(0.022, 0.04, 0.36, lean ? 4 : 6, 1, true).translate(0, 0.18, 0), (p, _n, c) => {
     c.copy(bark).multiplyScalar(0.7 + p.y);
   });
   const tiers: BufferGeometry[] = [];
-  const count = 5;
+  const count = lean ? 4 : 5, spokes = lean ? 8 : 10;
   for (let t = 0; t < count; t++) {
     const f = t / (count - 1);
     const r = 0.27 - f * 0.17, h = 0.36 - f * 0.12, y = 0.2 + f * 0.62;
-    const g = new ConeGeometry(r, h, 10, 1, true);
+    const g = new ConeGeometry(r, h, spokes, 1, true);
     const pos = g.getAttribute('position');
     const twist = rng.range(0, Math.PI);
     for (let i = 0; i < pos.count; i++) {
@@ -83,8 +86,8 @@ function pineGeometry(rng: Rng): BufferGeometry {
       const a = Math.atan2(z, x) + twist;
       // The rim droops and is ragged: every other spoke longer, and lower.
       const rim = smooth(0, -h / 2, py);
-      const k = 1 + rim * (0.16 * Math.sin(a * 5) + rng.range(-0.08, 0.08));
-      pos.setXYZ(i, x * k, py - rim * (0.03 + 0.03 * Math.cos(a * 5)), z * k);
+      const k = 1 + rim * (0.16 * Math.sin(a * spokes / 2) + rng.range(-0.08, 0.08));
+      pos.setXYZ(i, x * k, py - rim * (0.03 + 0.03 * Math.cos(a * spokes / 2)), z * k);
     }
     g.translate(0, y + h / 2, 0);
     g.computeVertexNormals();
@@ -118,15 +121,18 @@ function blob(rng: Rng, r: number, x: number, y: number, z: number, coarse = fal
   return g;
 }
 
-/** A birch 1 m tall at scale 1: a slim pale trunk and a loose crown of a few leafy blobs. */
-function birchGeometry(rng: Rng): BufferGeometry {
-  const trunk = paint(new CylinderGeometry(0.014, 0.024, 0.8, 6, 3, true).translate(0, 0.4, 0), (p, _n, c) => {
+/**
+ * A birch 1 m tall at scale 1: a slim pale trunk and a loose crown of a few leafy blobs (156 triangles), or, lean, a
+ * coarser trunk and crown (80).
+ */
+function birchGeometry(rng: Rng, lean = false): BufferGeometry {
+  const trunk = paint(new CylinderGeometry(0.014, 0.024, 0.8, lean ? 5 : 6, lean ? 2 : 3, true).translate(0, 0.4, 0), (p, _n, c) => {
     // White bark with dark bands.
     const band = Math.sin(p.y * 70 + Math.sin(p.y * 13) * 3) > 0.75 ? 0.35 : 1;
     c.setRGB(0.78, 0.76, 0.7).multiplyScalar(band * (0.75 + p.y * 0.3));
   });
   const parts = [
-    blob(rng, 0.17, 0, 0.78, 0), blob(rng, 0.13, 0.09, 0.62, 0.05, true), blob(rng, 0.12, -0.08, 0.66, -0.06, true),
+    blob(rng, 0.17, 0, 0.78, 0, lean), blob(rng, 0.13, 0.09, 0.62, 0.05, true), blob(rng, 0.12, -0.08, 0.66, -0.06, true),
   ];
   const crown = mergeGeometries(parts.map((g) => g.toNonIndexed()));
   softenNormals(crown, new Vector3(0, 0.75, 0), 0.5);
@@ -165,7 +171,7 @@ function hash01(x: number, z: number, salt: number): number {
   h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
 }
-const SNAG = 0, THIN_TREES = 1, GROVE = 2, THIN_BUSHES = 3, FLOWER = 4, FLOWER_COLOUR = 5, THIN_ROCKS = 6;
+const SNAG = 0, GROVE = 2, THIN_BUSHES = 3, FLOWER = 4, FLOWER_COLOUR = 5, THIN_ROCKS = 6;
 
 /** Flowers in a meadow's grass: white, yellow and violet. */
 const FLOWERS = [[1.7, 1.7, 1.6], [1.8, 1.5, 0.35], [1.15, 0.8, 1.6]];
@@ -506,8 +512,16 @@ export class PropsView {
       spot.y = ground.height(spot.x, spot.z);
       return spot;
     };
-    // Forest clumps and clearings: trees take root where this is high.
-    const forest = (x: number, z: number) => smooth(0.38, 0.6, fbm(x / 70, z / 70, 3, seed + 40));
+    // Forest clumps and clearings: trees take root where this is high. Most of the land is forest, and dense, and
+    // the clearings between stay open.
+    const forest = (x: number, z: number) => smooth(0.34, 0.56, fbm(x / 70, z / 70, 3, seed + 40));
+    // A biome with fewer trees (a meadow, a marsh) keeps them in groves as dense as any forest, with open ground
+    // between, rather than thinning them evenly into a sparse scatter: a tree stands where this noise is in the top
+    // `trees` share of its values (from its sorted samples).
+    const grove = (x: number, z: number) => fbm(x / 45, z / 45, 3, seed + 41);
+    const groveSamples = Float32Array.from({ length: 2048 }, (_, i) => grove((i % 64) * 37.3, Math.floor(i / 64) * 41.9)).sort();
+    const inGrove = (x: number, z: number, share: number) =>
+      share >= 1 || grove(x, z) >= groveSamples[Math.min(groveSamples.length - 1, Math.floor((1 - share) * groveSamples.length))];
     // Each biome's plants (biomes.ts): how many trees, which kinds, their colours. Choices the pine gorge does not make
     // come from hash01 rather than the stream, so a river all in pine gorge looks as it always has.
     const land = emptyLand(), mix = emptyMix();
@@ -519,13 +533,23 @@ export class PropsView {
     // draws only those near it). `extra` is how far past the river's ends a kind of prop grows.
     const per = (extra: number) => Math.max(1, (river.length + extra) / (BUDGET_LENGTH + extra));
     const treeQuota = Math.ceil(counts.trees * per(480));
-    const bushPer = per(260), bushQuota = Math.ceil(counts.trees * 0.4 * bushPer);
+    // As many bushes as when there were half as many trees: the forests grew denser, the undergrowth did not.
+    const bushPer = per(260), bushQuota = Math.ceil(counts.trees * 0.2 * bushPer);
     const grassQuota = Math.ceil(counts.grass * per(80)), rockPer = per(260);
     // The rocks fill their meshes long before their tries run out, so the meshes hold the river's mean.
     const meanRocks = mean('rocks'), rockiest = most('rocks');
 
     // Pines and birches.
-    const pineGeo = pineGeometry(rng), birchGeo = birchGeometry(rng), bushGeo = bushGeometry(rng);
+    let pineGeo = pineGeometry(rng), birchGeo = birchGeometry(rng);
+    const bushGeo = bushGeometry(rng);
+    if (this.lean) {
+      // A phone draws lighter trees, made from streams of their own: the props' stream runs as on every other tier,
+      // so its forest stands where theirs does, as dense, for about half the triangles.
+      pineGeo.dispose();
+      birchGeo.dispose();
+      pineGeo = pineGeometry(new Rng(seed, 'render:lean-pines'), true);
+      birchGeo = birchGeometry(new Rng(seed, 'render:lean-birches'), true);
+    }
     const leafy = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
     windy(leafy, this.wind, 0.025, this.fade);
     const pines = this.batch(pineGeo, leafy, Math.ceil(treeQuota * most('trees')), true, false, this.reach * REACH.trees);
@@ -544,16 +568,16 @@ export class PropsView {
     for (let tries = 0, quota = 0; tries < treeQuota * 10 && quota < treeQuota; tries++) {
       const s = rng.range(-100, river.length + 380);
       const side = rng.chance(0.5) ? 1 : -1;
-      const out = 5 + -Math.log(1 - rng.next()) * 34;
+      const out = 5 + -Math.log(1 - rng.next()) * 40;
       if (out > 230) continue;
       const at = bankSpot(s, side, out, 4.5);
       if (!at) continue;
       const b = landAt(river, s, land, mix);
-      const base = 0.15 + 0.85 * forest(at.x, at.z), roll = rng.next();
+      const base = 0.06 + 0.94 * forest(at.x, at.z), roll = rng.next();
       if (roll > base * Math.max(1, b.trees)) continue;
       const birch = out < 30 && rng.next() < b.birches && birches.count < birches.capacity;
       if (!birch && roll <= base) quota++;
-      if (hash01(at.x, at.z, THIN_TREES) > b.trees) continue;
+      if (!inGrove(at.x, at.z, b.trees)) continue;
       // Birch groves away from the water; a drowned or dead tree stands bare.
       const grove = !birch && hash01(at.x, at.z, GROVE) < b.groves && birches.count < birches.capacity;
       const snag = !birch && !grove && snags !== null && hash01(at.x, at.z, SNAG) < b.snags && snags.count < snags.capacity;
@@ -567,7 +591,7 @@ export class PropsView {
     }
     // Bushes along the banks and at the forest's edges.
     // A quota as for the trees, so each biome keeps its own number of bushes.
-    for (let tries = 0, quota = 0; tries < counts.trees * 4 * bushPer && quota < bushQuota; tries++) {
+    for (let tries = 0, quota = 0; tries < bushQuota * 10 && quota < bushQuota; tries++) {
       const s = rng.range(-60, river.length + 200);
       const out = rng.chance(0.6) ? rng.range(2, 9) : rng.range(9, 60);
       const at = bankSpot(s, rng.chance(0.5) ? 1 : -1, out, 1.8);

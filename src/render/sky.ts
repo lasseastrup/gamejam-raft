@@ -163,6 +163,19 @@ export class SkyRig {
 
   /** Moves the sun to a time of day (hours) and re-bakes the light; also picks up changes to LOOK. */
   setTime(hours: number): void {
+    this.light(hours, true);
+  }
+
+  /**
+   * Moves the sun, its light and the sky dome to a time of day without re-baking the reflections and the environment
+   * (a few milliseconds and about 55 draw calls). Cheap enough for every frame, so the light and its shadows turn
+   * smoothly between the bakes setTime makes, instead of jumping at each one.
+   */
+  moveSun(hours: number): void {
+    this.light(hours, false);
+  }
+
+  private light(hours: number, bake: boolean): void {
     this.hours = hours;
     sunDirection(hours, this.solarDir);
     const u = this.sky.material.uniforms;
@@ -250,7 +263,7 @@ export class SkyRig {
       LOOK.moon, LOOK.night, LOOK.stars, w.cover, w.grey, w.storm, LOOK.overcastSun, LOOK.overcastLight, LOOK.stormLight,
       LOOK.stormNight,
     ].join(',');
-    if (key !== this.bakedKey) {
+    if (bake && key !== this.bakedKey) {
       this.bakedKey = key;
       this.bake();
     }

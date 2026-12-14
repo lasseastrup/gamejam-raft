@@ -75,6 +75,7 @@ uniform vec2 uRainEdge;
 uniform float uRainStep;
 uniform vec4 uDrop;
 varying vec2 vUv;
+const float FOAM_CAP = 0.35;
 
 vec3 rainHash(vec3 p) {
   p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -107,7 +108,9 @@ void main() {
       float w = 1.0 - smoothstep(0.0, src.z, d);
       w *= w;
       h += src.w * w * uDt;
-      foam += uSrcFoam[i].x * w * uDt;
+      // Foam builds toward a cap rather than to solid white: churned water is a lace of bubbles with the dark river
+      // between them, however long an oar works one place.
+      foam += uSrcFoam[i].x * w * uDt * max(0.0, 1.0 - foam / FOAM_CAP);
     }
   }
 
@@ -136,7 +139,7 @@ void main() {
 
   // Waves steep enough to break turn white.
   float steep = length(vec2(hr - hl, hu - hd)) / (2.0 * uTexel * uSize);
-  foam += max(steep - 0.22, 0.0) * 2.5 * uDt * 60.0 * 0.05;
+  foam += max(steep - 0.22, 0.0) * 2.5 * uDt * 60.0 * 0.05 * max(0.0, 1.0 - foam / FOAM_CAP);
   // The shore: no water, no waves; shallows damp them.
   float wet = smoothstep(0.0, 0.25, fl.z);
   h *= mix(0.8, 1.0, wet) * step(0.001, fl.w);
@@ -207,8 +210,9 @@ export class RippleSim {
         tState: { value: null }, tFlow: { value: this.flowRT.texture }, uShift: { value: new Vector2() },
         uTexel: { value: 1 / texels }, uDt: { value: STEP }, uSize: { value: RIPPLE_SIZE },
         uC2: { value: Math.min(0.45, courant * courant) },
-        // Ripples fade over a few seconds, and foam a little slower.
-        uDamp: { value: Math.exp(-STEP / 2.6) }, uFoamKeep: { value: Math.exp(-STEP / 3.5) },
+        // Ripples fade over a few seconds, and foam faster: a drifting raft carries its foam along with it, so foam
+        // that lived longer gathered round the raft as a cloud instead of trailing off behind it.
+        uDamp: { value: Math.exp(-STEP / 2.6) }, uFoamKeep: { value: Math.exp(-STEP / 1.6) },
         uSrc: { value: this.sources }, uSrcFoam: { value: this.sourceFoam }, uCount: { value: 0 },
         uBox: { value: new Vector4() },
         uOrigin: { value: new Vector2() }, uRain: { value: 0 }, uRainStep: { value: 0 }, uDrop: { value: new Vector4() },

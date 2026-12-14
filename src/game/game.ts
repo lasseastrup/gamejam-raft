@@ -71,7 +71,9 @@ export class Game {
   shownTime = 0;
   /** The sky follows the run's clock (Snapshot.post.hour) unless ?time or a tool set the hour. */
   skyClock = true;
+  /** The five-minute step the sky was last baked at, and the hour the sun was last moved to. */
   private skyHour = -1;
+  private sunHour = -1;
   /** Picks the player made on an open board (CHOICE codes), sent one a tick in the InputFrame. */
   private readonly choices: number[] = [];
   /** The pick the last tick's frame carried (a CHOICE code, NONE for none), so the board hears what came of a press. */
@@ -106,7 +108,7 @@ export class Game {
     this.held = null;
     this.choices.length = 0;
     this.sentChoice = CHOICE.NONE;
-    this.skyHour = -1;
+    this.skyHour = this.sunHour = -1;
     this.recorder = new Recorder(sim.seed, sim.scenario, [...sim.unlocks], sim.weatherName);
     this.recorder.tune(this.tuning);
     this.hud.setTuned(this.recorder.isTuned);
@@ -192,13 +194,19 @@ export class Game {
     if (this.idle) this.afterEnd += dt;
     else if (sim.outcome && !this.loop.paused) this.afterEnd += dt * rate * this.loop.speed;
     this.view.resize();
-    // The sky by the run's clock, in five-minute steps: each new hour re-bakes the light (src/render/sky.ts).
+    // The sky by the run's clock. The sun, its light and its shadows follow the clock every frame, so they turn
+    // smoothly; the sky's reflections and environment re-bake in five-minute steps, since each bake costs a few
+    // milliseconds and about 55 draw calls (src/render/sky.ts).
     if (this.skyClock) {
-      const hour = Math.round(this.next.post.hour * 12) / 12;
-      if (hour !== this.skyHour) {
-        this.skyHour = hour;
-        this.view.setTime(hour);
+      const shown = this.prev.post.hour + (this.next.post.hour - this.prev.post.hour) * alpha;
+      const step = Math.round(shown * 12) / 12;
+      if (step !== this.skyHour) {
+        this.skyHour = step;
+        this.view.setTime(shown);
+      } else if (shown !== this.sunHour) {
+        this.view.moveSun(shown);
       }
+      this.sunHour = shown;
     }
     this.shownTime = this.time(alpha);
     this.view.render(this.prev, this.next, alpha, dt, this.shownTime, rate);

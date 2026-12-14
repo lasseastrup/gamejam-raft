@@ -66,9 +66,11 @@ function grassLayer(size: number, rng: Rng): Layer {
     const b = blades[j * size + i];
     const patch = tfbm(u * 4, v * 4, 4, 3, 11);
     const dryness = clamp01((tfbm(u * 2, v * 2, 2, 2, 12) - 0.45) * 2.2);
+    // The patches are gentle: within one tile they repeat with it, in rows across a meadow seen from afar. The
+    // shader's world-space noise gives the grass its larger variety instead.
     for (let c = 0; c < 3; c++) {
-      let col = lush[c] + (dry[c] - lush[c]) * dryness * 0.6;
-      col = col + (dark[c] - col) * clamp01(0.55 - patch) * 0.8;
+      let col = lush[c] + (dry[c] - lush[c]) * dryness * 0.35;
+      col = col + (dark[c] - col) * clamp01(0.55 - patch) * 0.45;
       out[c] = col * (1 + b * 0.22);
     }
     const f = flowers[j * size + i];
@@ -248,11 +250,35 @@ varying vec3 vGroundNormal;
 float groundWet;
 float groundHeight;
 const float GROUND_TILE[5] = float[5](${TILE.map((t) => t.toFixed(2)).join(', ')});
-vec4 groundLayer(int i, vec2 p) { return texture(uGround, vec3(p / GROUND_TILE[i], float(i))); }`)
+vec4 groundLayer(int i, vec2 p) { return texture(uGround, vec3(p / GROUND_TILE[i], float(i))); }
+// Value noise in world space (a hash without sin, so it holds up far from the origin), for variety over distances
+// longer than a texture's tile.
+float groundHash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+float groundNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(groundHash(i), groundHash(i + vec2(1.0, 0.0)), f.x),
+    mix(groundHash(i + vec2(0.0, 1.0)), groundHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// Grass covers whole meadows, where one 2.6 m tile repeats in rows. So it is looked up twice, the second time larger
+// and turned, and the two are mixed by slow noise and by their heights (clumps, not a fade); its shade and its
+// dryness wander over tens of metres too.
+vec4 grassAt(vec2 p) {
+  vec4 a = groundLayer(0, p);
+  vec4 b = groundLayer(0, mat2(0.6, 0.8, -0.8, 0.6) * p * 0.71 + vec2(31.7, 12.9));
+  vec4 g = mix(a, b, smoothstep(0.3, 0.7, groundNoise(p / 7.3) + (b.a - a.a) * 0.6));
+  g.rgb *= 0.9 + 0.2 * groundNoise(p / 29.0 + 17.0);
+  g.rgb = mix(g.rgb, g.rgb * vec3(1.16, 1.05, 0.74), smoothstep(0.55, 0.9, groundNoise(p / 17.0 - 41.0)) * 0.45);
+  return g;
+}`)
       .replace('#include <map_fragment>', `
 {
   vec2 p = vGroundPos.xz;
-  vec4 g0 = groundLayer(0, p), g1 = groundLayer(1, p), g2 = groundLayer(2, p), g3 = groundLayer(3, p);
+  vec4 g0 = grassAt(p), g1 = groundLayer(1, p), g2 = groundLayer(2, p), g3 = groundLayer(3, p);
   // Rock on steep ground, from three sides.
   vec3 n = normalize(vGroundNormal);
   float rockW = max(1.0 - smoothstep(0.6, 0.82, n.y), vRock);
@@ -294,6 +320,6 @@ roughnessFactor = mix(roughnessFactor, min(roughnessFactor, uRainWet.z), uRainWe
   normal = normalize(abs(det) * normal - grad);
 }`);
   };
-  material.customProgramCacheKey = () => 'ground-v2';
+  material.customProgramCacheKey = () => 'ground-v3';
   return material;
 }

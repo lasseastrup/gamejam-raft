@@ -123,7 +123,13 @@ shadow chunks so it sits in the same light as everything else.
 - **Wakes and splashes.** A wave-equation height field 64 m across that follows the raft and is carried downstream
   with the water (512² on high, 256² on medium, 128² on phones). The raft's edges push it where they move through the
   water and as the raft heaves, the oar stirs it, loose pieces and packages splash it, and boulders in the flow raise
-  standing V-shaped wakes. Steep waves break into foam.
+  standing V-shaped wakes. Steep waves break into foam. The raft's own foam is sparse (2026-12-13, after the owner
+  found it looked bad): it lives 1.6 s (it lived 3.5 s, and a drifting raft carries its foam along with it, so it
+  gathered round the raft), builds toward 0.35 at most (it reached 0.88), and starts only past 0.6 m/s through the
+  water or 0.3 m/s of heave. It leaves the water's body clear: only the river's own churn makes the water milky, and
+  round the raft the milky body under its foam had read as a pale cloud. A finer lace for the wake was tried and
+  dropped: at the camera's usual distance it is finer than a pixel and blurs into a veil. The oar foams only behind
+  its blade, on strokes faster than 1 m/s.
 - **Rapids.** The vertex shader raises `standingWave` exactly as the sim does (`waveGlsl.ts`), and the normals add
   its analytic slope, so the waves light as they stand. Crests get chop, translucency where the sun shines through
   them, and foam trailing behind; spray flies off waves of 0.12 m and up.
@@ -155,7 +161,8 @@ shadow chunks so it sits in the same light as everything else.
 ## 3. Light, sky and air
 
 - **Sky.** A procedural sky (`Sky.js`, with a cloud layer of our own), a sun and a moon. The PMREM environment is
-  re-baked from it as the day moves, a few times a minute, never every frame.
+  re-baked from it as the day moves, a few times a minute, never every frame. The sun itself, its light, the sky dome
+  and the shadows move every frame, so shadows turn smoothly instead of jumping at each bake (2026-12-13).
 - **Tone mapping.** An HDR pipeline (half-float targets) with AgX or Neutral tone mapping, chosen in M1 by comparing
   the gallery, and an exposure curve over the day.
 - **Shadows.** Cascaded shadow maps on desktop (`CSM.js`, 2–3 cascades) keep the raft's and bear's shadows crisp on
@@ -315,7 +322,10 @@ file's own constants:
   texture array with mipmaps. One `MeshStandardMaterial` blends them by per-vertex weights with height blending (the
   pebbles show through thin sand), turns to triplanar rock from about 35° of slope (all rock at 53°) and where the
   terrain marks rock, and bumps by the layers' height. Tiles: 2.6 m grass, 2.2 m earth, 1.6 m gravel, 2.4 m sand,
-  5.5 m rock.
+  5.5 m rock. One grass tile repeated in rows across a meadow seen from afar (the owner noticed, 2026-12-13), so the
+  grass is looked up twice, the second time 1.4 times larger and turned 53°, and the two are mixed by value noise in
+  world space over about 7 m and by their heights (clumps, not a fade). Its shade wanders ±10 % over about 30 m and
+  its dryness over about 17 m, in world space too, and the patches inside the tile are gentler than they were.
 - **Painting** (`terrain.ts`): the bed is gravel where the water runs fast, sand where it is slow and deep, earth
   between, with a green algae tint in slow water; a ragged shore band of gravel and sand 0.5–2.3 m wide, then earth,
   then grass; bare rock along water faster than about 4 m/s and round each fall (all rock within 4 m of the lip,
@@ -324,8 +334,13 @@ file's own constants:
   shallows, all instanced and swaying in the wind (stiffer near the ground). Rocks in three shapes (one on phones,
   §7; icospheres with cuts, noise and baked occlusion) with a triplanar rock layer, moss on top and a wet band at the water; the sim's
   boulders with a splash band; broken rock heaped at both ends of each fall's lip and along its pool. Counts on high,
-  medium and phones: 1100, 700 and 380 pines (with a quarter as many birches and 40 % bushes), 320, 200 and 110 rocks,
-  5000, 2500 and 700 tufts. Forest clumps by a slow noise.
+  medium and phones: 2400, 1500 and 750 pines (with a quarter as many birches and 20 % bushes), 320, 200 and 110 rocks,
+  5000, 2500 and 700 tufts. Forest clumps by a slow noise. The forests are dense since the owner asked (2026-12-13;
+  they were 1100, 700 and 380 pines with 40 % bushes): most of the land is forest and the clearings between stay
+  open, trees stand out to about 45 m from the bank on average (from 39), and a biome with fewer trees (a meadow, a
+  marsh, the canyon) keeps them in groves as dense as any forest, with open ground between, where it used to thin them
+  evenly into a scatter. A phone's pines have four tiers of eight spokes (40 triangles to 62) and its birches a
+  coarser trunk and crown (80 to 156), made from streams of their own, so its trees stand where every other tier's do.
 - **Fallen trees** (M4, `src/render/strainers.ts`): the props' pines toppled into the river, the same tiers lying
   along the trunk and half in the water, the root plate torn up with the bank's soil standing at the root end, and
   the boughs where the sim's capsules lie, poking out between the tiers. All of a river's trees are one merged mesh
