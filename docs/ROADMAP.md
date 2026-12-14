@@ -12,7 +12,7 @@ milestone starts or ends.
 | M3b | The raft on the river | done 2026-12-13 (started 2026-12-12): building by hand and the slipway, and the bear's controller in the sim, merged into main; then the rigged bear in the game, every run starting at the post office with the raft built by hand, the debug menu in the game, and the playground on the real controller; the river camera and the view's yaw built, and streaming chunks measured and not needed (see below); the playtests with all of it together: the helmsman on ten seeds in the browser with no seams, popping or errors, within the phone's budget (see below) |
 | M4 | The first playable loop | built 2026-12-13 (started 2026-12-12): the run's river (stretches, landings, docks and the harbour) and its dangers (bends and fallen trees), merged into main; the HUD, the pause and end cards, menus for every input and the first audio pass; contracts, deliveries, mooring, the landing's counter (boons, shop, contracts), the summary, stamps and unlocks, and the courier bot; the run's boards, the ledger and the postcard restyled, with the stamp book; the courier in its band since M5 (57 % over 300 rivers) and a full run in the browser without errors. The owner's gate is still to come (see below) |
 | M5 | Roguelike variety | done 2026-12-13 (started 2026-12-12): whirlpools, beaver dams and six biomes; five stretches, common forks and the night; the weather (sky, wind, squalls, fog banks and the dusk storm), on screen and in the sound, merged into main; the courier reaches the harbour on 61 %, a point above its band (see below); postcards and the daily seed; heavy, perishable, live and express packages and 22 boons, with the courier's fixes for them (81 % over 100 rivers, see below); the mast and sail, the anchor, the iron-banded log and the lanterns' light (see below); the events (treasure crates, a stranded otter, thieving otters, a toll bridge, a rival courier, a trader's raft) built 2026-12-13 and merged into main (see below); harder last stretches put the courier in its band, and over 300 rivers the balance meets every target (the courier 57 %, see below) |
-| M6 | Polish | built 2026-12-13 (started 2026-12-12): the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play, the stamp book, a pause on the run's boards for touch; 2026-12-13 the juice (the hit-stop, splinters, splashes by the impact, drips, the basket's slow beat, coins to the ledger, the stamp's thump, the rumble), music made in code, and fixes for touch and phones on their side (see below); the phone's tier in wide views (116–137 draw calls where it drew up to 226) and dusk in a storm, the deployed build on Pages checked on a desktop and an emulated phone, offline too, and the desktop tiers inside their budgets on long rivers, on the deployed build and over whole runs (`medium` 219–245 calls where it drew up to 354, see below). The owner's gate is still to come, with a real phone, a real gamepad and a listen |
+| M6 | Polish | built 2026-12-13 (started 2026-12-12): the title screen, the loading screen, Settings (sound, quality, key and gamepad rebinding) in a versioned save, and installing to a phone's home screen with offline play, the stamp book, a pause on the run's boards for touch; 2026-12-13 the juice (the hit-stop, splinters, splashes by the impact, drips, the basket's slow beat, coins to the ledger, the stamp's thump, the rumble), music made in code, and fixes for touch and phones on their side (see below); the phone's tier in wide views (116–137 draw calls where it drew up to 226) and dusk in a storm, the deployed build on Pages checked on a desktop and an emulated phone, offline too, and the desktop tiers inside their budgets on long rivers, on the deployed build and over whole runs (`medium` 219–245 calls where it drew up to 354, see below); 2026-12-14 the owner's first notes: a build screen to drag pieces onto the raft, point to steer, the sun turning smoothly, lighter foam behind the raft, denser forests and grass that does not tile (see below). The owner's gate is still to come, with a real phone, a real gamepad and a listen |
 
 After M0, M1, M2 and M3a can run at the same time, each in its own branch, because each owns its own folders:
 M1 `src/render/water/` and `dev/water.html`, M2 `art/bear/`, `src/sim/bear/`, `src/render/bear/` and
@@ -822,6 +822,48 @@ phone's tier, at most 258 calls and 1.24 M triangles over 49 shots. The sky's re
 on the phone (LOOK §7), the one exception. Still to come, and only the owner can see them: the frame rate on a real
 phone and on real GPUs (`medium` on an integrated one), Safari and Firefox, Android's install prompt, Safari's add to
 home screen, sound and vibration on iOS, a gamepad's motors, and the music and sounds by ear.
+
+**Progress (2026-12-14): the owner's first notes.** The owner looked at the game and asked for six changes, all in
+now; two more notes were questions, answered and left as they were.
+
+- **The build screen.** At the post office, until the launch, the raft can be built from a screen as well as by hand.
+  It opens when the contract board closes, and from the HUD's Build button (B, or View on a gamepad). The camera
+  looks down on the raft in its slip, and a tray shows the pile's kinds with their counts. A piece dragged from the
+  tray shows its ghost, green, or red with the reason; let go on green and it is built in, anywhere else and it goes
+  back. A built piece comes off again where the raft stays whole: tap it and choose Take off, or drag it onto the
+  tray. Keyboard and gamepad step through the tray and the slots. Each build is an `InputFrame.build` through the
+  paws' own rules (`Sim.buildCheck`), recorded in replays (SIM_VERSION 30). Runs without it hash as before, and the
+  bots still build by hand (`src/ui/builder.ts`).
+- **Point to steer.** At the tiller the stick now says where to go, as the screen shows it. The raft turns to face
+  it, easing off as it comes round so it settles without swinging past, and rows there: harder the further the stick
+  is pushed and the nearer the raft faces the way. Pulled down the screen, it back-rows with the stern toward the
+  stick ([GAME-DESIGN §3](GAME-DESIGN.md#3-on-the-raft-a-playful-bear)). It is the page's assist
+  (`src/game/steer.ts`, numbers in `STEER`), so the sim, the bots, the hashes and the balance are unchanged, and a
+  replay keeps the frames it made. Settings > Controls > Tiller chooses it (the default) or classic, kept in the save;
+  the HUD's tiller hint follows the choice, and `rp act --point` drives it in a session. The starter raft turns a
+  quarter turn to within 15° in 2.8 s and within 5° in 3.3 s, swinging past by 0.1°, as fast as a perfectly timed
+  classic turn.
+- **The sun** moves every frame, and its light and shadows with it (`Sky.moveSun`); the reflections and the
+  environment still re-bake in five-minute steps. Shadows turn smoothly where they jumped about 1.5° every 6 s.
+- **The foam behind the raft** was a pale cloud: wherever the raft's wake foamed the water's body turned milky, and
+  the foam lived 3.5 s while the drifting raft carried it along. Only the river's own churn makes the water milky now;
+  the raft's foam lives 1.6 s, builds toward 0.35 at most (it reached 0.88) and starts only past 0.6 m/s through the
+  water or as the raft heaves, and the oar foams behind its blade on strokes faster than 1 m/s (LOOK §2).
+- **Denser forests:** about twice the trees on every tier (2400, 1500 and 750 for the lab's 525 m), most of the land
+  in forest with the clearings kept open, and groves in the sparse biomes where they used to be thinned into a
+  scatter (LOOK §4). The phone draws lighter trees from streams of their own (40 and 80 triangles, from 62 and 156),
+  so they stand where every tier's do and it keeps its budget: at the widest moments of seeds 1, 5 and 10 it draws
+  93–131 calls and 310–358 k triangles, where it drew 90–137 and 307–356 k. At the same moments `medium` draws
+  168–249 calls and at most 1.08 M triangles (budget 1.2 M; it drew at most 910 k), and `high` at seed 5's 216–260
+  calls and at most 1.54 M (budget 2 M; at most 1.24 M before).
+- **The grass** is looked up twice, the second time larger and turned, mixed by noise in world space, so one tile no
+  longer repeats in rows across a meadow (LOOK §4).
+- The questions: the river does flow downhill, at 0.4 % (about 10 m over a run) and 2–5 m at each waterfall; steeper
+  rapids would move the sim and the balance, so they wait for the owner's word. And Pages was already on: every push
+  to main that passes CI is deployed.
+
+Not yet checked by anyone but the bots and SwiftShader: the build screen and point to steer by hand, on a real phone
+and with a real gamepad, and the forests, the grass and the foam on a real GPU.
 
 **Owner gate: the prototype proves the vision.**
 

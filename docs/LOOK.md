@@ -129,7 +129,8 @@ shadow chunks so it sits in the same light as everything else.
   water or 0.3 m/s of heave. It leaves the water's body clear: only the river's own churn makes the water milky, and
   round the raft the milky body under its foam had read as a pale cloud. A finer lace for the wake was tried and
   dropped: at the camera's usual distance it is finer than a pixel and blurs into a veil. The oar foams only behind
-  its blade, on strokes faster than 1 m/s.
+  its blade, on strokes faster than 1 m/s. Water that still pales round the raft below a fall is the plunge pool's
+  own churn: seed 5's pool at 17:05, drawn with the raft's foam off, is the same there.
 - **Rapids.** The vertex shader raises `standingWave` exactly as the sim does (`waveGlsl.ts`), and the normals add
   its analytic slope, so the waves light as they stand. Crests get chop, translucency where the sun shines through
   them, and foam trailing behind; spray flies off waves of 0.12 m and up.
@@ -665,11 +666,14 @@ The same moments again, stepped as the playtest steps (100 ticks, then a frame) 
 | 1280×720, nine moments of seeds 1 and 5: before (the playtests' shots) | 206–226 | 366–421 k |
 | the same, with 64-cell tiles at 4.5 m, far ones coarse, banks in 192 m chunks | 126–149 | 314–359 k |
 | the same, now | 116–137 | 307–356 k |
+| with the dense forests (2026-12-14), seven of the nine (not seed 5's 540 and 570 s) | 110–131 | 310–358 k |
 | held sideways (1266×585), four moments of seed 1: before, now | 211–229, 117–137 | 376–435 k, 307–351 k |
 | held upright (585×1266), the same four: before, now | 125–145, 100–116 | 210–256 k, 262–267 k |
 
 - The nine moments: seed 1 at 60, 206, 512 and 540 s, seed 5 at 300, 376, 384, 540 and 570 s. At seed 1's 206 s the
   ground now takes 35 calls and the water 11 (137 in all).
+- The dense forests (§4) were measured at seven of the nine and at seed 10's 360, 390 and 420 s, where the phone
+  draws 93–106 calls and 329–352 k triangles (it drew 90–101 and 321–345 k): its lighter trees keep it as it was.
 - Bigger tiles alone (64 cells at 4.5 m) took the calls under budget and the triangles over it (up to 424 k): a
   288 m tile is drawn whole, out of sight or not. The far tiles' and chunks' coarser ranges pay for it. Held upright,
   the bigger tiles and chunks draw 11–55 k more triangles off screen than before, for 25–31 fewer calls.
@@ -698,11 +702,16 @@ calls, for its 64 m tiles (32 cells of a 2 m grid) and 48 m bank chunks; the pro
 | `high`: now | 228–260 | 902–1,244 k |
 | `medium` (budget 300 and 1.2 M): before | 329–354 | 615–779 k |
 | `medium`: now | 219–245 | 697–910 k |
+| `high`: with the dense forests (2026-12-14), seed 5's 60, 300 and 384 s | 216–260 | 1,252–1,544 k |
+| `medium`: with the dense forests, seven of the nine | 215–249 | 778–1,077 k |
 
 - At seed 1's 206 s `high`'s ground now takes 49 calls (176 before) and its water 11 (18). The props' shadows are now
   the biggest share of a desktop frame's calls, and they are as they were.
 - The bigger tiles draw more triangles off screen: up to 160 k more on `medium` (910 k at seed 5's 384 s, three
   quarters of its budget) and 230 k more on `high`.
+- The dense forests add their triangles, not calls: seed 5's 384 s now draws 1.08 M on `medium` (nine tenths of its
+  budget; the props take 650 k of it) and 1.52 M on `high`. Seed 10's 360, 390 and 420 s draw 168–198 calls and
+  947–995 k on `medium`.
 - The far tiles' switch does not show on `medium` either: at seed 1's 206 s and 512 s, with 20 of its 29 tiles and
   chunks coarse, a frame drawn with them coarse and with them fine differs no more than two draws of one frame do
   (up to 0.22 % of the pixels, scattered over the frame), and drawing every chunk of props however far does the same.
